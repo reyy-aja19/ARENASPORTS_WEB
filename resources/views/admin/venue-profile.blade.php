@@ -403,26 +403,23 @@
 
     $galleryPaths = $galleryPaths->unique()->values();
 
-    $pathToUrl = function (?string $path) use ($venue) {
-        if (!$path) {
-            return null;
+    $pathToUrl = function (?string $path) {
+        $path = trim((string) $path);
+        if ($path === '') return null;
+        if (preg_match('/^https?:\/\//i', $path)) return $path;
+        $path = ltrim(str_replace('\\', '/', $path), '/');
+        while (str_starts_with($path, 'storage/')) $path = substr($path, 8);
+
+        if (\Illuminate\Support\Facades\Storage::disk('public')->exists($path)) {
+            return '/storage/' . implode('/', array_map('rawurlencode', explode('/', $path)));
         }
-
-        if (preg_match('/^https?:\/\//i', $path)) {
-            return $path;
+        $legacy = [$path];
+        if (str_starts_with($path, 'venues/')) $legacy[] = 'uploads/venues/' . substr($path, 7);
+        if (str_starts_with($path, 'uploads/')) $legacy[] = substr($path, 8);
+        foreach (array_unique($legacy) as $candidate) {
+            if (is_file(public_path($candidate))) return '/' . implode('/', array_map('rawurlencode', explode('/', $candidate)));
         }
-
-        $path = ltrim($path, '/');
-
-        if (str_starts_with($path, 'storage/')) {
-            return asset($path);
-        }
-
-        if (str_starts_with($path, 'uploads/')) {
-            return asset($path);
-        }
-
-        return asset('storage/' . $path);
+        return null;
     };
 
     $selectedOperatingDays = old('operating_days', $venue->operating_days_list ?? []);
@@ -440,8 +437,9 @@
 <div class="venue-profile-card" style="margin-bottom:20px;padding:0;overflow:hidden;">
     <div style="display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:0;align-items:stretch;">
         <div style="position:relative;min-height:210px;background:linear-gradient(135deg,#d9f2e1,#b9e6c8);">
-            @if($venue->photo)
-                <img src="{{ $pathToUrl($venue->photo) }}" alt="Foto utama {{ $venue->name }}" style="width:100%;height:100%;object-fit:cover;display:block;min-height:210px;">
+            @if($resolvedCover = ($pathToUrl($venue->photo) ?: $venue->photo_url))
+                <img src="{{ $resolvedCover }}" alt="Foto utama {{ $venue->name }}" style="width:100%;height:100%;object-fit:cover;display:block;min-height:210px;" onerror="this.style.display='none';this.nextElementSibling.style.display='grid'">
+                <div style="display:none;height:100%;min-height:210px;place-items:center;color:#168b50;font-size:44px;background:#f4fbf6"><i class="fa-solid fa-image"></i></div>
             @else
                 <div style="height:100%;min-height:210px;display:grid;place-items:center;color:#168b50;font-size:44px;">
                     <i class="fa-solid fa-building"></i>
@@ -806,7 +804,12 @@
                     @foreach($galleryPaths as $path)
                         @php $isCover = $venue->photo === $path; @endphp
                         <div style="position:relative;border:2px solid {{ $isCover ? '#12834e' : '#e2eee6' }};border-radius:14px;overflow:hidden;background:#f4fbf6;">
-                            <img src="{{ $pathToUrl($path) }}" alt="Foto venue" style="width:100%;height:120px;object-fit:cover;display:block;">
+                            @if($resolvedPhoto = $pathToUrl($path))
+                                <img src="{{ $resolvedPhoto }}" alt="Foto venue" style="width:100%;height:120px;object-fit:cover;display:block;" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">
+                                <div style="display:none;width:100%;height:120px;align-items:center;justify-content:center;background:#eef8f1;color:#62806e"><i class="fa-solid fa-image"></i> Foto tidak tersedia</div>
+                            @else
+                                <div style="width:100%;height:120px;display:flex;align-items:center;justify-content:center;background:#eef8f1;color:#62806e"><i class="fa-solid fa-image"></i> Foto tidak tersedia</div>
+                            @endif
                             <label style="display:flex;align-items:center;gap:6px;padding:8px;font-size:11px;color:#29523a;font-weight:700;cursor:pointer;">
                                 <input type="radio" name="cover_photo" value="{{ $path }}" @checked($isCover)>
                                 {{ $isCover ? 'Cover aktif' : 'Jadikan cover' }}

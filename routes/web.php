@@ -13,6 +13,7 @@ use App\Http\Controllers\ChatbotController;
 use App\Http\Controllers\PasswordResetController;
 use App\Http\Middleware\CekLogin;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 
 /*
 |--------------------------------------------------------------------------
@@ -137,6 +138,29 @@ Route::get('/payments/midtrans/finish', [
     MidtransController::class,
     'finishRedirect'
 ])->name('midtrans.finish');
+
+// Serve venue photos directly from the public storage disk. This avoids relying
+// on the public/storage symlink, which can be missing or unstable on Windows/XAMPP.
+Route::get('/venue-photo/{path}', function (string $path) {
+    $path = str_replace('\\', '/', $path);
+    $path = ltrim($path, '/');
+
+    // Only serve files inside the venues directory; reject traversal and other paths.
+    if (!str_starts_with($path, 'venues/') || str_contains($path, '..')) {
+        abort(404);
+    }
+
+    $disk = Storage::disk('public');
+    if (!$disk->exists($path)) {
+        abort(404);
+    }
+
+    return $disk->response($path, null, [
+        'Cache-Control' => 'no-cache, no-store, must-revalidate',
+        'Pragma' => 'no-cache',
+        'Expires' => '0',
+    ]);
+})->where('path', '.*')->name('venue.photo');
 
 /*
 |--------------------------------------------------------------------------

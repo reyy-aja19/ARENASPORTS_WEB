@@ -140,10 +140,17 @@
     }
 
     .venue-photo img {
+        display: block;
         width: 100%;
         height: 100%;
         object-fit: cover;
+        object-position: center;
         transition: transform .4s ease;
+    }
+
+    .venue-photo-placeholder {
+        width: 100%;
+        min-height: 100%;
     }
 
     .venue-card:hover .venue-photo img {
@@ -594,11 +601,18 @@
                 {{-- FOTO VENUE --}}
                 <div class="venue-photo">
 
-                    @if($venue->photo)
+                    @php($venuePhotoUrl = $venue->photo_url)
+                    @if($venuePhotoUrl)
                         <img
-                            src="{{ $venue->photo_url ?? asset($venue->photo) }}"
+                            src="{{ $venuePhotoUrl }}"
+                            data-fallback-src="{{ $venue->fallback_photo_url }}"
                             alt="Foto {{ $venue->name }}"
                             loading="lazy"
+                            decoding="async"
+                            onerror="if(!this.dataset.fallbackTried && this.dataset.fallbackSrc && this.getAttribute('src') !== this.dataset.fallbackSrc){this.dataset.fallbackTried='1';this.src=this.dataset.fallbackSrc;}else{this.onerror=null;const placeholder=document.createElement('div');placeholder.className='venue-photo-placeholder';placeholder.setAttribute('role','img');placeholder.setAttribute('aria-label','Foto venue tidak tersedia');placeholder.innerHTML='<i class=&quot;fa-solid fa-store&quot; aria-hidden=&quot;true&quot;></i>';this.replaceWith(placeholder);}"
+                        >name }}"
+                            loading="lazy"
+                            onerror="if(!this.dataset.fallbackTried){this.dataset.fallbackTried='1';this.src='/uploads/courts/20260425184205-6T9Ggss6.jpg';}else{this.onerror=null;const placeholder=document.createElement('div');placeholder.className='venue-photo-placeholder';placeholder.innerHTML='<i class=\"fa-solid fa-store\"></i>';this.replaceWith(placeholder);}"
                         >
                     @else
                         <div class="venue-photo-placeholder">

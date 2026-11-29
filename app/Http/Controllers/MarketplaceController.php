@@ -314,11 +314,11 @@ class MarketplaceController extends Controller
             }
 
             $newPhotoPath = $request->file('photo')->store('venues', 'public');
-            $data['photo'] = 'storage/' . $newPhotoPath;
+            $data['photo'] = $newPhotoPath;
         }
 
         foreach (($request->file('gallery_files') ?? []) as $file) {
-            $gallery[] = 'storage/' . $file->store('venues', 'public');
+            $gallery[] = $file->store('venues', 'public');
         }
 
         unset($data['gallery_files'], $data['remove_gallery'], $data['cover_photo'], $data['photo_file']);

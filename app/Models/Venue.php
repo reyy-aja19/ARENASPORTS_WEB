@@ -184,9 +184,17 @@ class Venue extends Model
 
     public function getPhotoUrlAttribute(): ?string
     {
-        $url = $this->resolvePhotoUrl($this->photo);
+        return $this->resolvePhotoUrl($this->photo) ?? $this->fallbackPhotoUrl();
+    }
 
-        return $url ?? $this->fallbackPhotoUrl();
+    /**
+     * URL fallback yang hanya menunjuk berkas lokal yang benar-benar ada.
+     * Dipakai oleh kartu venue sebagai percobaan kedua ketika request foto
+     * utama gagal di browser.
+     */
+    public function getFallbackPhotoUrlAttribute(): ?string
+    {
+        return $this->fallbackPhotoUrl();
     }
 
     /**
@@ -207,6 +215,14 @@ class Venue extends Model
         return array_values(array_unique($urls));
     }
 
+    /**
+     * Ubah berbagai format path lama menjadi URL same-origin.
+     *
+     * URL relatif sengaja digunakan untuk file lokal agar host/port foto
+     * mengikuti host/port halaman yang sedang dibuka (localhost,
+     * 127.0.0.1, maupun domain deployment), bukan APP_URL yang mungkin
+     * berbeda dari host aktual browser.
+     */
     private function resolvePhotoUrl(?string $photo): ?string
     {
         $photo = trim((string) $photo);
@@ -214,45 +230,74 @@ class Venue extends Model
             return null;
         }
 
-        if (preg_match('/^https?:\/\//i', $photo)) {
+        // URL eksternal dan protocol-relative tetap dipertahankan.
+        if (preg_match('/^(?:https?:)?\\/\\//i', $photo)) {
             return $photo;
         }
 
-        $path = ltrim($photo, '/');
+        $path = ltrim(str_replace('\\', '/', $photo), '/');
+        $path = preg_replace('#/+#', '/', $path);
 
-        if (str_starts_with($path, 'storage/')) {
-            $relative = substr($path, strlen('storage/'));
+        // Normalisasi prefix URL/path lama, termasuk prefix berulang.
+        do {
+            $previous = $path;
 
-            return Storage::disk('public')->exists($relative)
-                ? asset($path)
-                : null;
+            if (str_starts_with($path, 'public/storage/')) {
+                $path = substr($path, strlen('public/storage/'));
+            } elseif (str_starts_with($path, 'storage/')) {
+                $path = substr($path, strlen('storage/'));
+            } elseif (str_starts_with($path, 'public/')) {
+                $path = substr($path, strlen('public/'));
+            }
+        } while ($path !== $previous);
+
+        if ($path === '' || str_contains($path, '../')) {
+            return null;
         }
+
+        // File yang dikelola disk public: storage/app/public/{path}.
+        if (Storage::disk('public')->exists($path)) {
+            return $this->localPublicUrl('storage/' . $path);
+        }
+
+        // Kompatibilitas foto lama yang pernah disimpan di public/uploads.
+        $legacyCandidates = [$path];
 
         if (str_starts_with($path, 'venues/')) {
-            return Storage::disk('public')->exists($path)
-                ? asset('storage/' . $path)
-                : null;
+            $legacyCandidates[] = 'uploads/' . $path;
+            $legacyCandidates[] = 'uploads/venues/' . substr($path, strlen('venues/'));
+        } elseif (str_starts_with($path, 'uploads/')) {
+            $legacyCandidates[] = substr($path, strlen('uploads/'));
         }
 
-        if (Storage::disk('public')->exists($path)) {
-            return asset('storage/' . $path);
-        }
-
-        if (is_file(public_path($path))) {
-            return asset($path);
+        foreach (array_unique($legacyCandidates) as $candidate) {
+            if (is_file(public_path($candidate))) {
+                return $this->localPublicUrl($candidate);
+            }
         }
 
         return null;
+    }
+
+    /**
+     * Bentuk URL root-relative dan encode setiap segmen path.
+     */
+    private function localPublicUrl(string $path): string
+    {
+        $segments = array_map('rawurlencode', explode('/', ltrim($path, '/')));
+
+        return '/' . implode('/', $segments);
     }
 
     private function fallbackPhotoUrl(): ?string
     {
         foreach (self::FALLBACK_PHOTOS as $candidate) {
             if (is_file(public_path($candidate))) {
-                return asset($candidate);
+                return $this->localPublicUrl($candidate);
             }
         }
 
         return null;
     }
+
 }

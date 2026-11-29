@@ -82,28 +82,31 @@ class User extends Authenticatable
 
     public function getProfilePhotoUrlAttribute(): ?string
     {
-        if (! $this->profile_photo) {
+        $photo = trim((string) $this->profile_photo);
+        if ($photo === '') {
             return null;
         }
 
-        $photo = trim($this->profile_photo);
         if (preg_match('/^https?:\/\//i', $photo)) {
             return $photo;
         }
 
-        $path = ltrim($photo, '/');
-        if (str_starts_with($path, 'storage/')) {
-            return asset($path);
+        $path = ltrim(str_replace('\\', '/', $photo), '/');
+        if (str_starts_with($path, 'public/')) {
+            $path = substr($path, 7);
         }
-
-        if (str_starts_with($path, 'profiles/')) {
-            return asset('storage/' . $path);
+        if (str_starts_with($path, 'storage/')) {
+            $path = substr($path, 8);
         }
 
         if (\Illuminate\Support\Facades\Storage::disk('public')->exists($path)) {
             return asset('storage/' . $path);
         }
 
-        return asset($path);
+        if (is_file(public_path($path))) {
+            return asset($path);
+        }
+
+        return null;
     }
 }

@@ -334,3 +334,36 @@ body:has(> .u-auth) {
  .u-chat-message-content{max-width:88%}
  .u-chat-suggestions{margin-left:0}
 }
+
+/* FIX: prevent horizontal overflow on user pages */
+html {
+    max-width: 100%;
+    overflow-x: clip;
+}
+body.user-body {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: clip;
+}
+body.user-body > * {
+    max-width: 100%;
+}
+body.user-body img,
+body.user-body video,
+body.user-body iframe,
+body.user-body canvas {
+    max-width: 100%;
+}
+@media (max-width: 768px) {
+    body.user-body {
+        overflow-x: hidden;
+    }
+    body.user-body .u-top,
+    body.user-body main,
+    body.user-body .container,
+    body.user-body .home-container {
+        min-width: 0;
+        width: 100%;
+        max-width: 100%;
+    }
+}

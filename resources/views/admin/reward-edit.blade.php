@@ -1,6 +1,16 @@
 @extends('layouts.admin', ['title' => 'Edit Reward', 'heading' => 'Edit Reward'])
 
+
+@section('head')
+<style>
+.reward-edit-wrap{max-width:1050px;margin:0 auto}.reward-edit-hero{padding:20px 23px;border-radius:17px;background:linear-gradient(120deg,#075f3d,#0d8a59);color:#fff;margin-bottom:17px}.reward-edit-hero h2{margin:0 0 5px;font-size:20px}.reward-edit-hero p{margin:0;color:#d1fae5;font-size:13px}.reward-edit-form{background:#fff;border:1px solid #e5eee9;border-radius:17px;padding:20px;display:grid;gap:15px}.reward-edit-form .grid-2-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.reward-edit-form .form-group{min-width:0}.reward-edit-form .form-group label{display:block;margin-bottom:7px;font-size:12px;font-weight:700;color:#385548}.reward-edit-form .input-ui,.reward-edit-form .select-ui,.reward-edit-form .textarea-ui{width:100%;max-width:100%;box-sizing:border-box}.reward-edit-form .preview-shell{padding:14px;border:1px dashed #cbded2;border-radius:13px;background:#f8fbf9}.reward-edit-form .preview-img{max-width:100%;border-radius:10px}.reward-edit-form .form-actions-right{display:flex;justify-content:flex-end;gap:9px;flex-wrap:wrap;padding-top:5px}
+@media(max-width:600px){.reward-edit-form{padding:14px}.reward-edit-form .grid-2-form{grid-template-columns:1fr}.reward-edit-hero{padding:18px}}
+</style>
+</div>
+@endsection
+
 @section('content')
+<div class="reward-edit-wrap"><div class="reward-edit-hero"><h2><i class="fa-solid fa-pen-to-square"></i> Edit Reward</h2><p>Perbarui informasi voucher, poin yang dibutuhkan, dan cakupan venue.</p></div>
 @if($errors->any())
     <div class="flash flash-error" style="margin-bottom:14px;">
         <strong>Gagal memperbarui reward:</strong>
@@ -12,7 +22,7 @@
     </div>
 @endif
 
-<form class="form-card" action="{{ route('admin.rewards.update', $reward) }}" method="POST" enctype="multipart/form-data">
+<form class="reward-edit-form" action="{{ route('admin.rewards.update', $reward) }}" method="POST" enctype="multipart/form-data">
     @csrf
     @method('PUT')
 
@@ -75,4 +85,5 @@
         <button class="btn-ui btn-green" type="submit">Update Reward</button>
     </div>
 </form>
+</div>
 @endsection

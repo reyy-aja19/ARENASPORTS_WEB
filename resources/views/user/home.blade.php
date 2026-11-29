@@ -758,11 +758,16 @@
                     {{-- FOTO VENUE --}}
                     <div class="uh-card-img">
 
-                        @if($venue->photo)
+                        @php
+                            $venuePhotoUrl = $venue->photo_url;
+                        @endphp
+                        @if($venuePhotoUrl)
                             <img
-                                src="{{ asset($venue->photo) }}"
+                                src="{{ $venuePhotoUrl }}"
                                 alt="Foto {{ $venueDisplayName }}"
                                 loading="lazy"
+                                data-fallback="{{ $venue->fallback_photo_url }}"
+                                onerror="if(this.dataset.fallback && this.getAttribute('src')!==this.dataset.fallback && !this.dataset.fallbackTried){this.dataset.fallbackTried='1';this.src=this.dataset.fallback;return;}this.onerror=null;const placeholder=document.createElement('div');placeholder.className='uh-photo-placeholder';placeholder.innerHTML='<i class=\\"fa-solid fa-building\\"></i>';this.replaceWith(placeholder);"
                             >
                         @else
                             <div class="uh-photo-placeholder">
@@ -951,38 +956,38 @@
                 </a>
             </div>
 
-            @forelse($matches as $match)
+            @forelse($matches as $openMatch)
 
                 @php
                     $joined = in_array(
-                        (int)$match->id,
+                        (int)$openMatch->id,
                         array_map('intval', $joinedMatchIds ?? []),
                         true
-                    ) || (int)($match->booking?->user_id ?? 0) === (int)$user->id;
+                    ) || (int)($openMatch->booking?->user_id ?? 0) === (int)$user->id;
                 @endphp
 
                 <div class="uh-row">
 
                     <div style="min-width:0">
-                        <strong>{{ $match->title }}</strong>
+                        <strong>{{ $openMatch->title }}</strong>
 
                         <p class="uh-meta">
                             <i class="fa-solid fa-medal"></i>
-                            {{ $match->jenis }}
+                            {{ $openMatch->jenis }}
                         </p>
 
                         <p class="uh-meta">
                             <i class="fa-regular fa-calendar"></i>
-                            {{ $match->tanggal?->format('d M Y') }}
+                            {{ $openMatch->tanggal?->format('d M Y') }}
                             ·
-                            {{ substr($match->start_time,0,5) }}
+                            {{ substr($openMatch->start_time,0,5) }}
                             –
-                            {{ substr($match->end_time,0,5) }}
+                            {{ substr($openMatch->end_time,0,5) }}
                         </p>
 
                         <p class="uh-meta">
                             <i class="fa-solid fa-location-dot"></i>
-                            {{ $match->booking?->lapangan?->lokasi ?: ($match->booking?->lapangan?->venue?->address ?? 'Lokasi belum tersedia') }}
+                            {{ $openMatch->booking?->lapangan?->lokasi ?: ($openMatch->booking?->lapangan?->venue?->address ?? 'Lokasi belum tersedia') }}
                         </p>
                     </div>
 
@@ -993,7 +998,7 @@
                         </span>
                     @else
                         <span class="uh-available">
-                            {{ $match->jumlah_bergabung }}/{{ $match->jumlah_pemain }}
+                            {{ $openMatch->jumlah_bergabung }}/{{ $openMatch->jumlah_pemain }}
                         </span>
                     @endif
 

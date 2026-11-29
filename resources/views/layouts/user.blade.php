@@ -188,18 +188,14 @@
 
                 <span class="u-avatar" title="Profil">
 
-                    @if($user->profile_photo)
-
+                    @if($user->profile_photo_url)
                         <img
-                            src="{{ str_starts_with($user->profile_photo, 'profiles/')
-                                ? asset('storage/'.$user->profile_photo)
-                                : asset($user->profile_photo) }}"
-                            alt="Foto profil">
-
+                            src="{{ $user->profile_photo_url }}"
+                            alt="Foto profil"
+                            onerror="this.style.display='none';this.nextElementSibling.style.display='inline-flex'">
+                        <i class="fa-solid fa-user" style="display:none"></i>
                     @else
-
                         <i class="fa-solid fa-user"></i>
-
                     @endif
 
                 </span>
