@@ -70,7 +70,29 @@
             <div class="form-group"><label>Slot Terisi</label><input class="input-ui" type="number" name="jumlah_bergabung" value="0" min="0" max="99"></div>
             <div class="form-group"><label>Biaya / Slot</label><input class="input-ui" type="number" name="biaya_per_pemain" min="0" max="10000000" placeholder="0 = gratis"></div>
             <div class="form-group"><label>Level</label><select class="select-ui" name="level"><option value="">Umum</option><option>Santai</option><option>Pemula</option><option>Menengah</option><option>Mahir</option><option>Kompetitif</option></select></div>
-            <div class="form-group"><label>Booking Terkait</label><select class="select-ui" name="booking_id"><option value="">Tanpa booking terkait</option>@foreach($bookings as $booking)<option value="{{ $booking->id }}">{{ $booking->user?->name }} • {{ $booking->lapangan?->nama }} • {{ optional($booking->booking_date)->format('d M Y') }} {{ $booking->start_time }}-{{ $booking->end_time }}</option>@endforeach</select></div>
+            <div class="form-group" style="grid-column:span 2;">
+                <label>Booking Lapangan Terkait (Opsional)</label>
+                <select class="select-ui" name="booking_id" id="openMatchBookingId">
+                    <option value="">Tanpa booking terkait</option>
+                    @foreach($bookings as $booking)
+                        @php
+                            $slotLabel = $booking->slots && $booking->slots->count()
+                                ? $booking->slots->pluck('start_time')->map(fn($t)=>substr((string)$t,0,5))->implode(', ')
+                                : substr((string)$booking->start_time,0,5).'-'.substr((string)$booking->end_time,0,5);
+                        @endphp
+                        <option value="{{ $booking->id }}"
+                            data-tanggal="{{ $booking->booking_date?->format('Y-m-d') }}"
+                            data-start="{{ substr((string)$booking->start_time,0,5) }}"
+                            data-end="{{ substr((string)$booking->end_time,0,5) }}"
+                            data-lapangan="{{ $booking->lapangan?->nama }}"
+                            data-host="{{ $booking->user?->name }}">
+                            #{{ $booking->id }} - {{ $booking->user?->name }} - {{ $booking->lapangan?->nama }} - {{ optional($booking->booking_date)->format('d M Y') }} ({{ $slotLabel }})
+                        </option>
+                    @endforeach
+                </select>
+                <small style="color:#64748b;display:block;margin-top:6px;line-height:1.6">Pilih booking lapangan yang sudah Lunas/DP jika open match ini memakai jadwal booking tersebut. Host akan otomatis diambil dari pemilik booking. Kosongkan jika open match belum terkait booking tertentu.</small>
+                <div id="openMatchBookingInfo" style="margin-top:8px;font-size:12px;color:#166534;display:none"></div>
+            </div>
         </div>
         <div class="form-group"><label>Deskripsi Tambahan</label><textarea class="textarea-ui" name="deskripsi" placeholder="Ketikkan detail lawan, level, aturan main, atau kebutuhan tambahan."></textarea></div>
         <div style="display:flex; justify-content:flex-end;"><button class="btn-ui btn-green"><i class="fa-solid fa-paper-plane"></i> Publikasikan Open Match</button></div>
@@ -125,7 +147,7 @@
                             <div class="form-group"><label>Slot Terisi</label><input class="input-ui" type="number" name="jumlah_bergabung" min="0" max="99" value="{{ $match->jumlah_bergabung }}"></div>
                             <div class="form-group"><label>Biaya/Slot</label><input class="input-ui" type="number" name="biaya_per_pemain" min="0" max="10000000" value="{{ $match->biaya_per_pemain }}"></div>
                             <div class="form-group"><label>Level</label><input class="input-ui" name="level" maxlength="50" value="{{ $match->level }}"></div>
-                            <div class="form-group"><label>Booking Terkait</label><select class="select-ui" name="booking_id"><option value="">Tanpa booking terkait</option>@foreach($bookings as $booking)<option value="{{ $booking->id }}" {{ $match->booking_id == $booking->id ? 'selected' : '' }}>{{ $booking->user?->name }} • {{ $booking->lapangan?->nama }} • {{ optional($booking->booking_date)->format('d M Y') }}</option>@endforeach</select></div>
+                            <div class="form-group" style="grid-column:span 2;"><label>Booking Lapangan Terkait (Opsional)</label><select class="select-ui" name="booking_id"><option value="">Tanpa booking terkait</option>@foreach($bookings as $booking)@php $slotLabel = $booking->slots && $booking->slots->count() ? $booking->slots->pluck('start_time')->map(fn($t)=>substr((string)$t,0,5))->implode(', ') : substr((string)$booking->start_time,0,5).'-'.substr((string)$booking->end_time,0,5); @endphp<option value="{{ $booking->id }}" {{ $match->booking_id == $booking->id ? 'selected' : '' }}>#{{ $booking->id }} - {{ $booking->user?->name }} - {{ $booking->lapangan?->nama }} - {{ optional($booking->booking_date)->format('d M Y') }} ({{ $slotLabel }})</option>@endforeach</select><small style="color:#64748b;display:block;margin-top:4px">Host otomatis dari pemilik booking jika dipilih.</small></div>
                         </div>
                         <div class="form-group"><label>Deskripsi</label><textarea class="textarea-ui" name="deskripsi">{{ $match->deskripsi }}</textarea></div>
                         <div class="btn-row wrap"><button class="btn-ui btn-green" type="submit">Simpan</button></div>
@@ -142,4 +164,34 @@
         @endforelse
     </div>
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const select = document.getElementById('openMatchBookingId');
+    const info = document.getElementById('openMatchBookingInfo');
+    if (!select) return;
+    const form = select.closest('form');
+    const tanggal = form?.querySelector('input[name="tanggal"]');
+    const start = form?.querySelector('input[name="start_time"]');
+    const end = form?.querySelector('input[name="end_time"]');
+    function sync() {
+        const opt = select.options[select.selectedIndex];
+        if (!opt || !opt.value) {
+            if (info) { info.style.display = 'none'; info.textContent = ''; }
+            [tanggal,start,end].forEach(el => { if (el) el.readOnly = false; });
+            return;
+        }
+        if (tanggal && opt.dataset.tanggal) tanggal.value = opt.dataset.tanggal;
+        if (start && opt.dataset.start) start.value = opt.dataset.start;
+        if (end && opt.dataset.end) end.value = opt.dataset.end;
+        [tanggal,start,end].forEach(el => { if (el) el.readOnly = true; });
+        if (info) {
+            info.style.display = 'block';
+            info.innerHTML = '<i class="fa-solid fa-link"></i> Terhubung ke booking: <strong>' + (opt.dataset.lapangan || '-') + '</strong> · Host: <strong>' + (opt.dataset.host || '-') + '</strong>. Tanggal/jam mengikuti booking.';
+        }
+    }
+    select.addEventListener('change', sync);
+    sync();
+});
+</script>
 @endsection

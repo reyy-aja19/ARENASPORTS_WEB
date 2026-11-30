@@ -425,14 +425,18 @@
                 @endif
 
                 <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">
+                    <a href="{{ route('user.openmatches.detail', $match) }}" class="u-btn" style="display:inline-flex;text-decoration:none">
+                        <i class="fa-solid fa-circle-info"></i> Lihat Detail
+                    </a>
                     @if ($canAccessChat)
                         <a href="{{ route('user.openmatches.chat', $match) }}" class="u-btn" style="display:inline-flex;text-decoration:none;background:#14532d">
-                            <i class="fa-solid fa-comments"></i> Obrolan Peserta
+                            <i class="fa-solid fa-comments"></i> Obrolan
                         </a>
-                    @else
-                        <div class="om-status-note" style="margin-top:0;flex:1"><i class="fa-solid fa-lock"></i> Obrolan hanya untuk host dan peserta yang sudah bergabung.</div>
                     @endif
                 </div>
+                @if (! $canAccessChat)
+                    <div class="om-status-note" style="margin-top:8px"><i class="fa-solid fa-lock"></i> Obrolan hanya untuk host dan peserta yang sudah bergabung.</div>
+                @endif
 
                 <details class="om-more">
                     <summary>Lihat Detail & Lokasi</summary>
@@ -476,44 +480,6 @@
     @endforelse
 </div>
 
-@if($myHistoryMatches->isNotEmpty())
-    <h3 style="margin-top:34px">Riwayat Open Match Saya</h3>
-    <p class="om-section-sub">Match yang sudah selesai, dibatalkan, atau sudah lewat jadwalnya.</p>
-    <div class="u-cards">
-        @foreach($myHistoryMatches as $match)
-            @php
-                $currentUid = (int) (session('admin_user_id') ?? 0);
-                $currentUserRole = session('admin_role');
-                $hostUid = (int) ($match->booking?->user_id ?? 0);
-                $isParticipant = $currentUid > 0 && $match->participants->contains(fn ($participant) => (int) $participant->id === $currentUid);
-                $canAccessChat = $currentUid > 0 && (
-                    $hostUid === $currentUid ||
-                    $isParticipant ||
-                    $currentUserRole === 'superadmin' ||
-                    (int) ($match->booking?->lapangan?->owner_admin_id ?? 0) === $currentUid ||
-                    (int) ($match->booking?->lapangan?->venue?->owner_admin_id ?? 0) === $currentUid
-                );
-            @endphp
-            <article class="u-card">
-                <div class="u-card-body">
-                    <div class="u-row" style="flex-wrap:wrap;gap:6px">
-                        <span class="u-tag">{{ $match->jenis }}</span>
-                        <span class="om-badge type">{{ $match->registration_type_label }}</span>
-                        <span class="om-badge status-{{ $match->status_tone }}">{{ $match->display_status }}</span>
-                    </div>
-                    <h3 style="margin-top:12px">{{ $match->title }}</h3>
-                    <p class="u-meta">{{ $match->tanggal?->format('d M Y') }} · {{ substr((string) $match->start_time, 0, 5) }}–{{ substr((string) $match->end_time, 0, 5) }}</p>
-                    <p class="u-meta">{{ $match->jumlah_bergabung }}/{{ $match->jumlah_pemain }} slot {{ $match->capacity_label }} · {{ $match->booking?->lapangan?->nama ?? 'Lapangan' }}</p>
-                    @if($canAccessChat)
-                        <a href="{{ route('user.openmatches.chat', $match) }}" class="u-btn" style="display:inline-flex;text-decoration:none;background:#14532d;margin-top:8px">
-                            <i class="fa-solid fa-comments"></i> Obrolan Peserta
-                        </a>
-                    @endif
-                </div>
-            </article>
-        @endforeach
-    </div>
-@endif
 
 {{-- EVENT RESMI VENUE ADMIN --}}
 <div class="u-section-head" style="margin-top:42px; margin-bottom:16px;">
@@ -543,6 +509,7 @@
             $eventMapsUrl = $event->maps_url;
             $registration = $eventRegistrations[$event->id] ?? null;
             $registrationCount = $event->registration_count;
+            $remaining = $event->remaining_quota;
             $quotaPercent = $event->kuota > 0 ? min(100, round(($registrationCount / $event->kuota) * 100)) : 0;
             $isClosed = ! $event->is_registration_open;
             $quotaUnit = $event->quota_unit;
@@ -716,13 +683,18 @@
 
             <div style="padding:14px 18px; background:#fbfdfc; border-top:1px solid #edf4f0; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap">
                 <span style="font-size:11px; color:#62796e;">
-                    <i class="fa-solid fa-circle-check" style="color:#168653;"></i> Pendaftaran tercatat & lanjut WhatsApp
+                    <i class="fa-solid fa-circle-check" style="color:#168653;"></i> {{ $registration ? 'Anda sudah terdaftar' : ($isClosed ? 'Pendaftaran ditutup' : 'Kuota tersedia: ' . $remaining . ' ' . $quotaUnit) }}
                 </span>
-                @if($event->whatsapp_number)
-                    <a href="https://wa.me/{{ $event->whatsapp_number }}?text={{ urlencode('Halo ' . $venueName . ', saya ingin bertanya seputar event: ' . $event->title) }}" target="_blank" rel="noopener" class="u-btn u-btn-green" style="padding:8px 14px; font-size:12px; text-decoration:none; display:inline-flex; align-items:center; gap:6px;">
-                        <i class="fa-brands fa-whatsapp"></i> Hubungi Penyelenggara
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                    <a href="{{ route('user.events.detail', $event) }}" class="u-btn" style="padding:8px 14px; font-size:12px; text-decoration:none; display:inline-flex; align-items:center; gap:6px;">
+                        <i class="fa-solid fa-circle-info"></i> Lihat Detail &amp; Daftar
                     </a>
-                @endif
+                    @if($event->whatsapp_number)
+                        <a href="https://wa.me/{{ $event->whatsapp_number }}?text={{ urlencode('Halo ' . $venueName . ', saya ingin bertanya seputar event: ' . $event->title) }}" target="_blank" rel="noopener" class="u-btn u-btn-green" style="padding:8px 14px; font-size:12px; text-decoration:none; display:inline-flex; align-items:center; gap:6px;">
+                            <i class="fa-brands fa-whatsapp"></i> WhatsApp
+                        </a>
+                    @endif
+                </div>
             </div>
         </article>
     @empty

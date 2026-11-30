@@ -274,7 +274,11 @@
                             <small>JAM BERMAIN</small>
                             <strong>
                                 <i class="fa-regular fa-clock"></i>
-                                {{ substr((string) $booking->start_time, 0, 5) }}–{{ substr((string) $booking->end_time, 0, 5) }}
+                                @if($booking->slots && $booking->slots->count())
+                                    {{ $booking->slots->pluck('start_time')->map(fn($t) => substr((string)$t,0,5))->implode(', ') }}
+                                @else
+                                    {{ substr((string) $booking->start_time, 0, 5) }}–{{ substr((string) $booking->end_time, 0, 5) }}
+                                @endif
                             </strong>
                         </div>
 
@@ -315,17 +319,22 @@
                         @endif
 
                         @if(in_array($category, ['lunas', 'selesai'], true))
-                            <a class="ticket-btn" href="{{ route('user.bookings.ticket', $booking) }}">
+                            @php $isCash = strtolower((string) $payment?->method) === 'cash'; @endphp
+                            <a class="ticket-btn" href="{{ route('user.bookings.ticket', $booking) }}" title="{{ $isCash ? 'Struk pembayaran cash dan tiket check-in' : 'Tiket QR untuk check-in di venue' }}">
                                 <i class="fa-solid fa-ticket"></i>
-                                {{ strtolower((string) $payment?->method) === 'cash' ? 'Lihat Struk Bukti Bayar' : 'Lihat Tiket & QR' }}
+                                {{ $isCash ? 'Lihat Struk & Tiket' : 'Lihat Tiket & QR Check-in' }}
                             </a>
 
                             @if($payment)
-                                <a class="ticket-btn secondary" href="{{ route('user.payments.success', $payment) }}">
+                                <a class="ticket-btn secondary" href="{{ route('user.payments.success', $payment) }}" title="Detail transaksi/konfirmasi pembayaran">
                                     <i class="fa-solid fa-receipt"></i>
-                                    Bukti pembayaran
+                                    Lihat Bukti Pembayaran
                                 </a>
                             @endif
+                            <div style="width:100%;font-size:12px;color:#64748b;margin-top:2px;">
+                                <i class="fa-solid fa-circle-info"></i>
+                                {{ $isCash ? 'Struk & Tiket dipakai untuk bukti bayar/check-in. Bukti Pembayaran berisi detail transaksi.' : 'Tiket & QR untuk check-in di venue. Bukti Pembayaran berisi detail transaksi pembayaran.' }}
+                            </div>
                         @endif
 
                         @if($canCancel)
@@ -388,7 +397,10 @@
                                     <form method="POST"
                                           action="{{ route('user.booking-extensions.store', $booking) }}"
                                           class="extension-form"
-                                          data-hourly-price="{{ $fieldPrice }}">
+                                          data-hourly-price="{{ $fieldPrice }}"
+                                          data-availability-url="{{ route('user.courts.availability', $booking->lapangan_id) }}"
+                                          data-booking-date="{{ $booking->booking_date?->toDateString() }}"
+                                          data-end-time="{{ substr((string) $booking->end_time, 0, 5) }}">
                                         @csrf
 
                                         <div>
@@ -413,18 +425,18 @@
                                             </strong>
                                         </div>
 
-                                        <button class="ticket-btn" type="submit"
-                                                onclick="return confirm('Ajukan perpanjangan booking dan lanjutkan pembayaran Midtrans?')">
+                                        <button class="ticket-btn" type="submit" id="extension-submit-{{ $booking->id }}">
                                             <i class="fa-solid fa-plus-circle"></i>
                                             Ajukan perpanjangan
                                         </button>
                                     </form>
 
+                                    <div id="extension-availability-{{ $booking->id }}" style="margin-top:12px;font-size:12px;color:#475569;line-height:1.7"></div>
+
                                     <p class="extension-note">
-                                        Harga dihitung berdasarkan harga lapangan per jam.
-                                        Perubahan jam selesai hanya dilakukan setelah pembayaran
-                                        berhasil diverifikasi oleh Midtrans. Pengajuan dapat ditolak
-                                        apabila jadwal berbenturan dengan booking lain.
+                                        Harga dihitung dari harga slot aktual (termasuk aturan weekday/weekend). 
+                                        Sistem akan mengecek ketersediaan jam perpanjangan sebelum pengajuan dikirim. 
+                                        Perubahan jam selesai hanya dilakukan setelah pembayaran berhasil diverifikasi Midtrans.
                                     </p>
                                 @else
                                     <div class="extension-pending">
@@ -582,26 +594,126 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    const fmt = (n) => 'Rp ' + new Intl.NumberFormat('id-ID').format(Math.max(0, Math.round(n || 0)));
+
     document.querySelectorAll('.extension-form').forEach(function (form) {
         const select = form.querySelector('select[name="hours"]');
         const priceElement = form.querySelector('[id^="extension-price-"]');
-
-        if (!select || !priceElement) {
-            return;
-        }
-
+        const bookingId = (select?.id || '').replace('extension-hours-', '');
+        const availabilityEl = document.getElementById('extension-availability-' + bookingId);
+        const submitBtn = document.getElementById('extension-submit-' + bookingId);
+        const availabilityUrl = form.dataset.availabilityUrl;
+        const bookingDate = form.dataset.bookingDate;
+        const endTime = (form.dataset.endTime || '').substring(0, 5);
         const hourlyPrice = Number(form.dataset.hourlyPrice || 0);
 
-        function updateEstimate() {
-            const hours = Number(select.value || 1);
-            const total = hourlyPrice * hours;
+        if (!select || !priceElement) return;
 
-            priceElement.textContent =
-                'Rp ' + new Intl.NumberFormat('id-ID').format(total);
+        let slots = [];
+        let loading = false;
+        let loadError = false;
+
+        function setStatus(html, ok) {
+            if (availabilityEl) {
+                availabilityEl.innerHTML = html;
+                availabilityEl.style.color = ok ? '#166534' : '#991b1b';
+            }
+            if (submitBtn) {
+                submitBtn.disabled = !ok || loading;
+                submitBtn.style.opacity = (!ok || loading) ? '0.6' : '';
+                submitBtn.style.cursor = (!ok || loading) ? 'not-allowed' : '';
+            }
         }
 
-        select.addEventListener('change', updateEstimate);
-        updateEstimate();
+        function render() {
+            const hours = Math.max(1, Number(select.value || 1));
+            const needed = [];
+            let cursor = endTime;
+            for (let i = 0; i < hours; i++) {
+                const [h, m] = cursor.split(':').map(Number);
+                const startMin = h * 60 + (m || 0);
+                const endMin = startMin + 60;
+                const s = String(Math.floor(startMin / 60)).padStart(2, '0') + ':' + String(startMin % 60).padStart(2, '0');
+                const e = String(Math.floor(endMin / 60)).padStart(2, '0') + ':' + String(endMin % 60).padStart(2, '0');
+                needed.push({ start: s, end: e });
+                cursor = e;
+            }
+
+            if (!availabilityUrl || !bookingDate) {
+                priceElement.textContent = fmt(hourlyPrice * hours);
+                setStatus('<span style="color:#92400e"><i class="fa-solid fa-circle-info"></i> Cek ketersediaan tidak tersedia. Sistem tetap akan memvalidasi saat pengajuan.</span>', true);
+                return;
+            }
+
+            if (loading) {
+                priceElement.textContent = fmt(hourlyPrice * hours);
+                setStatus('<i class="fa-solid fa-spinner fa-spin"></i> Mengecek ketersediaan jam perpanjangan...', false);
+                return;
+            }
+
+            if (loadError) {
+                priceElement.textContent = fmt(hourlyPrice * hours);
+                setStatus('<span style="color:#92400e"><i class="fa-solid fa-triangle-exclamation"></i> Gagal memuat ketersediaan. Coba ubah durasi atau refresh halaman.</span>', false);
+                return;
+            }
+
+            let total = 0;
+            let ok = true;
+            const lines = [];
+
+            for (const n of needed) {
+                const slot = slots.find(s => String(s.start_time).substring(0,5) === n.start);
+                if (!slot) {
+                    ok = false;
+                    total += hourlyPrice;
+                    lines.push('<div><span style="color:#991b1b">●</span> ' + n.start + '–' + n.end + ': tidak tersedia / di luar jam operasional</div>');
+                    continue;
+                }
+                total += Number(slot.price || 0);
+                if (slot.booked) {
+                    ok = false;
+                    lines.push('<div><span style="color:#991b1b">●</span> ' + n.start + '–' + n.end + ': sudah dibooking (' + fmt(slot.price) + ')</div>');
+                } else {
+                    lines.push('<div><span style="color:#166534">●</span> ' + n.start + '–' + n.end + ': tersedia (' + fmt(slot.price) + ')</div>');
+                }
+            }
+
+            priceElement.textContent = fmt(total);
+            const head = ok
+                ? '<div style="font-weight:700;margin-bottom:4px;color:#166534"><i class="fa-solid fa-circle-check"></i> Slot perpanjangan tersedia</div>'
+                : '<div style="font-weight:700;margin-bottom:4px;color:#991b1b"><i class="fa-solid fa-circle-xmark"></i> Ada jam perpanjangan yang tidak bisa dipilih</div>';
+            setStatus(head + lines.join(''), ok);
+        }
+
+        async function load() {
+            if (!availabilityUrl || !bookingDate) { render(); return; }
+            loading = true;
+            loadError = false;
+            render();
+            try {
+                const url = new URL(availabilityUrl, window.location.origin);
+                url.searchParams.set('date', bookingDate);
+                const res = await fetch(url.toString(), { headers: { 'Accept': 'application/json' } });
+                const data = await res.json();
+                slots = Array.isArray(data.slots) ? data.slots : [];
+            } catch (e) {
+                slots = [];
+                loadError = true;
+            } finally {
+                loading = false;
+                render();
+            }
+        }
+
+        form.addEventListener('submit', function (e) {
+            if (submitBtn && submitBtn.disabled) { e.preventDefault(); return; }
+            if (!confirm('Ajukan perpanjangan booking dan lanjutkan pembayaran Midtrans?')) {
+                e.preventDefault();
+            }
+        });
+
+        select.addEventListener('change', render);
+        load();
     });
 });
 </script>

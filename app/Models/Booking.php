@@ -63,6 +63,11 @@ class Booking extends Model
         return $this->hasMany(BookingExtension::class);
     }
 
+    public function slots()
+    {
+        return $this->hasMany(BookingSlot::class)->orderBy('start_time');
+    }
+
     /**
      * Status efektif: booking yang sudah lewat jam selesai dianggap Selesai
      * tanpa mengubah data aslinya.

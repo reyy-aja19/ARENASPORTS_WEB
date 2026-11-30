@@ -27,7 +27,7 @@
         <div class="line"><span>Venue</span><strong>{{ $payment->booking->lapangan?->venue?->name ?? '-' }}</strong></div>
         <div class="line"><span>Lapangan</span><strong>{{ $payment->booking->lapangan?->nama ?? '-' }}</strong></div>
         <div class="line"><span>Tanggal bermain</span><strong>{{ $payment->booking->booking_date?->format('d/m/Y') ?? '-' }}</strong></div>
-        <div class="line"><span>Jam bermain</span><strong>{{ substr((string) $payment->booking->start_time,0,5) }} - {{ substr((string) $payment->booking->end_time,0,5) }}</strong></div>
+        <div class="line"><span>Jam bermain</span><strong>{{ $payment->booking->slots && $payment->booking->slots->count() ? $payment->booking->slots->pluck('start_time')->map(fn($t)=>substr((string)$t,0,5))->implode(', ') : substr((string) $payment->booking->start_time,0,5) . ' - ' . substr((string) $payment->booking->end_time,0,5) }}</strong></div>
         <div class="line"><span>Metode pembayaran</span><strong>CASH / TUNAI</strong></div>
         <div class="line"><span>ID transaksi</span><strong>{{ $payment->transaction_id ?: 'CASH-' . str_pad((string) $payment->id, 8, '0', STR_PAD_LEFT) }}</strong></div>
         <div class="line total"><span>Total dibayar</span><strong>Rp {{ number_format((float) $payment->amount, 0, ',', '.') }}</strong></div>

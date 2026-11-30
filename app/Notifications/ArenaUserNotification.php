@@ -4,6 +4,7 @@ namespace App\Notifications;
 
 use App\Notifications\Channels\FcmChannel;
 use Illuminate\Bus\Queueable;
+use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
 class ArenaUserNotification extends Notification
@@ -20,7 +21,32 @@ class ArenaUserNotification extends Notification
 
     public function via(object $notifiable): array
     {
-        return ['database', FcmChannel::class];
+        $channels = ['database', FcmChannel::class];
+
+        if (!empty($notifiable->email)) {
+            $channels[] = 'mail';
+        }
+
+        return $channels;
+    }
+
+    public function toMail(object $notifiable): MailMessage
+    {
+        $url = $this->url;
+        if ($url && !str_starts_with($url, 'http://') && !str_starts_with($url, 'https://')) {
+            $url = url($url);
+        }
+
+        $mail = (new MailMessage)
+            ->subject($this->title . ' - ' . config('app.name', 'ArenaSports'))
+            ->greeting('Halo ' . ($notifiable->name ?? 'Pengguna') . ',')
+            ->line($this->message);
+
+        if ($url) {
+            $mail->action('Buka ArenaSports', $url);
+        }
+
+        return $mail->line('Terima kasih telah menggunakan ArenaSports.');
     }
 
     public function toDatabase(object $notifiable): array

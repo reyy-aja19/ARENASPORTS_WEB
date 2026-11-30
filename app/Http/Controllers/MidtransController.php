@@ -355,6 +355,7 @@ class MidtransController extends Controller
 
         $payment->load([
             'booking.lapangan.venue',
+            'booking.slots',
             'extension.booking.lapangan.venue',
         ]);
 
@@ -484,6 +485,7 @@ class MidtransController extends Controller
 
         $payment->load([
             'booking.lapangan.venue',
+            'booking.slots',
             'extension.booking.lapangan.venue',
         ]);
 
@@ -850,6 +852,48 @@ class MidtransController extends Controller
                 throw new RuntimeException(
                     'Waktu akhir booking sudah berubah. Perpanjangan perlu diperiksa.'
                 );
+            }
+
+            // Pastikan booking lama punya slot rows agar extension slot-aware konsisten.
+            $booking->loadMissing(['slots', 'lapangan.venue']);
+            if ($booking->slots->isEmpty()) {
+                $origStart = substr((string) $booking->start_time, 0, 5);
+                $origEnd = substr((string) $extension->previous_end_time, 0, 5);
+                $cursor = strtotime($origStart);
+                $origEndTs = strtotime($origEnd);
+                $pricing = app(\App\Services\CourtPricingService::class);
+                $bookingDate = $booking->booking_date?->toDateString();
+                while ($cursor < $origEndTs) {
+                    $s = date('H:i', $cursor);
+                    $e = date('H:i', $cursor + 3600);
+                    $slotPrice = (int) ($pricing->quote($booking->lapangan, $bookingDate, $s, 1)['items'][0]['price'] ?? 0);
+                    \App\Models\BookingSlot::create([
+                        'booking_id' => $booking->id,
+                        'start_time' => $s,
+                        'end_time' => $e,
+                        'price' => $slotPrice,
+                    ]);
+                    $cursor += 3600;
+                }
+            }
+
+            // Buat slot untuk jam perpanjangan.
+            $extCursor = strtotime(substr((string) $extension->previous_end_time, 0, 5));
+            $extEndTs = strtotime(substr((string) $extension->new_end_time, 0, 5));
+            $extHours = max(1, (int) $extension->hours);
+            $remainingAmount = (int) $extension->amount;
+            for ($i = 0; $i < $extHours && $extCursor < $extEndTs; $i++) {
+                $s = date('H:i', $extCursor);
+                $e = date('H:i', $extCursor + 3600);
+                $slotPrice = ($i === $extHours - 1) ? $remainingAmount : (int) floor(((int) $extension->amount) / $extHours);
+                $remainingAmount -= $slotPrice;
+                \App\Models\BookingSlot::create([
+                    'booking_id' => $booking->id,
+                    'start_time' => $s,
+                    'end_time' => $e,
+                    'price' => max(0, $slotPrice),
+                ]);
+                $extCursor += 3600;
             }
 
             // Terapkan tambahan durasi.

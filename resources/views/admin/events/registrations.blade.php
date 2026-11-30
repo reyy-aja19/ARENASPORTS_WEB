@@ -95,7 +95,12 @@
                             <span style="font-size:12px;font-weight:700;color:#526b5c">{{ $registration->registration_type ?: $event->registration_type_label }}</span>
                             <br><small style="color:#64748b;">{{ $registration->member_count }} {{ $registration->is_individual ? 'peserta' : 'anggota' }}</small>
                         </td>
-                        <td style="max-width:220px;">{{ $registration->notes ?: '—' }}</td>
+                        <td style="max-width:260px;">
+                            @if($registration->member_names)
+                                <div style="font-size:12px;color:#334155;margin-bottom:4px"><strong>Anggota:</strong><br>{!! nl2br(e($registration->member_names)) !!}</div>
+                            @endif
+                            <div style="font-size:12px;color:#64748b">{{ $registration->notes ?: '—' }}</div>
+                        </td>
                         <td>
                             <span style="display:inline-block;padding:5px 10px;border-radius:999px;font-size:11px;font-weight:800;{{ $statusStyles[$registration->status] ?? 'background:#edf1f5;color:#536273' }}">
                                 {{ strtoupper($registration->status) }}

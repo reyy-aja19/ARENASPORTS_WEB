@@ -238,7 +238,6 @@
                 {{-- TANGGAL BOOKING --}}
                 <div class="u-field full">
                     <label>{{ __('Tanggal bermain') }}</label>
-
                     <input
                         id="booking-date"
                         type="date"
@@ -247,76 +246,47 @@
                         value="{{ old('booking_date', $bookingDraft['booking_date'] ?? now()->addDay()->toDateString()) }}"
                         required
                     >
+                    <small style="color:#64748b">Harga per jam dapat berbeda di weekday/weekend sesuai aturan harga venue.</small>
                 </div>
 
-
-                {{-- JAM MULAI --}}
-                <div class="u-field">
-                    <label>{{ __('Jam mulai') }}</label>
-
-                    <input
-                        id="booking-start"
-                        type="time"
-                        name="start_time"
-                        value="{{ old('start_time', $bookingDraft['start_time'] ?? '18:00') }}"
-                        required
-                    >
-                </div>
-
-
-                {{-- JAM SELESAI / DURASI --}}
-                <div class="u-field">
-                    <label>{{ __('Sampai Jam (Jam Selesai)') }}</label>
-
-                    <select id="booking-end-time">
-                        {{-- Opsi jam selesai diisi secara dinamis sesuai jam mulai --}}
-                    </select>
-
-                    <input type="hidden" id="booking-hours" name="hours" value="{{ old('hours', $bookingDraft['hours'] ?? 1) }}">
-
-                    <small id="booking-end-display">
-                        {{ __('Pilih jam mulai dan jam selesai bermain.') }}
+                {{-- PILIH JAM MANUAL --}}
+                <div class="u-field full">
+                    <label>{{ __('Pilih jam (bisa pilih lebih dari satu, tidak harus berurutan)') }}</label>
+                    <div id="availability-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px"></div>
+                    <small style="display:flex;gap:14px;margin-top:8px;flex-wrap:wrap">
+                        <span><i style="color:#16a34a">●</i> {{ __('Tersedia') }}</span>
+                        <span><i style="color:#15803d">●</i> {{ __('Dipilih') }}</span>
+                        <span><i style="color:#dc2626">●</i> {{ __('Sudah dipesan') }}</span>
+                        <span><i style="color:#9ca3af">●</i> {{ __('Waktu berlalu') }}</span>
                     </small>
                 </div>
 
-
-                {{-- KETERSEDIAAN JADWAL --}}
-                <div class="u-field full">
-                    <label>{{ __('Ketersediaan waktu') }}</label>
-
-                    <div
-                        id="availability-grid"
-                        style="display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:8px">
+                <div class="u-field full" id="booking-summary" style="padding:14px;border:1px solid #dcece1;border-radius:12px;background:#f8fbf9">
+                    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px">
+                        <strong style="color:#143e26">Ringkasan Booking</strong>
+                        <span id="booking-slot-count" style="font-size:12px;color:#64748b">0 jam dipilih</span>
                     </div>
-
-                    <small style="display:flex;gap:14px;margin-top:8px;flex-wrap:wrap">
-    <span><i style="color:#16a34a">●</i> {{ __('Tersedia') }}</span>
-    <span><i style="color:#dc2626">●</i> {{ __('Sudah dipesan') }}</span>
-    <span><i style="color:#9ca3af">●</i> {{ __('Waktu berlalu') }}</span>
-</small>
+                    <div id="booking-selected-times" style="font-size:13px;color:#42584c;line-height:1.6">Belum ada jam dipilih.</div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;padding-top:10px;border-top:1px dashed #d4e6dc">
+                        <span style="font-size:13px;color:#64748b">Total harga</span>
+                        <strong id="booking-total-price" style="font-size:20px;color:#0f5132">Rp 0</strong>
+                    </div>
+                    <small id="booking-end-display" style="display:block;margin-top:8px;color:#64748b">Pilih satu atau lebih jam yang tersedia.</small>
                 </div>
 
+                <div id="selected-slots-inputs"></div>
 
                 {{-- METODE PEMBAYARAN --}}
                 <div class="u-field full">
                     <label>{{ __('Metode pembayaran') }}</label>
-
                     <select name="payment_method" required>
-
-                        <option
-                            value="Midtrans"
-                            @selected(old('payment_method', $bookingDraft['payment_method'] ?? 'Midtrans') === 'Midtrans')>
+                        <option value="Midtrans" @selected(old('payment_method', $bookingDraft['payment_method'] ?? 'Midtrans') === 'Midtrans')>
                             {{ __('Pembayaran Online melalui Midtrans') }}
                         </option>
-
-                        <option
-                            value="Cash"
-                            @selected(old('payment_method') === 'Cash')>
+                        <option value="Cash" @selected(old('payment_method') === 'Cash')>
                             {{ __('Cash / Bayar di Tempat') }}
                         </option>
-
                     </select>
-
                     <small>
                         Midtrans diproses secara online. Cash dibayar langsung
                         di venue dan baru dinyatakan lunas setelah Admin Venue
@@ -324,11 +294,11 @@
                     </small>
                 </div>
 
-
                 {{-- TOMBOL BOOKING --}}
                 <button
                     type="submit"
                     class="u-btn"
+                    id="booking-submit-btn"
                     style="grid-column:1/-1"
                     @disabled(!$lapangan->is_bookable)>
                     {{ __('Booking & Bayar Sekarang') }}
@@ -437,341 +407,150 @@
 
 (() => {
     const dateInput = document.getElementById('booking-date');
-    const startInput = document.getElementById('booking-start');
-    const hoursInput = document.getElementById('booking-hours');
-    const endTimeSelect = document.getElementById('booking-end-time');
     const grid = document.getElementById('availability-grid');
     const endDisplay = document.getElementById('booking-end-display');
-
-    const submitButton = document.querySelector(
-        '.u-form button[type="submit"]'
-    );
-
-    if (!dateInput || !startInput || !hoursInput || !endTimeSelect || !grid) {
-        return;
-    }
-
+    const selectedTimesEl = document.getElementById('booking-selected-times');
+    const totalPriceEl = document.getElementById('booking-total-price');
+    const slotCountEl = document.getElementById('booking-slot-count');
+    const hiddenInputs = document.getElementById('selected-slots-inputs');
+    const submitButton = document.getElementById('booking-submit-btn');
     const url = @json(route('user.courts.availability', $lapangan));
     const today = @json(now()->toDateString());
 
-    let intervals = [];
-    let opening = 7 * 60;
-    let closing = 23 * 60;
+    if (!dateInput || !grid) return;
+
+    let slots = [];
+    let selected = new Set();
     let loading = false;
 
-    // Mengubah format HH:mm menjadi menit.
     function toMinutes(time) {
         if (!time) return 0;
-        const [hour, minute] = time.substring(0, 5).split(':').map(Number);
-        return hour * 60 + minute;
+        const [h, m] = String(time).substring(0, 5).split(':').map(Number);
+        return (h * 60) + (m || 0);
     }
 
-    // Format menit ke string HH:mm
-    function formatTime(minutes) {
-        const hour = String(Math.floor(minutes / 60)).padStart(2, '0');
-        const minute = String(minutes % 60).padStart(2, '0');
-        return `${hour}:${minute}`;
+    function formatRupiah(value) {
+        return 'Rp ' + new Intl.NumberFormat('id-ID').format(Math.max(0, Math.round(value || 0)));
     }
 
-    // Memeriksa apakah dua rentang waktu saling berbenturan.
-    function isOverlapping(startA, endA, startB, endB) {
-        return startA < endB && endA > startB;
+    function isPastSlot(startTime) {
+        if (dateInput.value !== today) return false;
+        const now = new Date();
+        const nowMin = now.getHours() * 60 + now.getMinutes();
+        return toMinutes(startTime) <= nowMin;
     }
 
-    // Memeriksa apakah satu slot benar-benar sudah dipesan.
-    function isBooked(start, end) {
-        return intervals.some(booking => {
-            return isOverlapping(
-                start,
-                end,
-                toMinutes(booking.start_time),
-                toMinutes(booking.end_time)
-            );
+    function updateSummary() {
+        const selectedSlots = slots.filter(s => selected.has(s.start_time)).sort((a,b) => a.start_time.localeCompare(b.start_time));
+        hiddenInputs.innerHTML = '';
+        selectedSlots.forEach(s => {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = 'selected_slots[]';
+            input.value = s.start_time;
+            hiddenInputs.appendChild(input);
         });
-    }
 
-    // Memeriksa apakah waktu sudah berlalu.
-    function isPast(start) {
-        if (dateInput.value !== today) {
-            return false;
+        const total = selectedSlots.reduce((sum, s) => sum + Number(s.price || 0), 0);
+        totalPriceEl.textContent = formatRupiah(total);
+        slotCountEl.textContent = selectedSlots.length + ' jam dipilih';
+
+        if (selectedSlots.length === 0) {
+            selectedTimesEl.textContent = 'Belum ada jam dipilih.';
+            endDisplay.textContent = 'Pilih satu atau lebih jam yang tersedia.';
+            endDisplay.style.color = '#64748b';
+        } else {
+            selectedTimesEl.textContent = selectedSlots.map(s => `${s.start_time}–${s.end_time} (${formatRupiah(s.price)})`).join(', ');
+            endDisplay.textContent = 'Total ' + selectedSlots.length + ' jam. Kamu bisa memilih jam yang tidak berurutan.';
+            endDisplay.style.color = '#15803d';
         }
 
-        const now = new Date();
-        const currentMinutes = now.getHours() * 60 + now.getMinutes();
-
-        return start <= currentMinutes;
+        if (submitButton) submitButton.disabled = loading || selectedSlots.length === 0;
     }
 
-    // Perbarui opsi dropdown Jam Selesai berdasarkan Jam Mulai
-    function updateEndTimeOptions() {
-        if (!startInput.value) {
-            endTimeSelect.innerHTML = '<option value="">Pilih jam mulai terlebih dahulu</option>';
+    function render() {
+        grid.innerHTML = '';
+        if (!Array.isArray(slots) || slots.length === 0) {
+            grid.innerHTML = '<small style="color:#64748b">Tidak ada slot tersedia untuk tanggal ini.</small>';
+            updateSummary();
             return;
         }
 
-        const currentStartMin = toMinutes(startInput.value);
-        const prevSelectedHours = Number(hoursInput.value) || 1;
-        let selectedFound = false;
-
-        endTimeSelect.innerHTML = '';
-
-        for (let h = 1; h <= 8; h++) {
-            const endMin = currentStartMin + h * 60;
-            if (endMin > closing) break;
-
-            const timeStr = formatTime(endMin);
-            const opt = document.createElement('option');
-            opt.value = h;
-            opt.textContent = `${timeStr} (${h} jam bermain)`;
-
-            if (h === prevSelectedHours) {
-                opt.selected = true;
-                selectedFound = true;
-            }
-
-            endTimeSelect.appendChild(opt);
-        }
-
-        if (!selectedFound && endTimeSelect.options.length > 0) {
-            endTimeSelect.options[0].selected = true;
-            hoursInput.value = endTimeSelect.options[0].value;
-        } else if (selectedFound) {
-            hoursInput.value = prevSelectedHours;
-        }
-    }
-
-    // Memeriksa apakah rentang booking yang dipilih valid.
-    function validateSelection() {
-        if (!startInput.value) {
-            return {
-                valid: false,
-                message: 'Silakan pilih jam mulai.'
-            };
-        }
-
-        const start = toMinutes(startInput.value);
-        const end = start + Number(hoursInput.value) * 60;
-
-        if (start < opening || start >= closing) {
-            return {
-                valid: false,
-                message: 'Jam mulai harus berada pada pukul 07.00–22.00.'
-            };
-        }
-
-        if (end > closing) {
-            return {
-                valid: false,
-                message: 'Jam selesai melewati batas operasional pukul 23.00.'
-            };
-        }
-
-        if (isPast(start)) {
-            return {
-                valid: false,
-                message: 'Jam mulai tersebut sudah berlalu.'
-            };
-        }
-
-        const conflict = intervals.some(booking => {
-            return isOverlapping(
-                start,
-                end,
-                toMinutes(booking.start_time),
-                toMinutes(booking.end_time)
-            );
-        });
-
-        if (conflict) {
-            return {
-                valid: false,
-                message: 'Rentang waktu yang dipilih berbenturan dengan jadwal booking lain.'
-            };
-        }
-
-        return {
-            valid: true,
-            message: 'Jadwal tersedia.'
-        };
-    }
-
-    // Membuat tampilan jadwal per jam.
-    function render() {
-        grid.innerHTML = '';
-
-        const currentStartMin = startInput.value ? toMinutes(startInput.value) : -1;
-        const currentEndMin = currentStartMin >= 0 ? currentStartMin + (Number(hoursInput.value) || 1) * 60 : -1;
-
-        for (let start = opening; start < closing; start += 60) {
-            const end = start + 60;
-            const time = formatTime(start);
-
-            const booked = isBooked(start, end);
-            const past = isPast(start);
-            const isSelectedRange = currentStartMin >= 0 && start >= currentStartMin && start < currentEndMin;
-
+        slots.forEach(slot => {
+            const booked = !!slot.booked;
+            const past = isPastSlot(slot.start_time);
+            const isSelected = selected.has(slot.start_time);
             const btn = document.createElement('button');
             btn.type = 'button';
-            btn.textContent = time;
+            btn.disabled = booked || past || loading;
+            btn.style.cssText = 'padding:10px 8px;border:1px solid #d1d5db;border-radius:10px;background:#fff;text-align:left;cursor:pointer;font:inherit;transition:all .15s ease;';
 
-            let borderColor;
-            let backgroundColor;
-            let textColor;
+            let border = '#16a34a', bg = '#dcfce7', color = '#166534', label = 'Tersedia';
+            if (booked) { border = '#dc2626'; bg = '#fee2e2'; color = '#991b1b'; label = 'Dipesan'; }
+            else if (past) { border = '#d1d5db'; bg = '#f3f4f6'; color = '#9ca3af'; label = 'Lewat'; }
+            else if (isSelected) { border = '#15803d'; bg = '#bbf7d0'; color = '#14532d'; label = 'Dipilih'; }
 
-            if (booked) {
-                borderColor = '#dc2626';
-                backgroundColor = '#fee2e2';
-                textColor = '#991b1b';
-                btn.disabled = true;
-                btn.title = 'Waktu ini sudah dipesan';
-            } else if (past) {
-                borderColor = '#d1d5db';
-                backgroundColor = '#f3f4f6';
-                textColor = '#9ca3af';
-                btn.disabled = true;
-                btn.title = 'Waktu sudah berlalu';
-            } else if (isSelectedRange) {
-                borderColor = '#15803d';
-                backgroundColor = '#bbf7d0';
-                textColor = '#14532d';
-                btn.disabled = false;
-                btn.title = 'Termasuk dalam jam bermain yang kamu pilih';
-            } else {
-                borderColor = '#16a34a';
-                backgroundColor = '#dcfce7';
-                textColor = '#166534';
-                btn.disabled = false;
-                btn.title = 'Klik untuk pilih jam mulai';
-            }
-
-            btn.style.cssText = `
-                padding: 9px 5px;
-                border: 1px solid ${borderColor};
-                border-radius: 9px;
-                background: ${backgroundColor};
-                color: ${textColor};
-                cursor: ${btn.disabled ? 'not-allowed' : 'pointer'};
-                font-weight: 700;
-                transition: all .2s ease;
-            `;
+            btn.style.borderColor = border;
+            btn.style.background = bg;
+            btn.style.color = color;
+            btn.style.cursor = btn.disabled ? 'not-allowed' : 'pointer';
+            btn.innerHTML = `<div style="font-weight:800;font-size:13px">${slot.start_time}</div><div style="font-size:11px;opacity:.9">${formatRupiah(slot.price)}</div><div style="font-size:10px;font-weight:700;margin-top:2px">${label}</div>`;
 
             if (!btn.disabled) {
                 btn.addEventListener('click', () => {
-                    startInput.value = time;
-                    updateEndTimeOptions();
+                    if (selected.has(slot.start_time)) selected.delete(slot.start_time);
+                    else selected.add(slot.start_time);
                     render();
-                    updateEnd();
+                    updateSummary();
                 });
             }
 
-            if (startInput.value === time) {
-                btn.style.outline = '2px solid #14532d';
-                btn.style.outlineOffset = '2px';
-            }
-
             grid.appendChild(btn);
-        }
+        });
+
+        updateSummary();
     }
 
-    // Menghitung jam selesai dan memvalidasi durasi booking.
-    function updateEnd() {
-        if (!startInput.value) {
-            endDisplay.textContent = 'Silakan pilih jam mulai.';
-            if (submitButton) submitButton.disabled = loading;
-            return;
-        }
-
-        const start = toMinutes(startInput.value);
-        const end = start + Number(hoursInput.value) * 60;
-        const endTimeStr = formatTime(end);
-
-        const result = validateSelection();
-
-        if (result.valid) {
-            endDisplay.textContent = `Bermain dari jam ${startInput.value} sampai ${endTimeStr} (${hoursInput.value} jam) — ${result.message}`;
-            endDisplay.style.color = '#15803d';
-        } else {
-            endDisplay.textContent = `Bermain dari jam ${startInput.value} sampai ${endTimeStr} (${hoursInput.value} jam) — ${result.message}`;
-            endDisplay.style.color = '#dc2626';
-        }
-
-        if (submitButton) {
-            submitButton.disabled = loading || !result.valid;
-        }
-    }
-
-    // Mengambil jadwal booking dari server.
     async function load() {
         loading = true;
-
-        if (submitButton) {
-            submitButton.disabled = true;
-        }
-
+        selected.clear();
+        if (submitButton) submitButton.disabled = true;
         grid.innerHTML = '<small>Memuat jadwal...</small>';
+        endDisplay.textContent = 'Memuat ketersediaan dan harga...';
+        endDisplay.style.color = '#64748b';
 
         try {
-            const response = await fetch(
-                url + '?date=' + encodeURIComponent(dateInput.value),
-                {
-                    headers: {
-                        'Accept': 'application/json'
-                    }
-                }
-            );
-
-            if (!response.ok) {
-                throw new Error('Gagal mengambil jadwal.');
-            }
-
+            const response = await fetch(url + '?date=' + encodeURIComponent(dateInput.value), {
+                headers: { 'Accept': 'application/json' }
+            });
+            if (!response.ok) throw new Error('Gagal mengambil jadwal.');
             const data = await response.json();
 
-            intervals = data.bookings || [];
-            opening = toMinutes(data.opening || '07:00');
-            closing = toMinutes(data.closing || '23:00');
-
+            slots = Array.isArray(data.slots) ? data.slots : [];
             loading = false;
 
-            updateEndTimeOptions();
-            render();
-            updateEnd();
-
-        } catch (error) {
-            intervals = [];
-            loading = true;
-
-            grid.innerHTML =
-                '<small style="color:#dc2626">Jadwal gagal dimuat. Silakan ubah tanggal atau muat ulang halaman.</small>';
-
-            endDisplay.textContent =
-                'Booking tidak dapat dilakukan karena jadwal gagal dimuat.';
-
-            if (submitButton) {
-                submitButton.disabled = true;
+            if (data.is_operating_day === false) {
+                grid.innerHTML = '<small style="color:#dc2626">Venue tidak beroperasi pada tanggal ini.</small>';
+                if (submitButton) submitButton.disabled = true;
+                endDisplay.textContent = 'Pilih tanggal lain.';
+                endDisplay.style.color = '#dc2626';
+                updateSummary();
+                return;
             }
+
+            render();
+        } catch (error) {
+            loading = false;
+            slots = [];
+            grid.innerHTML = '<small style="color:#dc2626">Jadwal gagal dimuat. Silakan ubah tanggal atau muat ulang halaman.</small>';
+            endDisplay.textContent = 'Booking tidak dapat dilakukan karena jadwal gagal dimuat.';
+            endDisplay.style.color = '#dc2626';
+            if (submitButton) submitButton.disabled = true;
+            updateSummary();
         }
     }
 
-    // Event ketika tanggal berubah.
-    dateInput.addEventListener('change', () => {
-        load();
-    });
-
-    // Event ketika jam selesai (dropdown) diubah oleh user.
-    endTimeSelect.addEventListener('change', () => {
-        hoursInput.value = endTimeSelect.value;
-        render();
-        updateEnd();
-    });
-
-    // Event ketika jam mulai diubah secara manual.
-    startInput.addEventListener('change', () => {
-        updateEndTimeOptions();
-        render();
-        updateEnd();
-    });
-
-    // Memuat jadwal pertama kali.
+    dateInput.addEventListener('change', load);
     load();
 })();
 

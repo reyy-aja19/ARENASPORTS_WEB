@@ -46,7 +46,7 @@
             <div><span>Venue</span><strong>{{ $booking->lapangan?->venue?->name ?? $booking->lapangan?->venue?->nama ?? '-' }}</strong></div>
             <div><span>Lapangan</span><strong>{{ $booking->lapangan?->nama ?? 'Lapangan' }}</strong></div>
             <div><span>Tanggal bermain</span><strong>{{ $booking->booking_date?->format('d/m/Y') ?? '-' }}</strong></div>
-            <div><span>Jam bermain</span><strong>{{ substr((string) $booking->start_time, 0, 5) }} - {{ substr((string) $booking->end_time, 0, 5) }}</strong></div>
+            <div><span>Jam bermain</span><strong>{{ $booking->slots && $booking->slots->count() ? $booking->slots->pluck('start_time')->map(fn($t)=>substr((string)$t,0,5))->implode(', ') : substr((string) $booking->start_time, 0, 5) . ' - ' . substr((string) $booking->end_time, 0, 5) }}</strong></div>
             <div><span>Metode pembayaran</span><strong>CASH / TUNAI</strong></div>
             <div><span>ID transaksi</span><strong>{{ strtoupper($receiptTransactionId) }}</strong></div>
         </div>
@@ -69,7 +69,7 @@
           <div><small>{{ __('KODE TIKET') }}</small><strong>{{ $ticketCode }}</strong></div>
           <div><small>{{ __('NAMA PEMESAN') }}</small><strong>{{ $user->name }}</strong></div>
           <div><small>{{ __('TANGGAL BERMAIN') }}</small><strong>{{ $booking->booking_date?->format('d M Y') ?? '-' }}</strong></div>
-          <div><small>{{ __('JAM BERMAIN') }}</small><strong>{{ substr((string) $booking->start_time, 0, 5) }}–{{ substr((string) $booking->end_time, 0, 5) }}</strong></div>
+          <div><small>{{ __('JAM BERMAIN') }}</small><strong>{{ $booking->slots && $booking->slots->count() ? $booking->slots->pluck('start_time')->map(fn($t)=>substr((string)$t,0,5))->implode(', ') : substr((string) $booking->start_time, 0, 5) . ' - ' . substr((string) $booking->end_time, 0, 5) }}</strong></div>
           <div><small>{{ __('DURASI') }}</small><strong>{{ $booking->hours ?? 1 }} jam</strong></div>
           <div><small>{{ __('TOTAL DIBAYAR') }}</small><strong>Rp {{ number_format((float) $booking->total_price, 0, ',', '.') }}</strong></div>
           <div><small>{{ __('STATUS PEMBAYARAN') }}</small><strong>{{ $booking->payment?->status ?? $booking->status }}</strong></div>
@@ -84,7 +84,7 @@
             . "Lapangan: " . ($booking->lapangan?->nama ?? '-') . "\n"
             . "Pemesan: " . ($user->name ?? '-') . "\n"
             . "Tanggal: " . ($booking->booking_date?->format('d M Y') ?? '-') . "\n"
-            . "Jam: " . substr((string) $booking->start_time, 0, 5) . '-' . substr((string) $booking->end_time, 0, 5) . "\n"
+            . "Jam: " . ($booking->slots && $booking->slots->count() ? $booking->slots->pluck('start_time')->map(fn($t)=>substr((string)$t,0,5))->implode(', ') : substr((string) $booking->start_time, 0, 5) . '-' . substr((string) $booking->end_time, 0, 5)) . "\n"
             . "Metode: " . strtoupper((string) ($booking->payment?->method ?? '-')) . "\n"
             . "Pembayaran: " . ($booking->payment?->paid_at?->format('d-m-Y H:i') ?? '-') . "\n"
             . "Nominal: Rp " . number_format((float) $booking->total_price, 0, ',', '.') . "\n"

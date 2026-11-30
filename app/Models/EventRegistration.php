@@ -14,6 +14,7 @@ class EventRegistration extends Model
         'captain_name',
         'captain_phone',
         'member_count',
+        'member_names',
         'notes',
         'status',
     ];

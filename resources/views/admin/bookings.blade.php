@@ -30,12 +30,14 @@
 
 {{-- FORM TAMBAH BOOKING --}}
 <form class="surface compact-form"
+      id="adminBookingCreateForm"
       action="{{ route('admin.bookings.store') }}"
       method="POST">
 
     @csrf
 
-    <h3 style="margin-bottom:18px;">Tambah Booking Manual</h3>
+    <h3 style="margin-bottom:8px;">Tambah Booking Manual</h3>
+    <p style="margin:0 0 18px;color:#64748b;font-size:13px;line-height:1.6">Gunakan form ini untuk mencatat booking offline/walk-in. Pilih metode dan status pembayaran sesuai kondisi sebenarnya. Untuk booking online user biasa, gunakan alur booking aplikasi.</p>
 
     <div class="grid-4">
 
@@ -66,13 +68,13 @@
         <div class="form-group">
             <label>Metode Pembayaran</label>
             <select class="select-ui" name="payment_method" required>
-                @foreach(['Transfer', 'Virtual Account', 'E-Wallet', 'Cash'] as $method)
-                    <option value="{{ $method }}"
-                        {{ old('payment_method') == $method ? 'selected' : '' }}>
-                        {{ $method }}
+                @foreach(['Cash' => 'Cash / Tunai', 'Transfer Manual' => 'Transfer Manual'] as $value => $label)
+                    <option value="{{ $value }}" {{ old('payment_method', 'Cash') == $value ? 'selected' : '' }}>
+                        {{ $label }}
                     </option>
                 @endforeach
             </select>
+            <small style="color:#64748b">Catat metode pembayaran yang diterima secara offline.</small>
         </div>
 
         <div class="form-group">
@@ -113,11 +115,12 @@
         </div>
 
         <div class="form-group">
-            <label>Status</label>
-            <select class="select-ui" name="status" required>
-                <option value="Menunggu">Menunggu</option>
-                <option value="Dibatalkan">Dibatalkan</option>
+            <label>Status Pembayaran</label>
+            <select class="select-ui" name="payment_status" required>
+                <option value="Menunggu" {{ old('payment_status', 'Menunggu') == 'Menunggu' ? 'selected' : '' }}>Menunggu Pembayaran</option>
+                <option value="Lunas" {{ old('payment_status') == 'Lunas' ? 'selected' : '' }}>Lunas / Sudah Dibayar</option>
             </select>
+            <small style="color:#64748b">Pilih “Lunas” jika pembayaran sudah diterima admin.</small>
         </div>
 
     </div>
@@ -177,9 +180,11 @@
                         {{ $booking->booking_date?->format('d M Y') ?? '-' }}
                         <br>
                         <small>
-                            {{ substr($booking->start_time, 0, 5) }}
-                            -
-                            {{ substr($booking->end_time, 0, 5) }}
+                            @if($booking->slots && $booking->slots->count())
+                                {{ $booking->slots->pluck('start_time')->map(fn($t)=>substr((string)$t,0,5))->implode(', ') }}
+                            @else
+                                {{ substr($booking->start_time, 0, 5) }} - {{ substr($booking->end_time, 0, 5) }}
+                            @endif
                         </small>
                     </td>
 
@@ -270,7 +275,10 @@
 
                                 <form method="POST"
                                       action="{{ route('admin.booking-extensions.manual', $booking->id) }}"
-                                      onsubmit="return confirm('Proses perpanjangan booking ini?')">
+                                      class="admin-extension-form"
+                                      data-availability-url="{{ route('user.courts.availability', $booking->lapangan_id) }}"
+                                      data-booking-date="{{ $booking->booking_date?->toDateString() }}"
+                                      data-end-time="{{ substr((string) $booking->end_time, 0, 5) }}">
 
                                     @csrf
 
@@ -280,6 +288,7 @@
                                             <label>Durasi Tambahan</label>
                                             <select class="select-ui"
                                                     name="hours"
+                                                    id="admin-extension-hours-{{ $booking->id }}"
                                                     required>
                                                 @for($hour = 1; $hour <= 8; $hour++)
                                                     <option value="{{ $hour }}">
@@ -310,6 +319,8 @@
 
                                     </div>
 
+                                    <div id="admin-extension-availability-{{ $booking->id }}" style="margin-top:12px;font-size:13px;line-height:1.7"></div>
+
                                     <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:15px;">
 
                                         <button type="button"
@@ -319,7 +330,8 @@
                                         </button>
 
                                         <button type="submit"
-                                                class="btn-ui btn-green">
+                                                class="btn-ui btn-green"
+                                                id="admin-extension-submit-{{ $booking->id }}">
                                             Proses Perpanjangan
                                         </button>
 
@@ -437,14 +449,87 @@
 <script>
     function toggleExtension(id) {
         const element = document.getElementById(id);
-
-        if (!element) {
-            return;
-        }
-
-        element.style.display =
-            element.style.display === 'none' ? 'table-row' : 'none';
+        if (!element) return;
+        element.style.display = element.style.display === 'none' ? 'table-row' : 'none';
     }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        const bookingForm = document.getElementById('adminBookingCreateForm');
+        if (bookingForm) {
+            const start = bookingForm.querySelector('input[name="start_time"]');
+            const end = bookingForm.querySelector('input[name="end_time"]');
+            const hours = bookingForm.querySelector('input[name="hours"]');
+            const syncEnd = () => {
+                if (!start?.value || !hours?.value) return;
+                const [h,m] = start.value.split(':').map(Number);
+                const total = (h*60 + (m||0)) + (Math.max(1, Number(hours.value||1))*60);
+                const eh = String(Math.floor(total/60)%24).padStart(2,'0');
+                const em = String(total%60).padStart(2,'0');
+                end.value = eh + ':' + em;
+            };
+            start?.addEventListener('change', syncEnd);
+            hours?.addEventListener('change', syncEnd);
+        }
+        const fmt = (n) => 'Rp ' + new Intl.NumberFormat('id-ID').format(Math.max(0, Math.round(n || 0)));
+        document.querySelectorAll('.admin-extension-form').forEach(function (form) {
+            const select = form.querySelector('select[name="hours"]');
+            const bookingId = (select?.id || '').replace('admin-extension-hours-', '');
+            const availabilityEl = document.getElementById('admin-extension-availability-' + bookingId);
+            const submitBtn = document.getElementById('admin-extension-submit-' + bookingId);
+            const availabilityUrl = form.dataset.availabilityUrl;
+            const bookingDate = form.dataset.bookingDate;
+            const endTime = (form.dataset.endTime || '').substring(0, 5);
+            let slots = [], loading = false, loadError = false;
+
+            function setStatus(html, ok) {
+                if (availabilityEl) { availabilityEl.innerHTML = html; availabilityEl.style.color = ok ? '#166534' : '#991b1b'; }
+                if (submitBtn) { submitBtn.disabled = !ok || loading; submitBtn.style.opacity = (!ok || loading) ? '.6' : ''; }
+            }
+            function render() {
+                const hours = Math.max(1, Number(select.value || 1));
+                const needed = [];
+                let cursor = endTime;
+                for (let i = 0; i < hours; i++) {
+                    const [h, m] = cursor.split(':').map(Number);
+                    const startMin = h * 60 + (m || 0), endMin = startMin + 60;
+                    const s = String(Math.floor(startMin / 60)).padStart(2, '0') + ':' + String(startMin % 60).padStart(2, '0');
+                    const e = String(Math.floor(endMin / 60)).padStart(2, '0') + ':' + String(endMin % 60).padStart(2, '0');
+                    needed.push({ start: s, end: e }); cursor = e;
+                }
+                if (loading) { setStatus('<i class="fa-solid fa-spinner fa-spin"></i> Mengecek ketersediaan...', false); return; }
+                if (loadError) { setStatus('<span style="color:#92400e"><i class="fa-solid fa-triangle-exclamation"></i> Gagal memuat ketersediaan.</span>', false); return; }
+                let ok = true, total = 0, lines = [];
+                for (const n of needed) {
+                    const slot = slots.find(s => String(s.start_time).substring(0,5) === n.start);
+                    if (!slot) { ok = false; lines.push('<div><span style="color:#991b1b">●</span> ' + n.start + '–' + n.end + ': tidak tersedia / di luar jam operasional</div>'); continue; }
+                    total += Number(slot.price || 0);
+                    if (slot.booked) { ok = false; lines.push('<div><span style="color:#991b1b">●</span> ' + n.start + '–' + n.end + ': sudah dibooking (' + fmt(slot.price) + ')</div>'); }
+                    else { lines.push('<div><span style="color:#166534">●</span> ' + n.start + '–' + n.end + ': tersedia (' + fmt(slot.price) + ')</div>'); }
+                }
+                const head = ok ? '<div style="font-weight:700;margin-bottom:4px;color:#166534"><i class="fa-solid fa-circle-check"></i> Slot tersedia. Estimasi: ' + fmt(total) + '</div>'
+                                : '<div style="font-weight:700;margin-bottom:4px;color:#991b1b"><i class="fa-solid fa-circle-xmark"></i> Ada slot bentrok. Estimasi: ' + fmt(total) + '</div>';
+                setStatus(head + lines.join(''), ok);
+            }
+            async function load() {
+                if (!availabilityUrl || !bookingDate) { setStatus('<span style="color:#92400e">Cek ketersediaan tidak tersedia.</span>', true); return; }
+                loading = true; loadError = false; render();
+                try {
+                    const url = new URL(availabilityUrl, window.location.origin);
+                    url.searchParams.set('date', bookingDate);
+                    const res = await fetch(url.toString(), { headers: { 'Accept': 'application/json' } });
+                    const data = await res.json();
+                    slots = Array.isArray(data.slots) ? data.slots : [];
+                } catch (e) { slots = []; loadError = true; }
+                finally { loading = false; render(); }
+            }
+            form.addEventListener('submit', function (e) {
+                if (submitBtn && submitBtn.disabled) { e.preventDefault(); return; }
+                if (!confirm('Proses perpanjangan booking ini?')) e.preventDefault();
+            });
+            select?.addEventListener('change', render);
+            load();
+        });
+    });
 </script>
 
 @endsection

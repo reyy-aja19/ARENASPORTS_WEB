@@ -838,7 +838,7 @@ class AdminController extends Controller
 
     public function bookings(Request $request): View
     {
-        $bookings = Booking::with(['user', 'lapangan.venue', 'payment', 'extensions'])->whereIn('lapangan_id', $this->ownedCourtsQuery($request)->select('id'))->latest()->get();
+        $bookings = Booking::with(['user', 'lapangan.venue', 'payment', 'extensions', 'slots'])->whereIn('lapangan_id', $this->ownedCourtsQuery($request)->select('id'))->latest()->get();
         $users = User::where('role', 'user')->where('status', 'Aktif')->orderBy('name')->get();
         $courts = $this->ownedCourtsQuery($request)->orderBy('nama')->get();
         return view('admin.bookings', $this->layoutData($request, compact('bookings', 'users', 'courts')));
@@ -849,14 +849,14 @@ class AdminController extends Controller
         $data = $request->validate([
             'user_id' => ['required', 'exists:users,id'],
             'lapangan_id' => ['required', 'exists:lapangan,id'],
-            'payment_method' => ['required', 'in:Transfer,Virtual Account,E-Wallet,Cash'],
+            'payment_method' => ['required', 'in:Cash,Transfer Manual'],
             'booking_date' => ['required', 'date', 'after_or_equal:today'],
             'start_time' => ['required', 'date_format:H:i'],
             'end_time' => ['required', 'date_format:H:i'],
             'hours' => ['required', 'integer', 'min:1', 'max:8'],
-            'status' => ['required', 'in:Menunggu,Dibatalkan'],
+            'payment_status' => ['required', 'in:Menunggu,Lunas'],
         ]);
-        $court = $this->ownedCourtsQuery($request)->findOrFail($data['lapangan_id']);
+        $court = $this->ownedCourtsQuery($request)->with('venue')->findOrFail($data['lapangan_id']);
         if ($data['booking_date'] === today()->toDateString() && strtotime($data['start_time']) <= strtotime(now()->format('H:i'))) {
             return back()->withInput()->withErrors(['start_time' => 'Untuk booking hari ini, jam mulai harus masih akan datang.']);
         }
@@ -868,28 +868,97 @@ class AdminController extends Controller
         if (($end - $start) !== ((int) $data['hours'] * 3600)) {
             return back()->withInput()->withErrors(['hours' => 'Durasi harus sesuai dengan selisih jam mulai dan jam selesai.']);
         }
-        $overlap = Booking::where('lapangan_id', $court->id)
+
+        $pricing = app(\App\Services\CourtPricingService::class);
+        if (!$pricing->isOperatingDay($court->venue, $data['booking_date'])) {
+            return back()->withInput()->withErrors(['booking_date' => 'Venue tidak beroperasi pada tanggal tersebut.']);
+        }
+        if (!$pricing->withinOperatingHours($court->venue, $data['start_time'], (int) $data['hours'])) {
+            return back()->withInput()->withErrors(['start_time' => 'Jam booking berada di luar jam operasional venue.']);
+        }
+
+        $slotItems = [];
+        $cursor = strtotime($data['start_time']);
+        for ($i = 0; $i < (int) $data['hours']; $i++) {
+            $s = date('H:i', $cursor + ($i * 3600));
+            $e = date('H:i', $cursor + (($i + 1) * 3600));
+            $slotItems[] = ['start_time' => $s, 'end_time' => $e];
+        }
+
+        $bookings = Booking::with('slots:id,booking_id,start_time,end_time')
+            ->where('lapangan_id', $court->id)
             ->whereDate('booking_date', $data['booking_date'])
             ->whereIn('status', ['Menunggu', 'DP', 'Lunas'])
-            ->where('start_time', '<', $data['end_time'])
-            ->where('end_time', '>', $data['start_time'])
-            ->exists();
-        if ($overlap) {
-            return back()->withInput()->withErrors(['start_time' => 'Jadwal lapangan bentrok dengan booking yang sudah ada.']);
+            ->get(['id', 'start_time', 'end_time']);
+        foreach ($slotItems as $slot) {
+            foreach ($bookings as $existingBooking) {
+                $existingSlots = $existingBooking->slots && $existingBooking->slots->isNotEmpty()
+                    ? $existingBooking->slots->map(fn ($es) => ['start_time' => substr((string) $es->start_time, 0, 5), 'end_time' => substr((string) $es->end_time, 0, 5)])->all()
+                    : [['start_time' => substr((string) $existingBooking->start_time, 0, 5), 'end_time' => substr((string) $existingBooking->end_time, 0, 5)]];
+                foreach ($existingSlots as $es) {
+                    if ($es['start_time'] < $slot['end_time'] && $es['end_time'] > $slot['start_time']) {
+                        return back()->withInput()->withErrors(['start_time' => 'Jadwal bentrok. Jam ' . $slot['start_time'] . ' sudah dibooking.']);
+                    }
+                }
+            }
+            $pendingExt = BookingExtension::where('status', 'Menunggu')
+                ->where('previous_end_time', '<', $slot['end_time'])
+                ->where('new_end_time', '>', $slot['start_time'])
+                ->whereHas('booking', fn ($q) => $q->where('lapangan_id', $court->id)->whereDate('booking_date', $data['booking_date'])->whereIn('status', ['Menunggu', 'DP', 'Lunas']))
+                ->exists();
+            if ($pendingExt) {
+                return back()->withInput()->withErrors(['start_time' => 'Jam ' . $slot['start_time'] . ' sedang menunggu pembayaran perpanjangan.']);
+            }
         }
-        $data['total_price'] = app(\App\Services\CourtPricingService::class)
-            ->quote($court, $data['booking_date'], $data['start_time'], (int) $data['hours'])['total'];
-        $data['payment_method'] = 'Midtrans';
-        $data['status'] = $data['status'] === 'Dibatalkan' ? 'Dibatalkan' : 'Menunggu';
-        $booking = Booking::create($data);
-        Payment::create([
-            'booking_id' => $booking->id,
-            'user_id' => $booking->user_id,
-            'method' => 'Midtrans',
-            'amount' => $booking->total_price,
-            'status' => 'Menunggu',
-        ]);
-        return back()->with('success', 'Booking berhasil ditambahkan.');
+
+        $quote = $pricing->quote($court, $data['booking_date'], $data['start_time'], (int) $data['hours']);
+        $totalPrice = (int) ($quote['total'] ?? 0);
+        $isPaid = $data['payment_status'] === 'Lunas';
+
+        DB::transaction(function () use ($data, $court, $totalPrice, $isPaid, $slotItems, $quote) {
+            $booking = Booking::create([
+                'user_id' => $data['user_id'],
+                'lapangan_id' => $court->id,
+                'payment_method' => $data['payment_method'],
+                'booking_date' => $data['booking_date'],
+                'start_time' => $data['start_time'],
+                'end_time' => $data['end_time'],
+                'hours' => (int) $data['hours'],
+                'total_price' => $totalPrice,
+                'status' => $isPaid ? 'Lunas' : 'Menunggu',
+            ]);
+
+            foreach ($quote['items'] ?? [] as $item) {
+                \App\Models\BookingSlot::create([
+                    'booking_id' => $booking->id,
+                    'start_time' => $item['start_time'],
+                    'end_time' => $item['end_time'],
+                    'price' => (int) ($item['price'] ?? 0),
+                ]);
+            }
+            if (empty($quote['items'])) {
+                foreach ($slotItems as $slot) {
+                    \App\Models\BookingSlot::create([
+                        'booking_id' => $booking->id,
+                        'start_time' => $slot['start_time'],
+                        'end_time' => $slot['end_time'],
+                        'price' => (int) floor($totalPrice / max(1, count($slotItems))),
+                    ]);
+                }
+            }
+
+            Payment::create([
+                'booking_id' => $booking->id,
+                'user_id' => $booking->user_id,
+                'method' => $data['payment_method'],
+                'amount' => $totalPrice,
+                'status' => $isPaid ? 'Lunas' : 'Menunggu',
+                'paid_at' => $isPaid ? now() : null,
+                'transaction_id' => $isPaid ? 'MANUAL-' . strtoupper(\Illuminate\Support\Str::random(8)) : null,
+            ]);
+        });
+
+        return back()->with('success', 'Booking manual berhasil ditambahkan.');
     }
 
     public function bookingToggle(Request $request, Booking $booking): RedirectResponse
@@ -901,31 +970,21 @@ class AdminController extends Controller
     public function bookingDelete(Request $request, Booking $booking): RedirectResponse
     {
         $this->ensureBookingAccess($request, $booking);
-        $booking->delete();
-        return back()->with('success', 'Booking berhasil dihapus.');
+        try {
+            DB::transaction(function () use ($booking) {
+                $booking->payments()->delete();
+                $booking->extensions()->delete();
+                $booking->slots()->delete();
+                $booking->delete();
+            });
+            return back()->with('success', 'Booking berhasil dihapus.');
+        } catch (\Throwable $e) {
+            report($e);
+            return back()->with('error', 'Booking tidak dapat dihapus karena masih terhubung dengan data lain.');
+        }
     }
 
     /** Workspace for Open Match and Event controls. */
-    public function controlCenter(Request $request): View
-    {
-        $courtIds = $this->ownedCourtsQuery($request)->select('id');
-        $matchesQuery = OpenMatch::with(['booking.user', 'booking.lapangan']);
-        $bookingsQuery = Booking::with(['user', 'lapangan'])->whereIn('status', ['Lunas', 'DP']);
-        $eventsQuery = Event::with('creator');
-
-        if (!$this->isSuperadmin($request)) {
-            $matchesQuery->whereHas('booking.lapangan', fn ($q) => $q->whereIn('id', $courtIds));
-            $bookingsQuery->whereIn('lapangan_id', $courtIds);
-            $eventsQuery->where('created_by', $request->session()->get('admin_user_id'));
-        }
-
-        $matches = $matchesQuery->latest()->get();
-        $bookings = $bookingsQuery->latest()->get();
-        $events = $eventsQuery->latest()->get();
-
-        return view('admin.control-center', $this->layoutData($request, compact('matches', 'bookings', 'events')));
-    }
-
     public function openMatches(Request $request): View
     {
         $courtIds = $this->ownedCourtsQuery($request)->select('id');
@@ -958,7 +1017,7 @@ class AdminController extends Controller
             default => $allMatches->filter(fn ($m) => ! $isCancelled($m) && ! $isFinished($m))->values(),
         };
 
-        $bookings = Booking::with(['user', 'lapangan'])
+        $bookings = Booking::with(['user', 'lapangan.venue', 'slots'])
             ->whereIn('lapangan_id', $courtIds)
             ->whereIn('status', ['Lunas', 'DP'])
             ->latest()
@@ -987,8 +1046,11 @@ class AdminController extends Controller
         ]);
 
         if (!empty($data['booking_id'])) {
-            $booking = Booking::findOrFail($data['booking_id']);
+            $booking = Booking::with('slots')->findOrFail($data['booking_id']);
             $this->ensureBookingAccess($request, $booking);
+            $data['tanggal'] = $booking->booking_date?->toDateString() ?? $data['tanggal'];
+            $data['start_time'] = substr((string) $booking->start_time, 0, 5);
+            $data['end_time'] = substr((string) $booking->end_time, 0, 5);
         }
         $data['jumlah_bergabung'] = $data['jumlah_bergabung'] ?? 0;
         $data['registration_type'] = $data['registration_type'] ?? 'Individu';
@@ -1042,7 +1104,13 @@ class AdminController extends Controller
 
         abort_unless($this->isSuperadmin($request) || (int) $openMatch->booking?->lapangan?->owner_admin_id === (int) $request->session()->get('admin_user_id'), 403);
         $wasCancelled = $openMatch->status === 'Dibatalkan';
-        if (!empty($data['booking_id'])) { $this->ensureBookingAccess($request, Booking::findOrFail($data['booking_id'])); }
+        if (!empty($data['booking_id'])) {
+            $booking = Booking::with('slots')->findOrFail($data['booking_id']);
+            $this->ensureBookingAccess($request, $booking);
+            $data['tanggal'] = $booking->booking_date?->toDateString() ?? $data['tanggal'];
+            $data['start_time'] = substr((string) $booking->start_time, 0, 5);
+            $data['end_time'] = substr((string) $booking->end_time, 0, 5);
+        }
         $data['jumlah_bergabung'] = $data['jumlah_bergabung'] ?? 0;
         $data['registration_type'] = $data['registration_type'] ?? $openMatch->registration_type ?? 'Individu';
         $openMatch->update($data);
@@ -1590,26 +1658,61 @@ class AdminController extends Controller
         }
 
         $bookingDate = $booking->booking_date->toDateString();
+        $lapangan = $booking->lapangan()->with('venue')->firstOrFail();
+        $pricing = app(\App\Services\CourtPricingService::class);
 
-        $overlap = Booking::where('lapangan_id', $booking->lapangan_id)
+        if (!$pricing->isOperatingDay($lapangan->venue, $bookingDate)) {
+            return back()->withInput()->with('error', 'Venue tidak beroperasi pada tanggal booking tersebut.');
+        }
+        if (!$pricing->withinOperatingHours($lapangan->venue, $previousEnd, (int) $data['hours'])) {
+            return back()->withInput()->with('error', 'Perpanjangan melewati jam operasional venue.');
+        }
+
+        $slotItems = [];
+        $cursor = strtotime($previousEnd);
+        for ($i = 0; $i < (int) $data['hours']; $i++) {
+            $s = date('H:i', $cursor + ($i * 3600));
+            $e = date('H:i', $cursor + (($i + 1) * 3600));
+            $slotItems[] = ['start_time' => $s, 'end_time' => $e];
+        }
+
+        $bookings = Booking::with('slots:id,booking_id,start_time,end_time')
+            ->where('lapangan_id', $booking->lapangan_id)
             ->whereDate('booking_date', $bookingDate)
             ->where('id', '!=', $booking->id)
             ->whereIn('status', ['Menunggu', 'DP', 'Lunas'])
-            ->where('start_time', '<', $newEnd)
-            ->where('end_time', '>', $previousEnd)
-            ->exists();
+            ->get(['id', 'start_time', 'end_time']);
 
-        if ($overlap) {
-            return back()->withInput()->with('error', 'Jadwal perpanjangan berbenturan dengan booking lain.');
+        foreach ($slotItems as $slot) {
+            foreach ($bookings as $existingBooking) {
+                $existingSlots = $existingBooking->slots && $existingBooking->slots->isNotEmpty()
+                    ? $existingBooking->slots->map(fn ($s) => ['start_time' => substr((string) $s->start_time, 0, 5), 'end_time' => substr((string) $s->end_time, 0, 5)])->all()
+                    : [['start_time' => substr((string) $existingBooking->start_time, 0, 5), 'end_time' => substr((string) $existingBooking->end_time, 0, 5)]];
+                foreach ($existingSlots as $es) {
+                    if ($es['start_time'] < $slot['end_time'] && $es['end_time'] > $slot['start_time']) {
+                        return back()->withInput()->with('error', 'Jadwal perpanjangan bentrok. Jam ' . $slot['start_time'] . ' sudah dibooking.');
+                    }
+                }
+            }
+            $pendingOverlap = BookingExtension::where('status', 'Menunggu')
+                ->where('previous_end_time', '<', $slot['end_time'])
+                ->where('new_end_time', '>', $slot['start_time'])
+                ->whereHas('booking', function ($query) use ($booking, $bookingDate) {
+                    $query->where('lapangan_id', $booking->lapangan_id)
+                        ->whereDate('booking_date', $bookingDate)
+                        ->where('id', '!=', $booking->id)
+                        ->whereIn('status', ['Menunggu', 'DP', 'Lunas']);
+                })->exists();
+            if ($pendingOverlap) {
+                return back()->withInput()->with('error', 'Jam ' . $slot['start_time'] . ' sedang menunggu pembayaran perpanjangan lain.');
+            }
         }
 
-        $lapangan = $booking->lapangan;
-        $extensionTotal = app(\App\Services\CourtPricingService::class)
-            ->quote($lapangan, $bookingDate, $previousEnd, (int) $data['hours'])['total'];
+        $extensionTotal = $pricing->quote($lapangan, $bookingDate, $previousEnd, (int) $data['hours'])['total'];
         $amount = $data['payment_type'] === 'Gratis' ? 0 : $extensionTotal;
         $status = 'Lunas';
 
-        DB::transaction(function () use ($booking, $data, $previousEnd, $newEnd, $amount, $status, $request) {
+        DB::transaction(function () use ($booking, $data, $previousEnd, $newEnd, $amount, $status, $request, $slotItems, $bookingDate, $pricing, $lapangan) {
             $extension = BookingExtension::create([
                 'booking_id'       => $booking->id,
                 'user_id'          => $booking->user_id,
@@ -1624,6 +1727,36 @@ class AdminController extends Controller
                 'processed_at'     => now(),
             ]);
 
+            $booking->loadMissing('slots');
+            if ($booking->slots->isEmpty()) {
+                $origCursor = strtotime(substr((string) $booking->start_time, 0, 5));
+                $origEndTs = strtotime($previousEnd);
+                while ($origCursor < $origEndTs) {
+                    $s = date('H:i', $origCursor);
+                    $e = date('H:i', $origCursor + 3600);
+                    $slotPrice = (int) ($pricing->quote($lapangan, $bookingDate, $s, 1)['items'][0]['price'] ?? 0);
+                    \App\Models\BookingSlot::create([
+                        'booking_id' => $booking->id,
+                        'start_time' => $s,
+                        'end_time' => $e,
+                        'price' => $slotPrice,
+                    ]);
+                    $origCursor += 3600;
+                }
+            }
+
+            foreach ($slotItems as $slot) {
+                $slotPrice = $data['payment_type'] === 'Gratis'
+                    ? 0
+                    : (int) ($pricing->quote($lapangan, $bookingDate, $slot['start_time'], 1)['items'][0]['price'] ?? 0);
+                \App\Models\BookingSlot::create([
+                    'booking_id' => $booking->id,
+                    'start_time' => $slot['start_time'],
+                    'end_time' => $slot['end_time'],
+                    'price' => $slotPrice,
+                ]);
+            }
+
             if ($amount > 0) {
                 Payment::create([
                     'booking_id'           => $booking->id,
@@ -1637,20 +1770,17 @@ class AdminController extends Controller
                     'reward_points_awarded'=> true,
                 ]);
 
-                // Tambahkan poin ke user seperti saat booking (10 poin)
                 $user = User::whereKey($booking->user_id)->lockForUpdate()->first();
                 if ($user) {
                     $user->increment('points', 10);
                 }
             }
 
-            // Update end_time, hours, dan total_price booking
             $booking->end_time = $newEnd;
             $booking->hours = (int) $booking->hours + (int) $data['hours'];
             $booking->total_price = (float) $booking->total_price + (float) $amount;
             $booking->save();
 
-            // Kirim notifikasi ke user
             $userForNotif = User::find($booking->user_id);
             if ($userForNotif) {
                 $userForNotif->notify(new ArenaUserNotification(

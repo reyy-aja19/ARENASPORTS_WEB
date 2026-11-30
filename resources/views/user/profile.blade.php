@@ -57,10 +57,6 @@
         <h1>Kelola akun ArenaSports kamu.</h1>
         <p>Perbarui informasi pribadi, keamanan akun, dan pantau aktivitas booking serta reward kamu di satu tempat.</p>
     </div>
-    <div style="text-align:right">
-        <div style="font-size:12px;color:rgba(255,255,255,.7);font-weight:700">Poin tersedia</div>
-        <div style="font:800 34px/1 Manrope,DM Sans,sans-serif;color:#c8f169;margin-top:6px">{{ number_format($user->points) }}</div>
-    </div>
 </section>
 
 <div class="pf-stats">
@@ -93,7 +89,6 @@
                     <div class="pf-email">{{ $user->email ?: 'Belum menambahkan email' }}</div>
                     <div class="pf-badges">
                         <span class="pf-badge"><i class="fa-solid fa-user"></i> User ARENASPORTS</span>
-                        <span class="pf-badge gold"><i class="fa-solid fa-coins"></i> {{ number_format($user->points) }} Poin</span>
                     </div>
                 </div>
             </div>
@@ -150,7 +145,6 @@
         <div class="pf-info"><span class="lbl">Email</span><span class="val">{{ $user->email ?: '-' }}</span></div>
         <div class="pf-info"><span class="lbl">WhatsApp</span><span class="val">{{ $user->phone ?: '-' }}</span></div>
         <div class="pf-info"><span class="lbl">Status akun</span><span class="val"><span class="pf-badge">{{ $user->status ?: 'Aktif' }}</span></span></div>
-        <div class="pf-info"><span class="lbl">Poin tersedia</span><span class="val">{{ number_format($user->points) }}</span></div>
         <div class="pf-info"><span class="lbl">Total booking</span><span class="val">{{ number_format($stats['bookings'] ?? 0) }}</span></div>
         <div class="pf-info"><span class="lbl">Reward ditukar</span><span class="val">{{ number_format($stats['redemptions'] ?? 0) }}</span></div>
         <div class="pf-info"><span class="lbl">Member sejak</span><span class="val">{{ optional($stats['member_since'] ?? $user->created_at)->format('d M Y') }}</span></div>

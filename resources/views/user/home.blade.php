@@ -621,7 +621,7 @@
             </div>
             <div>
                 <strong style="display:block; font-size:14px; color:#123b28;">{{ __('Sewa Lapangan') }}</strong>
-                <small style="color:#71847a; font-size:11px;">{{ __('Futsal, Badminton, dll') }}</small>
+                <small style="color:#71847a; font-size:11px;">{{ __('Futsal, & Badminton') }}</small>
             </div>
         </a>
 
@@ -865,15 +865,16 @@
     <section class="uh-columns">
 
         {{-- BOOKING TERBARU --}}
+        {{-- BOOKING AKTIF --}}
         <div class="uh-panel">
 
             <div class="uh-section-head">
                 <div>
                     <h2>
                         <i class="fa-solid fa-ticket" style="color:#168b50"></i>
-                        Booking terbaru
+                        Booking aktif
                     </h2>
-                    <p>Ringkasan pemesananmu.</p>
+                    <p>Tiket booking yang masih akan datang / sedang berjalan.</p>
                 </div>
 
                 <a class="uh-link" href="{{ route('user.bookings') }}">
@@ -881,7 +882,13 @@
                 </a>
             </div>
 
-            @forelse($bookings as $booking)
+            @forelse($activeBookings as $booking)
+                @php
+                    $bookingSlots = $booking->slots && $booking->slots->count() ? $booking->slots : collect();
+                    $timeLabel = $bookingSlots->isNotEmpty()
+                        ? $bookingSlots->pluck('start_time')->map(fn($t) => substr((string) $t, 0, 5))->implode(', ')
+                        : substr((string) $booking->start_time, 0, 5) . '–' . substr((string) $booking->end_time, 0, 5);
+                @endphp
 
                 <div class="uh-row">
                     <div>
@@ -892,10 +899,8 @@
                         <p class="uh-meta">
                             <i class="fa-regular fa-calendar"></i>
                             {{ $booking->booking_date?->format('d M Y') }}
-                            ·
-                            {{ substr($booking->start_time,0,5) }}
-                            –
-                            {{ substr($booking->end_time,0,5) }}
+                            &bull;
+                            {{ $timeLabel }}
                         </p>
                     </div>
 
@@ -907,7 +912,7 @@
             @empty
 
                 <div class="uh-empty">
-                    Belum ada booking. Yuk cari lapangan.
+                    Belum ada booking aktif. Tiket akan muncul setelah kamu booking.
                 </div>
 
             @endforelse

@@ -25,113 +25,139 @@
             @method('PUT')
         @endif
 
-        <div style="display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:18px; margin-bottom:18px;">
-            <div class="form-group" style="grid-column:1/-1;">
-                <label style="font-weight:700; color:#274333; margin-bottom:6px; display:block;">Nama Event / Turnamen <span style="color:#dc2626;">*</span></label>
-                <input class="input-ui" name="title" required maxlength="255" value="{{ old('title', $event->title) }}" placeholder="Contoh: ArenaSports Futsal Championship 2026">
-            </div>
+        <style>
+            .ef-section{border:1px solid #e3ece6;border-radius:14px;padding:18px;margin-bottom:16px;background:#fbfdfc}
+            .ef-section h4{margin:0 0 4px;font-size:14px;color:#143e26;display:flex;align-items:center;gap:8px}
+            .ef-section h4 i{color:#168653}
+            .ef-section p{margin:0 0 14px;color:#718078;font-size:12px}
+            .ef-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+            .ef-grid .full{grid-column:1/-1}
+            .ef-label{font-weight:700;color:#274333;margin-bottom:6px;display:block;font-size:13px}
+            .ef-help{color:#718078;margin-top:5px;display:block;font-size:11px;line-height:1.5}
+            @media(max-width:720px){.ef-grid{grid-template-columns:1fr}}
+        </style>
 
-            <div class="form-group">
-                <label style="font-weight:700; color:#274333; margin-bottom:6px; display:block;">Cabang Olahraga <span style="color:#dc2626;">*</span></label>
-                <select class="select-ui" name="jenis" required>
-                    @foreach(['Futsal', 'Badminton', 'Basket', 'Voli', 'Tenis', 'Sepak Bola', 'Lainnya'] as $cbg)
-                        <option value="{{ $cbg }}" @selected(old('jenis', $event->jenis) === $cbg)>{{ $cbg }}</option>
-                    @endforeach
-                </select>
-            </div>
-
-            <div class="form-group">
-                <label style="font-weight:700; color:#274333; margin-bottom:6px; display:block;">Jenis Pendaftaran <span style="color:#dc2626;">*</span></label>
-                <select class="select-ui" name="registration_type" id="registrationType" required>
-                    <option value="Tim" @selected(old('registration_type', $event->registration_type) === 'Tim')>Tim / Kelompok</option>
-                    <option value="Individu" @selected(old('registration_type', $event->registration_type) === 'Individu')>Individu</option>
-                </select>
-                <small style="color:#718078; margin-top:4px; display:block;">Menentukan apakah kuota dihitung per tim atau per peserta individu.</small>
-            </div>
-
-            <div class="form-group">
-                <label style="font-weight:700; color:#274333; margin-bottom:6px; display:block;">Status Event <span style="color:#dc2626;">*</span></label>
-                <select class="select-ui" name="status" required>
-                    <option value="Publikasi" @selected(old('status', $event->status) === 'Publikasi')>Publikasi (Dibuka untuk pendaftaran)</option>
-                    <option value="Draft" @selected(old('status', $event->status) === 'Draft')>Draft (Segera Dibuka)</option>
-                    <option value="Dibatalkan" @selected(old('status', $event->status) === 'Dibatalkan')>Dibatalkan</option>
-                </select>
-            </div>
-
-            <div class="form-group">
-                <label style="font-weight:700; color:#274333; margin-bottom:6px; display:block;">Tanggal Pelaksanaan <span style="color:#dc2626;">*</span></label>
-                <input class="input-ui" type="date" name="tanggal" required min="{{ now()->toDateString() }}" value="{{ old('tanggal', $event->tanggal?->format('Y-m-d') ?: now()->toDateString()) }}">
-            </div>
-
-            <div class="form-group">
-                <label id="quotaLabel" style="font-weight:700; color:#274333; margin-bottom:6px; display:block;">Kuota Tim <span style="color:#dc2626;">*</span></label>
-                <input class="input-ui" type="number" name="kuota" min="1" max="10000" required value="{{ old('kuota', $event->kuota ?? 20) }}" placeholder="Jumlah maksimal">
-            </div>
-
-            <div class="form-group">
-                <label id="feeLabel" style="font-weight:700; color:#274333; margin-bottom:6px; display:block;">Biaya Registrasi per Tim</label>
-                <input class="input-ui" type="number" name="registration_fee" min="0" max="999999999" value="{{ old('registration_fee', $event->registration_fee ?? 0) }}" placeholder="0 = gratis">
-                <small id="feeHelp" style="color:#718078; margin-top:4px; display:block;">Isi 0 jika event gratis.</small>
-            </div>
-
-            <div class="form-group">
-                <label style="font-weight:700; color:#274333; margin-bottom:6px; display:block;">Hadiah / Prize Pool</label>
-                <input class="input-ui" name="prize" maxlength="255" value="{{ old('prize', $event->prize) }}" placeholder="Contoh: Juara 1 Rp 5.000.000 + trofi">
-            </div>
-
-            <div class="form-group">
-                <label style="font-weight:700; color:#274333; margin-bottom:6px; display:block;">WhatsApp Penyelenggara</label>
-                <input class="input-ui" name="contact_phone" maxlength="30" value="{{ old('contact_phone', $event->contact_phone) }}" placeholder="08xxxxxxxxxx">
-                <small style="color:#718078; margin-top:4px; display:block;">Nomor ini dipakai untuk tombol "Lanjut WhatsApp" setelah user mendaftar.</small>
-            </div>
-
-            <div class="form-group">
-                <label style="font-weight:700; color:#274333; margin-bottom:6px; display:block;">Batas Pendaftaran</label>
-                <input class="input-ui" type="date" name="registration_deadline" min="{{ now()->toDateString() }}" value="{{ old('registration_deadline', $event->registration_deadline?->format('Y-m-d')) }}">
-                <small style="color:#718078; margin-top:4px; display:block;">Kosongkan jika pendaftaran dibuka sampai hari acara.</small>
-            </div>
-
-            <div class="form-group">
-                <label style="font-weight:700; color:#274333; margin-bottom:6px; display:block;">Venue Terkait (untuk peta)</label>
-                <select class="select-ui" name="venue_id">
-                    <option value="">— Tidak dikaitkan —</option>
-                    @foreach(($venues ?? collect()) as $v)
-                        <option value="{{ $v->id }}" @selected((string) old('venue_id', $event->venue_id) === (string) $v->id)>
-                            {{ $v->name }}
-                        </option>
-                    @endforeach
-                </select>
-                <small style="color:#718078; margin-top:4px; display:block;">Pilih venue agar koordinat/peta lokasi tampil di halaman user.</small>
-            </div>
-
-            <div class="form-group">
-                <label style="font-weight:700; color:#274333; margin-bottom:6px; display:block;">Jam Mulai (Opsional)</label>
-                <input class="input-ui" type="time" name="start_time" value="{{ old('start_time', $event->start_time ? substr($event->start_time, 0, 5) : '08:00') }}">
-            </div>
-
-            <div class="form-group">
-                <label style="font-weight:700; color:#274333; margin-bottom:6px; display:block;">Jam Selesai (Opsional)</label>
-                <input class="input-ui" type="time" name="end_time" value="{{ old('end_time', $event->end_time ? substr($event->end_time, 0, 5) : '18:00') }}">
-            </div>
-
-            <div class="form-group" style="grid-column:1/-1;">
-                <label style="font-weight:700; color:#274333; margin-bottom:6px; display:block;">Lokasi Pelaksanaan Venue <span style="color:#dc2626;">*</span></label>
-                @if(isset($venues) && $venues->isNotEmpty())
-                    <input class="input-ui" name="lokasi" required value="{{ old('lokasi', $event->lokasi ?: $venues->first()->name) }}" list="venueList" placeholder="Nama tempat olahraga / alamat lengkap">
-                    <datalist id="venueList">
-                        @foreach($venues as $v)
-                            <option value="{{ $v->name }} - {{ $v->address }}"></option>
+        <div class="ef-section">
+            <h4><i class="fa-solid fa-circle-info"></i> Informasi Dasar</h4>
+            <p>Identitas utama event yang akan dilihat peserta.</p>
+            <div class="ef-grid">
+                <div class="form-group full">
+                    <label class="ef-label">Nama Event / Turnamen <span style="color:#dc2626;">*</span></label>
+                    <input class="input-ui" name="title" required maxlength="255" value="{{ old('title', $event->title) }}" placeholder="Contoh: ArenaSports Futsal Championship 2026">
+                </div>
+                <div class="form-group">
+                    <label class="ef-label">Cabang Olahraga <span style="color:#dc2626;">*</span></label>
+                    <select class="select-ui" name="jenis" required>
+                        @foreach(['Futsal', 'Badminton', 'Basket', 'Voli', 'Tenis', 'Sepak Bola', 'Lainnya'] as $cbg)
+                            <option value="{{ $cbg }}" @selected(old('jenis', $event->jenis) === $cbg)>{{ $cbg }}</option>
                         @endforeach
-                    </datalist>
-                    <small style="color:#718078; margin-top:4px; display:block;">Pilih venue Anda dari daftar atau ketikkan alamat lengkap.</small>
-                @else
-                    <input class="input-ui" name="lokasi" required value="{{ old('lokasi', $event->lokasi) }}" placeholder="Nama tempat olahraga / alamat lengkap venue">
-                @endif
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="ef-label">Jenis Pendaftaran <span style="color:#dc2626;">*</span></label>
+                    <select class="select-ui" name="registration_type" id="registrationType" required>
+                        <option value="Tim" @selected(old('registration_type', $event->registration_type) === 'Tim')>Tim / Kelompok</option>
+                        <option value="Individu" @selected(old('registration_type', $event->registration_type) === 'Individu')>Individu</option>
+                    </select>
+                    <small class="ef-help">Menentukan apakah kuota dihitung per tim atau per peserta individu.</small>
+                </div>
+                <div class="form-group">
+                    <label class="ef-label">Status Event <span style="color:#dc2626;">*</span></label>
+                    <select class="select-ui" name="status" required>
+                        <option value="Publikasi" @selected(old('status', $event->status) === 'Publikasi')>Publikasi (Dibuka untuk pendaftaran)</option>
+                        <option value="Draft" @selected(old('status', $event->status) === 'Draft')>Draft (Segera Dibuka)</option>
+                        <option value="Dibatalkan" @selected(old('status', $event->status) === 'Dibatalkan')>Dibatalkan</option>
+                    </select>
+                </div>
             </div>
+        </div>
 
-            <div class="form-group" style="grid-column:1/-1;">
-                <label style="font-weight:700; color:#274333; margin-bottom:6px; display:block;">Deskripsi, Syarat & Ketentuan</label>
-                <textarea class="textarea-ui" name="deskripsi" rows="5" placeholder="Tuliskan informasi turnamen, aturan permainan, biaya registrasi (jika ada), hadiah, atau kontak panitia.">{{ old('deskripsi', $event->deskripsi) }}</textarea>
+        <div class="ef-section">
+            <h4><i class="fa-regular fa-calendar"></i> Jadwal & Lokasi</h4>
+            <p>Pastikan jadwal dan lokasi jelas agar peserta mudah datang.</p>
+            <div class="ef-grid">
+                <div class="form-group">
+                    <label class="ef-label">Tanggal Pelaksanaan <span style="color:#dc2626;">*</span></label>
+                    <input class="input-ui" type="date" name="tanggal" required min="{{ now()->toDateString() }}" value="{{ old('tanggal', $event->tanggal?->format('Y-m-d') ?: now()->toDateString()) }}">
+                </div>
+                <div class="form-group">
+                    <label class="ef-label">Batas Pendaftaran</label>
+                    <input class="input-ui" type="date" name="registration_deadline" min="{{ now()->toDateString() }}" value="{{ old('registration_deadline', $event->registration_deadline?->format('Y-m-d')) }}">
+                    <small class="ef-help">Kosongkan jika pendaftaran dibuka sampai hari acara.</small>
+                </div>
+                <div class="form-group">
+                    <label class="ef-label">Jam Mulai (Opsional)</label>
+                    <input class="input-ui" type="time" name="start_time" value="{{ old('start_time', $event->start_time ? substr($event->start_time, 0, 5) : '08:00') }}">
+                </div>
+                <div class="form-group">
+                    <label class="ef-label">Jam Selesai (Opsional)</label>
+                    <input class="input-ui" type="time" name="end_time" value="{{ old('end_time', $event->end_time ? substr($event->end_time, 0, 5) : '18:00') }}">
+                </div>
+                <div class="form-group">
+                    <label class="ef-label">Venue Terkait (untuk peta)</label>
+                    <select class="select-ui" name="venue_id">
+                        <option value="">— Tidak dikaitkan —</option>
+                        @foreach(($venues ?? collect()) as $v)
+                            <option value="{{ $v->id }}" @selected((string) old('venue_id', $event->venue_id) === (string) $v->id)>
+                                {{ $v->name }}
+                            </option>
+                        @endforeach
+                    </select>
+                    <small class="ef-help">Pilih venue agar peta/lokasi tampil otomatis di halaman user.</small>
+                </div>
+                <div class="form-group full">
+                    <label class="ef-label">Lokasi Pelaksanaan <span style="color:#dc2626;">*</span></label>
+                    @if(isset($venues) && $venues->isNotEmpty())
+                        <input class="input-ui" name="lokasi" required value="{{ old('lokasi', $event->lokasi ?: $venues->first()->name) }}" list="venueList" placeholder="Nama tempat olahraga / alamat lengkap">
+                        <datalist id="venueList">
+                            @foreach($venues as $v)
+                                <option value="{{ $v->name }} - {{ $v->address }}"></option>
+                            @endforeach
+                        </datalist>
+                        <small class="ef-help">Pilih venue Anda dari daftar atau ketikkan alamat lengkap.</small>
+                    @else
+                        <input class="input-ui" name="lokasi" required value="{{ old('lokasi', $event->lokasi) }}" placeholder="Nama tempat olahraga / alamat lengkap venue">
+                    @endif
+                </div>
+            </div>
+        </div>
+
+        <div class="ef-section">
+            <h4><i class="fa-solid fa-users"></i> Kuota, Biaya & Pembayaran</h4>
+            <p>Informasi ini ditampilkan jelas di halaman detail event agar peserta paham sebelum mendaftar.</p>
+            <div class="ef-grid">
+                <div class="form-group">
+                    <label id="quotaLabel" class="ef-label">Kuota Tim <span style="color:#dc2626;">*</span></label>
+                    <input class="input-ui" type="number" name="kuota" min="1" max="10000" required value="{{ old('kuota', $event->kuota ?? 20) }}" placeholder="Jumlah maksimal">
+                    <small class="ef-help">Jumlah maksimum tim/peserta yang bisa mendaftar.</small>
+                </div>
+                <div class="form-group">
+                    <label id="feeLabel" class="ef-label">Biaya Registrasi per Tim</label>
+                    <input class="input-ui" type="number" name="registration_fee" min="0" max="999999999" value="{{ old('registration_fee', $event->registration_fee ?? 0) }}" placeholder="0 = gratis">
+                    <small id="feeHelp" class="ef-help">Isi 0 jika event gratis. Pembayaran dikonfirmasi ke penyelenggara via WhatsApp setelah pendaftaran.</small>
+                </div>
+                <div class="form-group full">
+                    <label class="ef-label">WhatsApp Penyelenggara</label>
+                    <input class="input-ui" name="contact_phone" maxlength="30" value="{{ old('contact_phone', $event->contact_phone) }}" placeholder="08xxxxxxxxxx">
+                    <small class="ef-help">Nomor ini digunakan untuk konfirmasi pendaftaran, teknis, dan pembayaran.</small>
+                </div>
+            </div>
+        </div>
+
+        <div class="ef-section">
+            <h4><i class="fa-solid fa-trophy"></i> Hadiah & Detail Event</h4>
+            <p>Tampilkan daya tarik event seperti prize pool, aturan, dan informasi penting lainnya.</p>
+            <div class="ef-grid">
+                <div class="form-group full">
+                    <label class="ef-label">Hadiah / Prize Pool</label>
+                    <input class="input-ui" name="prize" maxlength="255" value="{{ old('prize', $event->prize) }}" placeholder="Contoh: Juara 1 Rp 5.000.000, Juara 2 Rp 3.000.000, Juara 3 Rp 1.500.000 + trofi">
+                    <small class="ef-help">Tulis jelas agar peserta langsung tahu benefit mengikuti event.</small>
+                </div>
+                <div class="form-group full">
+                    <label class="ef-label">Deskripsi, Syarat & Ketentuan</label>
+                    <textarea class="textarea-ui" name="deskripsi" rows="6" placeholder="Contoh:&#10;- Sistem gugur / grup&#10;- Setiap tim maksimal 10 pemain&#10;- Wajib membawa jersey&#10;- Technical meeting H-1&#10;- Biaya registrasi termasuk wasit">{{ old('deskripsi', $event->deskripsi) }}</textarea>
+                    <small class="ef-help">Sertakan aturan main, syarat tim/peserta, perlengkapan, dan info teknis penting.</small>
+                </div>
             </div>
         </div>
 
@@ -155,7 +181,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const isIndividual = typeSelect && typeSelect.value === 'Individu';
         if (quotaLabel) quotaLabel.innerHTML = (isIndividual ? 'Kuota Peserta' : 'Kuota Tim') + ' <span style="color:#dc2626;">*</span>';
         if (feeLabel) feeLabel.textContent = isIndividual ? 'Biaya Registrasi per Peserta' : 'Biaya Registrasi per Tim';
-        if (feeHelp) feeHelp.textContent = isIndividual ? 'Isi 0 jika event gratis untuk peserta.' : 'Isi 0 jika event gratis untuk tim.';
+        if (feeHelp) feeHelp.textContent = isIndividual ? 'Isi 0 jika event gratis untuk peserta. ' : 'Isi 0 jika event gratis. Pembayaran dikonfirmasi ke penyelenggara via WhatsApp setelah pendaftaran.';
     }
 
     if (typeSelect) {

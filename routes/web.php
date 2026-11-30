@@ -79,6 +79,16 @@ Route::get('/register', [AuthController::class, 'showRegister'])
 Route::post('/register', [AuthController::class, 'register'])
     ->name('register.submit');
 
+// Lupa password
+Route::get('/forgot-password', [PasswordResetController::class, 'create'])
+    ->name('password.request');
+Route::post('/forgot-password', [PasswordResetController::class, 'store'])
+    ->name('password.email');
+Route::get('/reset-password/{token}', [PasswordResetController::class, 'edit'])
+    ->name('password.reset');
+Route::post('/reset-password', [PasswordResetController::class, 'update'])
+    ->name('password.update');
+
 // Login dan pendaftaran menggunakan OTP WhatsApp
 Route::get('/login/whatsapp', [AuthController::class, 'showPhoneLogin'])
     ->name('phone.login');
@@ -190,6 +200,14 @@ Route::prefix('user')->name('user.')->group(function () {
 
     Route::get('/open-match', [UserController::class, 'openMatches'])
         ->name('openmatches');
+
+    Route::get('/open-match/{openMatch}', [UserController::class, 'openMatchDetail'])
+        ->whereNumber('openMatch')
+        ->name('openmatches.detail');
+
+    Route::get('/event/{event}', [UserController::class, 'eventDetail'])
+        ->whereNumber('event')
+        ->name('events.detail');
 });
 
 Route::get('/lapangan/{lapangan}', [
@@ -658,11 +676,6 @@ Route::middleware([CekLogin::class, 'role:superadmin,venue_admin'])
         | OPEN MATCH & EVENT RESMI (SUPERADMIN & VENUE ADMIN)
         |--------------------------------------------------------------------------
         */
-
-        Route::get('/control-center', [
-            AdminController::class,
-            'controlCenter'
-        ])->name('control-center');
 
         Route::resource('/events', EventController::class)
             ->except(['show'])

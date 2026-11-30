@@ -10,21 +10,58 @@
 @endif
 
 <div class="stats-grid">
-    <div class="stat-card"><div class="label">Total Pembayaran Berhasil</div><div class="value">Rp {{ number_format($gross,0,',','.') }}</div></div>
-    <div class="stat-card"><div class="label">Saldo Dapat Ditarik (setelah komisi {{ config('arenasports.venue_commission_percent',10) }}%)</div><div class="value">Rp {{ number_format($balance,0,',','.') }}</div></div>
+    <div class="stat-card"><div class="label">Pendapatan Kotor (Paid)</div><div class="value">Rp {{ number_format($gross,0,',','.') }}</div></div>
+    <div class="stat-card"><div class="label">Pendapatan Bersih (setelah komisi {{ rtrim(rtrim(number_format($commissionPercent,2,'.',''), '0'), '.') }}%)</div><div class="value">Rp {{ number_format($netIncome,0,',','.') }}</div></div>
+    <div class="stat-card"><div class="label">Saldo Dapat Ditarik</div><div class="value" style="color:#15803d">Rp {{ number_format($balance,0,',','.') }}</div></div>
+</div>
+
+<div class="panel-card" style="margin-bottom:22px">
+    <div class="panel-title">Alur Saldo & Penarikan</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:14px">
+        <div style="padding:14px;border:1px solid #dbe7e0;border-radius:12px;background:#f8fffb"><strong>1. Saldo masuk</strong><div style="font-size:13px;color:#64748b;margin-top:4px">Dari pembayaran booking yang sudah lunas/berhasil. Komisi platform dipotong otomatis.</div></div>
+        <div style="padding:14px;border:1px solid #dbe7e0;border-radius:12px;background:#f8fffb"><strong>2. Ajukan penarikan</strong><div style="font-size:13px;color:#64748b;margin-top:4px">Isi jumlah dan tujuan transfer (Bank/E-Wallet, nomor rekening/akun, nama pemilik).</div></div>
+        <div style="padding:14px;border:1px solid #dbe7e0;border-radius:12px;background:#f8fffb"><strong>3. Diproses Superadmin</strong><div style="font-size:13px;color:#64748b;margin-top:4px">Superadmin verifikasi dan transfer dana secara manual ke rekening/e-wallet tujuan.</div></div>
+        <div style="padding:14px;border:1px solid #dbe7e0;border-radius:12px;background:#f8fffb"><strong>4. Status akhir</strong><div style="font-size:13px;color:#64748b;margin-top:4px">Status menjadi <b>Dibayar</b> setelah transfer dilakukan, atau <b>Ditolak</b> jika ada kendala.</div></div>
+    </div>
+    <div style="padding:12px 14px;border-radius:10px;background:#eff6ff;color:#1e3a8a;font-size:13px;line-height:1.7">
+        <strong><i class="fa-solid fa-circle-info"></i> Ke mana saldo ditarik?</strong>
+        Saldo ditransfer manual oleh Superadmin ArenaSports ke <b>rekening bank/e-wallet tujuan</b> yang Anda isi pada form penarikan. Pastikan nama bank/e-wallet, nomor rekening/akun, dan nama pemilik benar.
+    </div>
 </div>
 
 <div class="panel-card" style="margin-bottom:22px">
     <div class="panel-title">Ajukan Penarikan</div>
-    <p>Komisi platform saat ini {{ config('arenasports.venue_commission_percent',10) }}%. Penarikan diproses manual oleh Superadmin setelah verifikasi.</p>
+    <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px;font-size:13px;color:#475569">
+        <span>Saldo tersedia: <strong style="color:#15803d">Rp {{ number_format($balance,0,',','.') }}</strong></span>
+        <span>Dalam proses: <strong>Rp {{ number_format($pendingWithdrawals,0,',','.') }}</strong></span>
+        <span>Sudah dibayar: <strong>Rp {{ number_format($paidWithdrawals,0,',','.') }}</strong></span>
+    </div>
     <form method="POST" action="{{ route('admin.venue-finance.withdraw') }}" class="marketplace-form-grid">
-        @csrf<input type="hidden" name="venue_id" value="{{ $venue->id }}">
-        <label>Jumlah penarikan (Rp)<input type="number" name="amount" min="10000" max="{{ $balance }}" required></label>
-        <label>Bank / e-wallet<input name="bank_name" required></label>
-        <label>Nomor rekening / akun<input name="account_number" required></label>
-        <label>Nama pemilik rekening<input name="account_holder" required></label>
-        <button class="btn-ui btn-green">Kirim Permintaan</button>
+        @csrf
+        <input type="hidden" name="venue_id" value="{{ $venue->id }}">
+        <label>Jumlah penarikan (Rp)
+            <input type="number" name="amount" min="10000" max="{{ $balance }}" value="{{ old('amount') }}" required>
+            <small style="color:#64748b">Minimal Rp 10.000, maksimal sesuai saldo tersedia.</small>
+        </label>
+        <label>Bank / E-Wallet
+            <input name="bank_name" list="bank-options" value="{{ old('bank_name', $latestWithdrawal?->bank_name) }}" placeholder="Contoh: BCA / BRI / Mandiri / GoPay / DANA" required>
+            <datalist id="bank-options">
+                <option value="BCA"><option value="BRI"><option value="BNI"><option value="Mandiri"><option value="BSI"><option value="CIMB Niaga"><option value="Permata"><option value="SeaBank"><option value="GoPay"><option value="OVO"><option value="DANA"><option value="ShopeePay">
+            </datalist>
+        </label>
+        <label>Nomor Rekening / Akun
+            <input name="account_number" value="{{ old('account_number', $latestWithdrawal?->account_number) }}" placeholder="Masukkan nomor rekening atau akun e-wallet" required>
+        </label>
+        <label>Nama Pemilik Rekening / Akun
+            <input name="account_holder" value="{{ old('account_holder', $latestWithdrawal?->account_holder) }}" placeholder="Sesuai nama di rekening/e-wallet" required>
+        </label>
+        <div style="display:flex;align-items:flex-end">
+            <button class="btn-ui btn-green" type="submit" {{ $balance < 10000 ? 'disabled' : '' }}>Kirim Permintaan Penarikan</button>
+        </div>
     </form>
+    @if($balance < 10000)
+        <div style="margin-top:12px;font-size:13px;color:#92400e;background:#fffbeb;padding:10px 12px;border-radius:8px">Saldo tersedia belum mencapai minimum penarikan Rp 10.000.</div>
+    @endif
 </div>
 
 <div class="panel-card" style="margin-bottom:22px">
@@ -72,10 +109,22 @@
 
 <div class="panel-card">
     <div class="panel-title">Riwayat Penarikan</div>
-    <div style="overflow-x:auto"><table class="marketplace-table"><thead><tr><th>Tanggal</th><th>Jumlah</th><th>Tujuan</th><th>Status</th><th>Catatan</th></tr></thead><tbody>
+    <div style="overflow-x:auto"><table class="marketplace-table"><thead><tr><th>Tanggal Ajuan</th><th>Jumlah</th><th>Tujuan Transfer</th><th>Status</th><th>Catatan / Waktu Proses</th></tr></thead><tbody>
         @forelse($withdrawals as $w)
-            <tr><td>{{ $w->created_at->format('d/m/Y H:i') }}</td><td>Rp {{ number_format($w->amount,0,',','.') }}</td><td>{{ $w->bank_name }} · {{ $w->account_number }}<br>{{ $w->account_holder }}</td><td>{{ $w->status }}</td><td>{{ $w->admin_note ?? '-' }}</td></tr>
-        @empty<tr><td colspan="5">Belum ada penarikan.</td></tr>@endforelse
+            @php
+                $wColor = match($w->status) { 'Dibayar' => '#166534', 'Diproses' => '#1d4ed8', 'Ditolak' => '#991b1b', default => '#92400e' };
+                $wBg = match($w->status) { 'Dibayar' => '#dcfce7', 'Diproses' => '#dbeafe', 'Ditolak' => '#fee2e2', default => '#fef3c7' };
+            @endphp
+            <tr>
+                <td>{{ $w->created_at->format('d/m/Y H:i') }}</td>
+                <td><strong>Rp {{ number_format($w->amount,0,',','.') }}</strong></td>
+                <td>{{ $w->bank_name }}<br><small>{{ $w->account_number }} a.n. {{ $w->account_holder }}</small></td>
+                <td><span style="display:inline-block;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;background:{{ $wBg }};color:{{ $wColor }}">{{ $w->status }}</span></td>
+                <td>{{ $w->admin_note ?? '-' }}@if($w->processed_at)<br><small style="color:#64748b">{{ $w->processed_at->format('d/m/Y H:i') }}</small>@endif</td>
+            </tr>
+        @empty
+            <tr><td colspan="5" style="text-align:center;padding:20px;color:#64748b">Belum ada penarikan.</td></tr>
+        @endforelse
     </tbody></table></div>
 </div>
 @endsection

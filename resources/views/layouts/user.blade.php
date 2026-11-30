@@ -203,7 +203,7 @@
             </a>
 
             {{-- LOGOUT --}}
-            <form action="{{ route('logout.perform') }}" method="POST">
+            <form action="{{ route('logout.perform') }}" method="POST" onsubmit="return confirm('Yakin ingin keluar dari akun?');">
                 @csrf
 
                 <button class="u-logout" title="{{ __('Keluar') }}">

@@ -951,27 +951,71 @@ public function availability(
         'date' => 'required|date|after_or_equal:today',
         'start_time' => 'nullable|date_format:H:i',
         'hours' => 'nullable|integer|min:1|max:8',
+        'selected_slots' => 'nullable|array',
+        'selected_slots.*' => 'date_format:H:i',
     ]);
 
-    $bookings = Booking::where('lapangan_id', $lapangan->id)
+    $bookings = Booking::with('slots:id,booking_id,start_time,end_time')
+        ->where('lapangan_id', $lapangan->id)
         ->whereDate('booking_date', $data['date'])
-        ->whereIn('status', [
-            'Menunggu',
-            'DP',
-            'Lunas'
-        ])
-        ->get([
-            'start_time',
-            'end_time',
-            'hours',
-            'status'
-        ]);
+        ->whereIn('status', ['Menunggu', 'DP', 'Lunas'])
+        ->get(['id', 'start_time', 'end_time', 'hours', 'status']);
+
+    $bookedIntervals = [];
+    foreach ($bookings as $booking) {
+        if ($booking->slots && $booking->slots->isNotEmpty()) {
+            foreach ($booking->slots as $slot) {
+                $bookedIntervals[] = [
+                    'start_time' => substr((string) $slot->start_time, 0, 5),
+                    'end_time' => substr((string) $slot->end_time, 0, 5),
+                ];
+            }
+        } else {
+            $bookedIntervals[] = [
+                'start_time' => substr((string) $booking->start_time, 0, 5),
+                'end_time' => substr((string) $booking->end_time, 0, 5),
+            ];
+        }
+    }
+
+    $pendingExtensions = \App\Models\BookingExtension::where('status', 'Menunggu')
+        ->whereHas('booking', function ($query) use ($lapangan, $data) {
+            $query->where('lapangan_id', $lapangan->id)
+                ->whereDate('booking_date', $data['date'])
+                ->whereIn('status', ['Menunggu', 'DP', 'Lunas']);
+        })
+        ->get(['previous_end_time', 'new_end_time']);
+
+    foreach ($pendingExtensions as $ext) {
+        $bookedIntervals[] = [
+            'start_time' => substr((string) $ext->previous_end_time, 0, 5),
+            'end_time' => substr((string) $ext->new_end_time, 0, 5),
+        ];
+    }
 
     $venue = $lapangan->venue;
     $pricing = app(\App\Services\CourtPricingService::class);
-    $quote = null;
 
-    if (!empty($data['start_time']) && !empty($data['hours'])) {
+    $quote = null;
+    if (!empty($data['selected_slots'])) {
+        $selected = collect($data['selected_slots'])
+            ->map(fn ($s) => substr((string) $s, 0, 5))
+            ->unique()
+            ->sort()
+            ->values();
+
+        $items = [];
+        $total = 0;
+        foreach ($selected as $slotStart) {
+            $q = $pricing->quote($lapangan, $data['date'], $slotStart, 1);
+            $item = $q['items'][0] ?? null;
+            if ($item) {
+                $items[] = $item;
+                $total += (int) $item['price'];
+            }
+        }
+        $quote = ['items' => $items, 'total' => $total, 'hours' => count($items)];
+    } elseif (!empty($data['start_time']) && !empty($data['hours'])) {
         $quote = $pricing->quote(
             $lapangan,
             $data['date'],
@@ -980,20 +1024,48 @@ public function availability(
         );
     }
 
+    $opening = $venue?->opening_time ? substr((string) $venue->opening_time, 0, 5) : '07:00';
+    $closing = $venue?->closing_time ? substr((string) $venue->closing_time, 0, 5) : '23:00';
     $isOperatingDay = $pricing->isOperatingDay($venue, $data['date']);
-    $withinHours = empty($data['start_time'])
-        ? true
-        : $pricing->withinOperatingHours($venue, $data['start_time'], (int) ($data['hours'] ?? 1));
+
+    $slots = [];
+    $openMin = ((int) substr($opening, 0, 2)) * 60 + ((int) substr($opening, 3, 2));
+    $closeMin = ((int) substr($closing, 0, 2)) * 60 + ((int) substr($closing, 3, 2));
+    for ($m = $openMin; $m + 60 <= $closeMin; $m += 60) {
+        $slotStart = str_pad((string) intdiv($m, 60), 2, '0', STR_PAD_LEFT) . ':' . str_pad((string) ($m % 60), 2, '0', STR_PAD_LEFT);
+        $slotEnd = str_pad((string) intdiv($m + 60, 60), 2, '0', STR_PAD_LEFT) . ':' . str_pad((string) (($m + 60) % 60), 2, '0', STR_PAD_LEFT);
+        $booked = collect($bookedIntervals)->contains(fn ($i) => $i['start_time'] < $slotEnd && $i['end_time'] > $slotStart);
+        $price = $pricing->quote($lapangan, $data['date'], $slotStart, 1)['items'][0]['price'] ?? (int) $lapangan->harga;
+        $slots[] = [
+            'start_time' => $slotStart,
+            'end_time' => $slotEnd,
+            'price' => (int) $price,
+            'booked' => $booked,
+        ];
+    }
+
+    $withinHours = true;
+    if (!empty($data['selected_slots'])) {
+        foreach ($data['selected_slots'] as $s) {
+            if (!$pricing->withinOperatingHours($venue, substr((string) $s, 0, 5), 1)) {
+                $withinHours = false;
+                break;
+            }
+        }
+    } elseif (!empty($data['start_time'])) {
+        $withinHours = $pricing->withinOperatingHours($venue, $data['start_time'], (int) ($data['hours'] ?? 1));
+    }
 
     return response()->json([
-        'bookings' => $bookings,
-        'opening' => $venue?->opening_time ? substr((string) $venue->opening_time, 0, 5) : '07:00',
-        'closing' => $venue?->closing_time ? substr((string) $venue->closing_time, 0, 5) : '23:00',
+        'bookings' => $bookedIntervals,
+        'opening' => $opening,
+        'closing' => $closing,
         'operating_days' => $venue?->operating_days_list ?? ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'],
         'operational_status' => $lapangan->operational_status ?: 'Beroperasi',
         'is_operating_day' => $isOperatingDay,
         'within_operating_hours' => $withinHours,
         'quote' => $quote,
+        'slots' => $slots,
     ]);
 }
 
@@ -1021,6 +1093,11 @@ public function availability(
 
         // Total pendapatan keseluruhan tetap tidak terpengaruh filter riwayat.
         $gross = (int) (clone $paidPaymentsQuery)->sum('amount');
+        $commissionPercent = max(0, min(100, (float) config('arenasports.venue_commission_percent', 10)));
+        $netIncome = (int) floor($gross * (100 - $commissionPercent) / 100);
+        $reservedWithdrawals = (int) $venue->withdrawals()->whereIn('status', ['Menunggu', 'Diproses', 'Dibayar'])->sum('amount');
+        $pendingWithdrawals = (int) $venue->withdrawals()->whereIn('status', ['Menunggu', 'Diproses'])->sum('amount');
+        $paidWithdrawals = (int) $venue->withdrawals()->where('status', 'Dibayar')->sum('amount');
 
         $from = $request->query('from');
         $to = $request->query('to');
@@ -1070,6 +1147,8 @@ public function availability(
             ->latest()
             ->get();
 
+        $latestWithdrawal = $venue->withdrawals()->latest()->first();
+
         return view(
             'admin.venue-finance',
             compact(
@@ -1079,13 +1158,19 @@ public function availability(
                 'venues',
                 'balance',
                 'gross',
+                'netIncome',
+                'commissionPercent',
+                'reservedWithdrawals',
+                'pendingWithdrawals',
+                'paidWithdrawals',
                 'withdrawals',
                 'incomeHistory',
                 'filteredGross',
                 'paymentMethods',
                 'from',
                 'to',
-                'method'
+                'method',
+                'latestWithdrawal'
             )
         );
     }
@@ -1159,10 +1244,16 @@ public function availability(
             ->get();
 
         $adminUser = $this->user($request);
+        $summary = [
+            'menunggu' => (int) $withdrawals->where('status', 'Menunggu')->sum('amount'),
+            'diproses' => (int) $withdrawals->where('status', 'Diproses')->sum('amount'),
+            'dibayar' => (int) $withdrawals->where('status', 'Dibayar')->sum('amount'),
+            'count_menunggu' => $withdrawals->where('status', 'Menunggu')->count(),
+        ];
 
         return view(
             'admin.venue-withdrawals',
-            compact('withdrawals', 'adminUser')
+            compact('withdrawals', 'adminUser', 'summary')
         );
     }
 
