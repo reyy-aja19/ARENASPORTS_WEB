@@ -9,7 +9,7 @@
 <body>
 <div class="container mt-5">
     <div class="card p-4 shadow-sm">
-        <h3>Dashboard lama sudah dipindahkan</h3>
+        <h3>dashboard lama sudah dipindahkan</h3>
         <p>Silakan buka dashboard admin versi baru.</p>
         <a href="{{ route('admin.dashboard') }}" class="btn btn-success">Buka Dashboard Admin</a>
     </div>
