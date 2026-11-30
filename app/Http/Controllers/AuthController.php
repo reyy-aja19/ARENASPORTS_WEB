@@ -179,9 +179,16 @@ public function register(Request $request, TurnstileService $turnstile)
         try {
             $google = Socialite::driver('google')->user();
         } catch (\Throwable $e) {
-            Log::warning('Google OAuth gagal: '.$e->getMessage());
-            return redirect()->route('login')->with('error', 'Login Google gagal. Periksa konfigurasi OAuth dan callback URL.');
-        }
+    Log::error('Google OAuth callback error', [
+        'message' => $e->getMessage(),
+        'exception' => get_class($e),
+    ]);
+
+    return redirect()->route('login')->with(
+        'error',
+        'Debug Google OAuth: ' . $e->getMessage()
+    );
+}
 
         $googleEmail = $google->getEmail();
         $googleEmailVerified = filter_var(
