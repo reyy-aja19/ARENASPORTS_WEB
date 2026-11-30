@@ -36,15 +36,11 @@ WORKDIR /var/www/html
 COPY . .
 RUN rm -f .env
 
-
 # Install dependencies Laravel
 RUN composer install --optimize-autoloader --no-dev
 
 # Build aset frontend (Vite / Tailwind)
 RUN npm ci && npm run build
-
-# Set permission
-RUN chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache
 
 # Copy konfigurasi Nginx dan Supervisor
 COPY docker/nginx.conf /etc/nginx/nginx.conf
@@ -52,13 +48,13 @@ COPY docker/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 
 EXPOSE 80
 
-# Buat folder session/cache & set permission
-RUN mkdir -p /var/www/html/storage/framework/sessions \
+# Buat folder uploads, session/cache & set permission untuk www-data
+RUN mkdir -p /var/www/html/public/uploads/courts \
+    /var/www/html/storage/framework/sessions \
     /var/www/html/storage/framework/views \
     /var/www/html/storage/framework/cache \
     && rm -f /var/www/html/bootstrap/cache/*.php \
-    && chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache \
-    && chmod -R 775 /var/www/html/storage /var/www/html/bootstrap/cache
+    && chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache /var/www/html/public/uploads \
+    && chmod -R 775 /var/www/html/storage /var/www/html/bootstrap/cache /var/www/html/public/uploads
 
-CMD ["sh", "-c", "chown -R www-data:www-data /var/www/html/storage/app/public 2>/dev/null || true; php artisan storage:link || true; php artisan migrate --force; php artisan config:clear && php artisan cache:clear && /usr/bin/supervisord -c /etc/supervisor/conf.d/supervisord.conf"]
-
+CMD ["sh", "-c", "mkdir -p /var/www/html/public/uploads/courts && chown -R www-data:www-data /var/www/html/storage /var/www/html/public/uploads && chmod -R 775 /var/www/html/storage /var/www/html/public/uploads; php artisan storage:link || true; php artisan migrate --force; php artisan config:clear && php artisan cache:clear && /usr/bin/supervisord -c /etc/supervisor/conf.d/supervisord.conf"]
