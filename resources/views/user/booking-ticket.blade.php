@@ -5,22 +5,22 @@
 
 .cash-print-receipt{display:none}
 @media print{
-    @page{size:A4;margin:12mm}
+    @page{size:80mm auto;margin:0}
     body{background:#fff!important}
     .ticket-detail.cash-booking{display:none!important}
-    .cash-print-receipt{display:block!important;max-width:150mm;margin:0 auto;color:#172b25;font-family:Arial,sans-serif}
-    .cash-receipt-card{border:1px solid #dce8e1;border-radius:16px;padding:10mm;background:#fff;break-inside:avoid}
-    .cash-receipt-brand{text-align:center;font-size:25pt;font-weight:800;letter-spacing:.5px;color:#08784d}
-    .cash-receipt-subtitle{text-align:center;font-size:11pt;color:#718096;margin-top:3px}
-    .cash-receipt-rule{border-top:1px dashed #9bb9a8;margin:7mm 0}
-    .cash-receipt-status{text-align:center;background:#e8f7ef;color:#08784d;font-size:16pt;font-weight:800;letter-spacing:1px;padding:4mm;border-radius:9px;margin-bottom:7mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-    .cash-receipt-rows{display:grid;gap:4mm}
-    .cash-receipt-rows>div{display:flex;justify-content:space-between;align-items:flex-start;gap:8mm;font-size:11pt;line-height:1.35}
-    .cash-receipt-rows span,.cash-receipt-total span{color:#718096}
-    .cash-receipt-rows strong{text-align:right;color:#172b25;overflow-wrap:anywhere;max-width:58%}
-    .cash-receipt-total{border-top:1px dashed #9bb9a8;margin-top:6mm;padding-top:5mm;display:flex;justify-content:space-between;align-items:center;font-size:14pt}
-    .cash-receipt-total strong{font-size:19pt;color:#08784d}
-    .cash-receipt-footer{border-top:1px dashed #9bb9a8;margin-top:8mm;padding-top:6mm;text-align:center;color:#718096;font-size:10pt;line-height:1.6}
+    .cash-print-receipt{display:block!important;width:80mm;max-width:80mm;margin:0 auto;color:#111827;font-family:"Courier New",Courier,monospace}
+    .cash-receipt-card{padding:4mm;background:#fff}
+    .cash-receipt-brand{text-align:center;font-size:14pt;font-weight:700;letter-spacing:1px;color:#111827}
+    .cash-receipt-subtitle{text-align:center;font-size:8.5pt;font-weight:700;margin-top:2mm}
+    .cash-receipt-rule{border-top:1px dashed #6b7280;margin:3mm 0}
+    .cash-receipt-status{text-align:center;font-size:9pt;font-weight:700;margin:1mm 0}
+    .cash-receipt-rows{display:grid;gap:1.5mm}
+    .cash-receipt-rows>div{display:flex;justify-content:space-between;align-items:flex-start;gap:3mm;font-size:8.5pt;line-height:1.3}
+    .cash-receipt-rows span,.cash-receipt-total span{color:#374151}
+    .cash-receipt-rows strong{text-align:right;color:#111827;overflow-wrap:anywhere;max-width:58%;font-weight:700}
+    .cash-receipt-total{border-top:1px dashed #6b7280;margin-top:3mm;padding-top:3mm;display:flex;justify-content:space-between;align-items:center;font-size:10pt;font-weight:700}
+    .cash-receipt-total strong{font-size:10pt;color:#111827}
+    .cash-receipt-footer{border-top:1px dashed #6b7280;margin-top:3mm;padding-top:3mm;text-align:center;color:#374151;font-size:7.5pt;line-height:1.5}
 }
 
 </style>
@@ -32,29 +32,44 @@
 @endphp
 
 @if($isCashReceipt)
+@php
+    $cashSlots = $booking->slots && $booking->slots->count() ? $booking->slots : collect();
+    $cashTime = $cashSlots->isNotEmpty()
+        ? $cashSlots->pluck('start_time')->map(fn($t)=>substr((string)$t,0,5))->implode(', ')
+        : substr((string) $booking->start_time, 0, 5) . ' - ' . substr((string) $booking->end_time, 0, 5);
+    $cashHours = $cashSlots->isNotEmpty() ? $cashSlots->count() : (int) ($booking->hours ?? 1);
+    $cashPaid = in_array(strtolower((string) ($booking->payment?->status ?? $booking->status)), ['lunas','settlement','capture','success','paid','selesai'], true);
+    $cashAddr = $booking->lapangan?->venue?->address ?? '';
+@endphp
 <section class="cash-print-receipt" aria-hidden="true">
     <div class="cash-receipt-card">
         <div class="cash-receipt-brand">ARENASPORTS</div>
-        <div class="cash-receipt-subtitle">BUKTI PEMBAYARAN RESMI</div>
+        <div class="cash-receipt-subtitle">STRUK BUKTI PEMBAYARAN</div>
+        <div style="text-align:center;font-size:8.5pt;margin-top:1mm">Booking #{{ $booking->id }}</div>
         <div class="cash-receipt-rule"></div>
-        <div class="cash-receipt-status">PEMBAYARAN LUNAS</div>
         <div class="cash-receipt-rows">
-            <div><span>No. Struk</span><strong>{{ $receiptNumber }}</strong></div>
-            <div><span>No. Booking</span><strong>#{{ $booking->id }}</strong></div>
-            <div><span>Tanggal transaksi</span><strong>{{ $receiptPaidAt?->format('d/m/Y H:i') ?? '-' }}</strong></div>
-            <div><span>Nama pemesan</span><strong>{{ $user->name ?? '-' }}</strong></div>
+            <div><span>Tanggal Cetak</span><strong>{{ now()->format('d/m/Y H:i') }}</strong></div>
+            <div><span>Status</span><strong>{{ strtoupper((string) ($booking->payment?->status ?? $booking->status)) }}</strong></div>
+        </div>
+        <div class="cash-receipt-rule"></div>
+        <div class="cash-receipt-rows">
+            <div><span>Pemesan</span><strong>{{ $user->name ?? '-' }}</strong></div>
             <div><span>Venue</span><strong>{{ $booking->lapangan?->venue?->name ?? $booking->lapangan?->venue?->nama ?? '-' }}</strong></div>
             <div><span>Lapangan</span><strong>{{ $booking->lapangan?->nama ?? 'Lapangan' }}</strong></div>
-            <div><span>Tanggal bermain</span><strong>{{ $booking->booking_date?->format('d/m/Y') ?? '-' }}</strong></div>
-            <div><span>Jam bermain</span><strong>{{ $booking->slots && $booking->slots->count() ? $booking->slots->pluck('start_time')->map(fn($t)=>substr((string)$t,0,5))->implode(', ') : substr((string) $booking->start_time, 0, 5) . ' - ' . substr((string) $booking->end_time, 0, 5) }}</strong></div>
-            <div><span>Metode pembayaran</span><strong>CASH / TUNAI</strong></div>
-            <div><span>ID transaksi</span><strong>{{ strtoupper($receiptTransactionId) }}</strong></div>
+            @if($cashAddr)<div><span>Alamat</span><strong>{{ $cashAddr }}</strong></div>@endif
         </div>
-        <div class="cash-receipt-total"><span>Total dibayar</span><strong>Rp {{ number_format((float) ($booking->payment?->amount ?? $booking->total_price), 0, ',', '.') }}</strong></div>
-        <div class="cash-receipt-footer">
-            Terima kasih telah menggunakan ArenaSports.<br>
-            Struk ini merupakan bukti pembayaran untuk satu transaksi booking.
+        <div class="cash-receipt-rule"></div>
+        <div class="cash-receipt-rows">
+            <div><span>Tgl Booking</span><strong>{{ $booking->booking_date?->format('d/m/Y') ?? '-' }}</strong></div>
+            <div><span>Waktu</span><strong>{{ $cashTime }}</strong></div>
+            <div><span>Durasi</span><strong>{{ $cashHours }} jam</strong></div>
+            <div><span>Metode</span><strong>CASH / TUNAI</strong></div>
         </div>
+        <div class="cash-receipt-rule"></div>
+        <div class="cash-receipt-total"><span>TOTAL</span><strong>Rp {{ number_format((float) ($booking->payment?->amount ?? $booking->total_price), 0, ',', '.') }}</strong></div>
+        <div class="cash-receipt-status">{{ $cashPaid ? '*** LUNAS ***' : '*** BELUM LUNAS ***' }}</div>
+        <div class="cash-receipt-rule"></div>
+        <div class="cash-receipt-footer">Terima kasih<br>Simpan struk ini sebagai bukti booking/pembayaran.</div>
     </div>
 </section>
 @endif

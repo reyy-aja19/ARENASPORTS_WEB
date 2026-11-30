@@ -9,6 +9,8 @@
     <title>{{ __('Masuk') }} · ARENASPORTS</title>
 
     <link rel="stylesheet" href="{{ asset('user-ui.css') }}">
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" as="style">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -153,36 +155,44 @@
                 </div>
 
                 {{-- Password --}}
-<div class="u-field">
-    <label for="password">{{ __('Password') }}</label>
+                <div class="u-field" id="passwordField">
+                    <label for="password">{{ __('Password') }}</label>
 
-    <div class="u-input-icon">
-        <i class="fa-solid fa-lock"></i>
+                    <div class="u-input-icon">
+                        <i class="fa-solid fa-lock"></i>
 
-        <input
-            id="password"
-            type="password"
-            name="password"
-            placeholder="{{ __('Masukkan password') }}"
-            required
-            autocomplete="current-password">
+                        <input
+                            id="password"
+                            type="password"
+                            name="password"
+                            placeholder="{{ __('Masukkan password') }}"
+                            required
+                            minlength="8"
+                            autocomplete="current-password">
 
-        <button
-            class="u-password-toggle"
-            type="button"
-            id="togglePassword"
-            aria-label="Tampilkan password">
-            <i class="fa-regular fa-eye"></i>
-        </button>
-    </div>
+                        <button
+                            class="u-password-toggle"
+                            type="button"
+                            id="togglePassword"
+                            aria-label="Tampilkan password">
+                            <i class="fa-regular fa-eye"></i>
+                        </button>
+                    </div>
 
-    <div style="display:flex; justify-content:flex-end; margin-top:10px;">
-        <a href="{{ route('password.request') }}"
-           style="font-size:14px; color:#073e2b; font-weight:600; text-decoration:none;">
-            {{ __('Lupa Password?') }}
-        </a>
-    </div>
-</div>
+                    <div id="passwordHint" style="margin-top:8px;font-size:12px;color:#64748b;line-height:1.5">
+                        <i class="fa-solid fa-circle-info"></i> {{ __('Minimal 8 karakter.') }}
+                    </div>
+                    <div id="passwordError" style="display:none;margin-top:8px;font-size:12px;color:#dc2626;line-height:1.5">
+                        <i class="fa-solid fa-circle-exclamation"></i> {{ __('Password minimal 8 karakter.') }}
+                    </div>
+
+                    <div style="display:flex; justify-content:flex-end; margin-top:10px;">
+                        <a href="{{ route('password.request') }}"
+                           style="font-size:14px; color:#073e2b; font-weight:600; text-decoration:none;">
+                            {{ __('Lupa Password?') }}
+                        </a>
+                    </div>
+                </div>
 
                 {{-- Cloudflare Turnstile CAPTCHA --}}
                 <div style="display:flex; justify-content:center; margin:18px 0;">
@@ -217,12 +227,6 @@
                 {{ __('Masuk dengan Google') }}
             </a>
 
-            {{-- Login Apple --}}
-            <a class="u-google-login" href="{{ route('auth.apple.redirect') }}">
-                <i class="fa-brands fa-apple"></i>
-                {{ __('Lanjutkan dengan Apple') }}
-            </a>
-
             <p class="u-register-prompt">
                 {{ __('Belum punya akun?') }}
                 <a href="{{ route('register') }}">{{ __('Daftar gratis') }}</a>
@@ -241,24 +245,39 @@
 
 {{-- Script tampilkan/sembunyikan password --}}
 <script>
-    document.getElementById('togglePassword')?.addEventListener('click', function () {
+    const passwordInput = document.getElementById('password');
+    const passwordHint = document.getElementById('passwordHint');
+    const passwordError = document.getElementById('passwordError');
+    const loginForm = passwordInput?.closest('form');
 
+    function validatePassword() {
+        if (!passwordInput) return true;
+        const value = passwordInput.value || '';
+        const tooShort = value.length > 0 && value.length < 8;
+        if (passwordError) passwordError.style.display = tooShort ? 'block' : 'none';
+        if (passwordHint) passwordHint.style.color = tooShort ? '#dc2626' : '#64748b';
+        passwordInput.style.borderColor = tooShort ? '#dc2626' : '';
+        return !tooShort;
+    }
+
+    passwordInput?.addEventListener('input', validatePassword);
+    passwordInput?.addEventListener('blur', validatePassword);
+    loginForm?.addEventListener('submit', function (e) {
+        if ((passwordInput?.value || '').length < 8) {
+            e.preventDefault();
+            validatePassword();
+            if (passwordError) passwordError.style.display = 'block';
+            passwordInput?.focus();
+        }
+    });
+
+    document.getElementById('togglePassword')?.addEventListener('click', function () {
         const input = document.getElementById('password');
         const icon = this.querySelector('i');
-
         const show = input.type === 'password';
-
         input.type = show ? 'text' : 'password';
-
-        icon.className = show
-            ? 'fa-regular fa-eye-slash'
-            : 'fa-regular fa-eye';
-
-        this.setAttribute(
-            'aria-label',
-            show ? 'Sembunyikan password' : 'Tampilkan password'
-        );
-
+        icon.className = show ? 'fa-regular fa-eye-slash' : 'fa-regular fa-eye';
+        this.setAttribute('aria-label', show ? 'Sembunyikan password' : 'Tampilkan password');
     });
 </script>
 

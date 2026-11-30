@@ -7,6 +7,8 @@
     <title>{{ $mode === 'register' ? 'Daftar' : 'Login' }} WhatsApp · ARENASPORTS</title>
 
     <link rel="stylesheet" href="{{ asset('user-ui.css') }}">
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" as="style">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 
     {{-- Cloudflare Turnstile --}}

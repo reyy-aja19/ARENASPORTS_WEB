@@ -9,6 +9,8 @@
     <title>{{ __('Daftar') }} - ARENASPORTS</title>
 
     <link rel="stylesheet" href="{{ asset('user-ui.css') }}">
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" as="style">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -185,7 +187,7 @@
                 <div class="u-field">
                     <label for="name">{{ __('Nama lengkap') }}</label>
 
-                    <input id="name" type="text" name="name" value="{{ old('name') }}" placeholder="{{ __('Masukkan nama lengkap') }}" required autocomplete="name">
+                    <input id="name" type="text" name="name" value="{{ old('name') }}" placeholder="{{ __('Contoh: Budi Santoso') }}" required autocomplete="name">
                 </div>
 
                 {{-- Email --}}
@@ -199,21 +201,22 @@
                 <div class="u-field">
                     <label for="phone">{{ __('Nomor HP (opsional)') }}</label>
 
-                    <input id="phone" type="tel" name="phone" value="{{ old('phone') }}" placeholder="08xxxxxxxxxx" autocomplete="tel">
+                    <input id="phone" type="tel" name="phone" value="{{ old('phone') }}" placeholder="Contoh: 081234567890" autocomplete="tel">
                 </div>
 
                 {{-- Password --}}
                 <div class="u-field">
-                    <label for="password">{{ __('Password (minimal 8 karakter)') }}</label>
-
-                    <input id="password" type="password" name="password" placeholder="{{ __('Buat password') }}" required minlength="8" autocomplete="new-password">
+                    <label for="password">{{ __('Password') }}</label>
+                    <input id="password" type="password" name="password" placeholder="{{ __('Minimal 8 karakter') }}" required minlength="8" autocomplete="new-password">
+                    <div id="regPasswordHint" style="margin-top:8px;font-size:12px;color:#64748b"><i class="fa-solid fa-circle-info"></i> Gunakan minimal 8 karakter.</div>
+                    <div id="regPasswordError" style="display:none;margin-top:8px;font-size:12px;color:#dc2626"><i class="fa-solid fa-circle-exclamation"></i> Password minimal 8 karakter.</div>
                 </div>
 
                 {{-- Konfirmasi password --}}
                 <div class="u-field">
                     <label for="password_confirmation">{{ __('Konfirmasi password') }}</label>
-
-                    <input id="password_confirmation" type="password" name="password_confirmation" placeholder="{{ __('Ulangi password') }}" required minlength="8" autocomplete="new-password">
+                    <input id="password_confirmation" type="password" name="password_confirmation" placeholder="{{ __('Ketik ulang password') }}" required minlength="8" autocomplete="new-password">
+                    <div id="regConfirmError" style="display:none;margin-top:8px;font-size:12px;color:#dc2626"><i class="fa-solid fa-circle-exclamation"></i> Konfirmasi password tidak sama.</div>
                 </div>
 
                 {{-- Cloudflare Turnstile CAPTCHA --}}
@@ -240,7 +243,7 @@
             <div class="u-register-options">
                 <a href="{{ route('phone.register') }}"><i class="fa-brands fa-whatsapp"></i> {{ __('Daftar dengan WhatsApp') }}</a>
                 <a href="{{ route('auth.google.redirect') }}"><i class="fa-brands fa-google"></i> {{ __('Daftar dengan Google') }}</a>
-                <a href="{{ route('auth.apple.redirect') }}"><i class="fa-brands fa-apple"></i> {{ __('Lanjutkan dengan Apple') }}</a>
+
             </div>
 
             <p class="u-register-login">
@@ -259,6 +262,37 @@
 
 </main>
 
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  const form = document.querySelector('form[action="{{ route('register.submit') }}"]');
+  const pwd = document.getElementById('password');
+  const confirm = document.getElementById('password_confirmation');
+  const pwdErr = document.getElementById('regPasswordError');
+  const pwdHint = document.getElementById('regPasswordHint');
+  const confirmErr = document.getElementById('regConfirmError');
+  function validate() {
+    const v = pwd?.value || '';
+    const c = confirm?.value || '';
+    const short = v.length > 0 && v.length < 8;
+    if (pwdErr) pwdErr.style.display = short ? 'block' : 'none';
+    if (pwdHint) pwdHint.style.color = short ? '#dc2626' : '#64748b';
+    if (pwd) pwd.style.borderColor = short ? '#dc2626' : '';
+    const mismatch = c.length > 0 && v !== c;
+    if (confirmErr) confirmErr.style.display = mismatch ? 'block' : 'none';
+    if (confirm) confirm.style.borderColor = mismatch ? '#dc2626' : '';
+    return !short && !mismatch;
+  }
+  pwd?.addEventListener('input', validate);
+  confirm?.addEventListener('input', validate);
+  form?.addEventListener('submit', function(e){
+    validate();
+    if ((pwd?.value||'').length < 8 || (confirm?.value||'') !== (pwd?.value||'')) {
+      e.preventDefault();
+      if ((pwd?.value||'').length < 8) pwd?.focus(); else confirm?.focus();
+    }
+  });
+});
+</script>
 @include('layouts.partials.site-footer')
 
 </body>

@@ -1,121 +1,113 @@
-
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{ __('Atur Password Baru') }} · ARENASPORTS</title>
+    <title>{{ __('Atur Password Baru') }} - ARENASPORTS</title>
     <link rel="stylesheet" href="{{ asset('user-ui.css') }}">
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" as="style">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
     <style>
-        body {
-            min-height: 100vh;
-            display: grid;
-            place-items: center;
-            padding: 24px;
-            font-family: 'DM Sans', sans-serif;
-        }
-        .reset-card {
-            width: 100%;
-            max-width: 440px;
-            background: #fff;
-            padding: 36px;
-            border-radius: 20px;
-            box-shadow: 0 15px 50px rgba(0,0,0,.09);
-        }
-        .reset-card h1 {
-            font-family: 'Manrope', sans-serif;
-            font-size: 26px;
-            margin-bottom: 10px;
-        }
-        .reset-card p {
-            color: #64748b;
-            line-height: 1.6;
-            margin-bottom: 22px;
-        }
-        .reset-card label {
-            display: block;
-            margin-bottom: 8px;
-            font-weight: 600;
-        }
-        .reset-card input {
-            width: 100%;
-            padding: 13px 15px;
-            border: 1px solid #dbe2ea;
-            border-radius: 10px;
-            margin-bottom: 18px;
-        }
-        .reset-card button {
-            width: 100%;
-            padding: 14px;
-            border: 0;
-            border-radius: 10px;
-            background: #073e2b;
-            color: white;
-            font-weight: 700;
-            cursor: pointer;
-        }
-        .reset-alert {
-            padding: 12px;
-            border-radius: 9px;
-            margin-bottom: 18px;
-            font-size: 14px;
-            background: #fee2e2;
-            color: #991b1b;
-        }
+        body{min-height:100vh;margin:0;display:grid;place-items:center;padding:24px;background:linear-gradient(160deg,#f3faf5,#eef5f1);font-family:'DM Sans',sans-serif;color:#173326}
+        .auth-card{width:100%;max-width:460px;background:#fff;border:1px solid #e3ece6;border-radius:24px;padding:34px;box-shadow:0 16px 40px rgba(15,45,34,.08)}
+        .auth-icon{width:64px;height:64px;border-radius:18px;background:#e8f7ee;color:#168653;display:grid;place-items:center;font-size:28px;margin-bottom:18px}
+        .auth-card h1{margin:0 0 8px;font:800 28px/1.2 'Manrope',sans-serif}
+        .auth-card p{margin:0 0 22px;color:#64748b;line-height:1.7;font-size:14px}
+        .field{margin-bottom:16px}
+        .field label{display:block;font-size:13px;font-weight:700;margin-bottom:8px;color:#294235}
+        .input-wrap{position:relative}
+        .input-wrap i.icon{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:#7b8f85}
+        .input-wrap input{width:100%;padding:13px 42px 13px 42px;border:1px solid #d7e3dc;border-radius:12px;font:500 14px 'DM Sans',sans-serif;outline:none;transition:.2s}
+        .input-wrap input:focus{border-color:#168653;box-shadow:0 0 0 4px rgba(22,134,83,.12)}
+        .input-wrap input[readonly]{background:#f8fafc;color:#64748b}
+        .toggle{position:absolute;right:12px;top:50%;transform:translateY(-50%);border:0;background:none;color:#64748b;cursor:pointer}
+        .hint{margin-top:8px;font-size:12px;color:#64748b;line-height:1.5}
+        .error{display:none;margin-top:8px;font-size:12px;color:#dc2626;line-height:1.5}
+        .btn{width:100%;margin-top:8px;padding:13px 16px;border:0;border-radius:12px;background:#168653;color:#fff;font:700 14px 'DM Sans',sans-serif;cursor:pointer}
+        .btn:hover{filter:brightness(.96)}
+        .alert{padding:12px 14px;border-radius:12px;margin-bottom:18px;font-size:13px;line-height:1.6;background:#fee2e2;color:#991b1b;border:1px solid #fecaca}
     </style>
 </head>
 <body>
-    <main class="reset-card">
-        <h1>{{ __('Atur Password Baru') }}</h1>
-        <p>{{ __('Buat password baru untuk mengamankan akun ARENASPORTS kamu.') }}</p>
+    <main class="auth-card">
+        <div class="auth-icon"><i class="fa-solid fa-lock"></i></div>
+        <h1>Atur Password Baru</h1>
+        <p>Buat password baru untuk akun ArenaSports kamu. Gunakan minimal 8 karakter.</p>
 
         @if ($errors->any())
-            <div class="reset-alert">
-                {{ $errors->first() }}
-            </div>
+            <div class="alert"><i class="fa-solid fa-circle-exclamation"></i> {{ $errors->first() }}</div>
         @endif
 
-        <form method="POST" action="{{ route('password.update') }}">
+        <form method="POST" action="{{ route('password.update') }}" id="resetForm">
             @csrf
-
             <input type="hidden" name="token" value="{{ $token }}">
 
-            <label for="email">{{ __('Alamat email') }}</label>
-            <input
-                type="email"
-                id="email"
-                name="email"
-                value="{{ old('email', $email) }}"
-                required
-                readonly
-            >
+            <div class="field">
+                <label for="email">Alamat Email</label>
+                <div class="input-wrap">
+                    <i class="fa-regular fa-envelope icon"></i>
+                    <input type="email" id="email" name="email" value="{{ old('email', $email) }}" required readonly>
+                </div>
+            </div>
 
-            <label for="password">{{ __('Password Baru') }}</label>
-            <input
-                type="password"
-                id="password"
-                name="password"
-                placeholder="{{ __('Minimal 8 karakter') }}"
-                minlength="8"
-                required
-                autocomplete="new-password"
-            >
+            <div class="field">
+                <label for="password">Password Baru</label>
+                <div class="input-wrap">
+                    <i class="fa-solid fa-lock icon"></i>
+                    <input type="password" id="password" name="password" placeholder="Minimal 8 karakter" minlength="8" required autocomplete="new-password">
+                    <button type="button" class="toggle" data-target="password" aria-label="Tampilkan password"><i class="fa-regular fa-eye"></i></button>
+                </div>
+                <div id="pwdHint" class="hint"><i class="fa-solid fa-circle-info"></i> Minimal 8 karakter.</div>
+                <div id="pwdError" class="error"><i class="fa-solid fa-circle-exclamation"></i> Password minimal 8 karakter.</div>
+            </div>
 
-            <label for="password_confirmation">{{ __('Konfirmasi Password Baru') }}</label>
-            <input
-                type="password"
-                id="password_confirmation"
-                name="password_confirmation"
-                placeholder="{{ __('Ulangi password baru') }}"
-                minlength="8"
-                required
-                autocomplete="new-password"
-            >
+            <div class="field">
+                <label for="password_confirmation">Konfirmasi Password Baru</label>
+                <div class="input-wrap">
+                    <i class="fa-solid fa-lock icon"></i>
+                    <input type="password" id="password_confirmation" name="password_confirmation" placeholder="Ketik ulang password baru" minlength="8" required autocomplete="new-password">
+                    <button type="button" class="toggle" data-target="password_confirmation" aria-label="Tampilkan password"><i class="fa-regular fa-eye"></i></button>
+                </div>
+                <div id="confirmError" class="error"><i class="fa-solid fa-circle-exclamation"></i> Konfirmasi password tidak sama.</div>
+            </div>
 
-            <button type="submit">{{ __('Simpan Password Baru') }}</button>
+            <button class="btn" type="submit">Simpan Password Baru</button>
         </form>
     </main>
-@include('layouts.partials.site-footer')
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  const pwd = document.getElementById('password');
+  const confirm = document.getElementById('password_confirmation');
+  const pwdErr = document.getElementById('pwdError');
+  const pwdHint = document.getElementById('pwdHint');
+  const confirmErr = document.getElementById('confirmError');
+  function validate() {
+    const v = pwd.value || '', c = confirm.value || '';
+    const short = v.length > 0 && v.length < 8;
+    pwdErr.style.display = short ? 'block' : 'none';
+    pwdHint.style.color = short ? '#dc2626' : '#64748b';
+    pwd.style.borderColor = short ? '#dc2626' : '#d7e3dc';
+    const mismatch = c.length > 0 && v !== c;
+    confirmErr.style.display = mismatch ? 'block' : 'none';
+    confirm.style.borderColor = mismatch ? '#dc2626' : '#d7e3dc';
+    return !short && !mismatch;
+  }
+  pwd.addEventListener('input', validate);
+  confirm.addEventListener('input', validate);
+  document.getElementById('resetForm').addEventListener('submit', function(e){
+    validate();
+    if ((pwd.value||'').length < 8 || confirm.value !== pwd.value) { e.preventDefault(); ((pwd.value||'').length < 8 ? pwd : confirm).focus(); }
+  });
+  document.querySelectorAll('.toggle').forEach(btn => btn.addEventListener('click', function(){
+    const input = document.getElementById(this.dataset.target);
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    this.querySelector('i').className = show ? 'fa-regular fa-eye-slash' : 'fa-regular fa-eye';
+  }));
+});
+</script>
 </body>
 </html>

@@ -67,12 +67,6 @@ Route::get('/auth/google/redirect', [AuthController::class, 'redirectToGoogle'])
 Route::get('/auth/google/callback', [AuthController::class, 'handleGoogleCallback'])
     ->name('auth.google.callback');
 
-Route::get('/auth/apple/redirect', [AuthController::class, 'redirectToApple'])
-    ->name('auth.apple.redirect');
-
-Route::match(['get', 'post'], '/auth/apple/callback', [AuthController::class, 'handleAppleCallback'])
-    ->name('auth.apple.callback');
-
 Route::get('/register', [AuthController::class, 'showRegister'])
     ->name('register');
 
