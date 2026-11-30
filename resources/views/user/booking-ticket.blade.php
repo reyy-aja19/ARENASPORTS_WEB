@@ -92,7 +92,7 @@
           <div><small>{{ __('METODE PEMBAYARAN') }}</small><strong>{{ strtoupper((string) ($booking->payment?->method ?? '-')) }}</strong></div>
           <div><small>{{ __('TANGGAL PEMBAYARAN') }}</small><strong>{{ $booking->payment?->paid_at?->format('d M Y H:i') ?? '-' }}</strong></div>
         </div>
-        <div class="ticket-actions no-print"><button class="ticket-btn" onclick="window.print()">{{ strtolower((string) $booking->payment?->method) === 'cash' ? __('Cetak Struk / Simpan PDF') : __('Cetak Tiket / Simpan PDF') }}</button><a class="ticket-btn alt" href="{{ route('user.bookings') }}">{{ __('Booking Saya') }}</a></div>
+        <div class="ticket-actions no-print"><button class="ticket-btn" onclick="window.print()">{{ strtolower((string) $booking->payment?->method) === 'cash' ? __('Cetak Struk / Simpan PDF') : __('Cetak Tiket / Simpan PDF') }}</button>@if($booking->payment)<a class="ticket-btn alt" href="{{ route('user.bookings.receipt', $booking->payment) }}" target="_blank" rel="noopener">{{ __('Cetak Struk Pembayaran') }}</a>@endif<a class="ticket-btn alt" href="{{ route('user.bookings') }}">{{ __('Booking Saya') }}</a></div>
       </div>
       @php
         $ticketQrText = "ArenaSports E-Ticket\n"

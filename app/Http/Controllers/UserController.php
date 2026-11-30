@@ -920,6 +920,32 @@ public function courtDetail(
         );
     }
 
+    public function paymentReceipt(
+        Request $request,
+        Payment $payment
+    ): View {
+        $user = $this->currentUser($request);
+
+        abort_unless(
+            (int) $payment->user_id === (int) $user->id,
+            403
+        );
+
+        $payment->load([
+            'user',
+            'booking.user',
+            'booking.lapangan.venue',
+            'booking.slots',
+            'extension',
+        ]);
+
+        return view('user.payment-receipt', [
+            'user' => $user,
+            'payment' => $payment,
+            'booking' => $payment->booking,
+        ]);
+    }
+
     public function paymentProof(
         Request $request,
         Payment $payment

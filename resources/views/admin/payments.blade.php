@@ -53,7 +53,7 @@
                             @elseif(strtolower((string) $payment->method) === 'cash' && $isPaid)
                                 <a class="btn-ui btn-green" href="{{ route('admin.payments.receipt', $payment) }}" target="_blank" rel="noopener"><i class="fa-solid fa-print"></i> Cetak Struk</a>
                             @elseif(strtolower((string) $payment->method) !== 'cash' && $isPaid)
-                                <span class="payment-sub">Terverifikasi Midtrans</span>
+                                <a class="btn-ui btn-green" href="{{ route('admin.payments.receipt', $payment) }}" target="_blank" rel="noopener"><i class="fa-solid fa-print"></i> Cetak Struk</a>
                             @elseif(strtolower((string) $payment->method) !== 'cash')
                                 <form method="POST" action="{{ route('admin.payments.sync', $payment) }}">@csrf<button type="submit" class="btn-ui btn-gray"><i class="fa-solid fa-rotate"></i> Cek status</button></form>
                             @else<span class="muted">—</span>@endif

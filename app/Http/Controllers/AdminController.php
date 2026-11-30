@@ -1378,14 +1378,13 @@ class AdminController extends Controller
     /** Tampilkan satu struk untuk satu transaksi pembayaran Cash yang sudah lunas. */
     public function paymentReceipt(Request $request, Payment $payment): View
     {
-        $payment->load(['user', 'booking.user', 'booking.lapangan.venue']);
+        $payment->load(['user', 'booking.user', 'booking.lapangan.venue', 'booking.slots', 'extension']);
         abort_unless($payment->booking, 404);
         $this->ensureBookingAccess($request, $payment->booking);
 
-        abort_unless(strtolower((string) $payment->method) === 'cash', 404);
         abort_unless(in_array(strtolower((string) $payment->status), [
             'lunas', 'settlement', 'capture', 'success', 'paid'
-        ], true), 403, 'Struk hanya tersedia setelah pembayaran Cash dikonfirmasi.');
+        ], true), 403, 'Struk hanya tersedia setelah pembayaran lunas.');
 
         return view('admin.payment-receipt', compact('payment'));
     }

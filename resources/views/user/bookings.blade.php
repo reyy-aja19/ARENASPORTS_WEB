@@ -85,6 +85,8 @@
     .extension-item-right{text-align:right;flex:0 0 auto}
     .extension-item-right strong{display:block;font-size:13px;color:#13785f}
     .extension-item-right small{display:block;font-size:10px;color:#718096;margin-top:4px}
+    .extension-receipt-link{display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:7px 10px;border-radius:8px;background:#edf5f2;color:#176e5b;font-size:11px;font-weight:700;text-decoration:none}
+    .extension-receipt-link:hover{background:#e0efe9;color:#0f5c47}
     .extension-badge{display:inline-block;margin-top:7px;padding:4px 9px;border-radius:20px;font-size:10px;font-weight:800;background:#fff2d6;color:#8b5b00}
     .extension-badge.paid{background:#e4f7ed;color:#167348}
     .extension-badge.failed{background:#fde8e7;color:#a52d2d}
@@ -356,10 +358,17 @@
                             </a>
                         @endif
 
-                        <button class="ticket-btn secondary" type="button" onclick="window.print()">
-                            <i class="fa-solid fa-print"></i>
-                            Cetak / Simpan PDF
-                        </button>
+                        @if($payment)
+                            <a class="ticket-btn secondary" href="{{ route('user.bookings.receipt', $payment) }}" target="_blank" rel="noopener" title="{{ $booking->is_paid ? 'Cetak struk bukti pembayaran' : 'Lihat tagihan booking' }}">
+                                <i class="fa-solid {{ $booking->is_paid ? 'fa-print' : 'fa-file-invoice' }}"></i>
+                                {{ $booking->is_paid ? 'Cetak Struk' : 'Lihat Tagihan' }}
+                            </a>
+                        @else
+                            <button class="ticket-btn secondary" type="button" onclick="window.print()">
+                                <i class="fa-solid fa-print"></i>
+                                Cetak / Simpan PDF
+                            </button>
+                        @endif
                     </div>
 
                     {{-- FORM PERPANJANGAN --}}
@@ -506,6 +515,12 @@
                                         <small>
                                             {{ $extensionPayment?->paid_at?->format('d M Y, H:i') ?? 'Belum dibayar' }}
                                         </small>
+                                        @if($extensionPayment)
+                                            <a class="extension-receipt-link no-print" href="{{ route('user.bookings.receipt', $extensionPayment) }}" target="_blank" rel="noopener">
+                                                <i class="fa-solid {{ $extensionPaid ? 'fa-print' : 'fa-file-invoice' }}"></i>
+                                                {{ $extensionPaid ? 'Cetak Struk' : 'Lihat Tagihan' }}
+                                            </a>
+                                        @endif
                                     </div>
                                 </div>
                             @endforeach

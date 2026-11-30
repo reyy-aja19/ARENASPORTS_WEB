@@ -219,7 +219,7 @@
                                     @csrf
                                     <button class="btn-ui btn-green" type="submit">Konfirmasi Cash</button>
                                 </form>
-                            @elseif($bookingIsCash && $bookingIsPaid)
+                            @elseif($bookingPayment && $bookingIsPaid)
                                 <a class="btn-ui btn-green" href="{{ route('admin.payments.receipt', $bookingPayment) }}" target="_blank" rel="noopener">Cetak Struk</a>
                             @endif
 

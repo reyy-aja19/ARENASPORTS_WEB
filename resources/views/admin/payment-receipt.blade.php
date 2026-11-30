@@ -1,9 +1,41 @@
+@php
+    $booking = $payment->booking;
+    $extension = $payment->extension;
+    $isExtension = (bool) ($payment->booking_extension_id || $extension);
+    $isPaid = in_array(strtolower((string) $payment->status), ['lunas', 'settlement', 'capture', 'success', 'paid', 'selesai'], true);
+
+    if ($isExtension && $extension) {
+        $timeLabel = trim(
+            substr((string) $extension->previous_end_time, 0, 5) . ' - ' .
+            substr((string) $extension->new_end_time, 0, 5),
+            ' -'
+        );
+        $hours = (int) $extension->hours;
+    } else {
+        $slots = $booking?->slots && $booking->slots->count() ? $booking->slots : collect();
+        $timeLabel = $slots->isNotEmpty()
+            ? $slots->pluck('start_time')->map(fn ($t) => substr((string) $t, 0, 5))->implode(', ')
+            : trim(substr((string) ($booking?->start_time ?? ''), 0, 5) . ' - ' . substr((string) ($booking?->end_time ?? ''), 0, 5), ' -');
+        $hours = $slots->isNotEmpty() ? $slots->count() : (int) ($booking?->hours ?? 1);
+    }
+
+    $venueName = $booking?->lapangan?->venue?->name ?? $booking?->lapangan?->venue?->nama ?? '-';
+    $address = $booking?->lapangan?->venue?->address ?? '';
+    $customer = $booking?->user?->name ?? $payment->user?->name ?? '-';
+    $method = strtoupper((string) ($payment->method ?: 'CASH'));
+    if ($method === 'CASH') $method = 'CASH / TUNAI';
+
+    $receiptNumber = (string) (
+        $payment->transaction_id
+        ?: (($isExtension ? 'EXT-' : 'PAY-') . str_pad((string) $payment->id, 8, '0', STR_PAD_LEFT))
+    );
+@endphp
 <!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Struk Pembayaran #{{ $payment->id }} - ArenaSports</title>
+    <title>Struk Pembayaran {{ $receiptNumber }} - ArenaSports</title>
     <style>
         *{box-sizing:border-box}
         body{margin:0;padding:20px;background:#f3f4f6;color:#111827;font-family:"Courier New",Courier,monospace}
@@ -29,30 +61,18 @@
     </style>
 </head>
 <body>
-@php
-    $booking = $payment->booking;
-    $isPaid = in_array(strtolower((string) $payment->status), ['lunas','settlement','capture','success','paid','selesai'], true);
-    $slots = $booking?->slots && $booking->slots->count() ? $booking->slots : collect();
-    $timeLabel = $slots->isNotEmpty()
-        ? $slots->pluck('start_time')->map(fn($t)=>substr((string)$t,0,5))->implode(', ')
-        : substr((string) $booking?->start_time,0,5) . ' - ' . substr((string) $booking?->end_time,0,5);
-    $hours = $slots->isNotEmpty() ? $slots->count() : (int) ($booking?->hours ?? 1);
-    $venueName = $booking?->lapangan?->venue?->name ?? $booking?->lapangan?->venue?->nama ?? '-';
-    $address = $booking?->lapangan?->venue?->address ?? '';
-    $customer = $booking?->user?->name ?? $payment->user?->name ?? '-';
-    $method = strtoupper((string) ($payment->method ?: 'CASH'));
-    if ($method === 'CASH') $method = 'CASH / TUNAI';
-@endphp
 <main class="receipt">
     <div class="center">
         <p class="brand">ARENASPORTS</p>
         <div class="subtitle">STRUK BUKTI PEMBAYARAN</div>
-        <div class="muted">Booking #{{ $booking?->id ?? '-' }}</div>
+        <div class="muted">No. {{ $receiptNumber }}</div>
+        <div class="muted">Booking #{{ $booking?->id ?? '-' }}{{ $isExtension ? ' (Perpanjangan)' : '' }}</div>
     </div>
 
     <div class="dash"></div>
     <div class="row"><div class="label">Tanggal Cetak</div><div class="sep">:</div><div class="value">{{ now()->format('d/m/Y H:i') }}</div></div>
-    <div class="row"><div class="label">Status</div><div class="sep">:</div><div class="value">{{ strtoupper((string) ($payment->status ?? '-')) }}</div></div>
+    <div class="row"><div class="label">Tgl Bayar</div><div class="sep">:</div><div class="value">{{ $payment->paid_at?->format('d/m/Y H:i') ?? '-' }}</div></div>
+    <div class="row"><div class="label">Status</div><div class="sep">:</div><div class="value">{{ $isPaid ? 'LUNAS' : strtoupper((string) ($payment->status ?? '-')) }}</div></div>
     <div class="dash"></div>
 
     <div class="row"><div class="label">Pemesan</div><div class="sep">:</div><div class="value">{{ $customer }}</div></div>
@@ -64,9 +84,12 @@
     <div class="dash"></div>
 
     <div class="row"><div class="label">Tgl Booking</div><div class="sep">:</div><div class="value">{{ $booking?->booking_date?->format('d/m/Y') ?? '-' }}</div></div>
-    <div class="row"><div class="label">Waktu</div><div class="sep">:</div><div class="value">{{ $timeLabel }}</div></div>
+    <div class="row"><div class="label">Waktu</div><div class="sep">:</div><div class="value">{{ $timeLabel ?: '-' }}</div></div>
     <div class="row"><div class="label">Durasi</div><div class="sep">:</div><div class="value">{{ $hours }} jam</div></div>
     <div class="row"><div class="label">Metode</div><div class="sep">:</div><div class="value">{{ $method }}</div></div>
+    @if($isExtension)
+    <div class="row"><div class="label">Jenis</div><div class="sep">:</div><div class="value">PERPANJANGAN</div></div>
+    @endif
     <div class="dash"></div>
 
     <div class="total"><span>TOTAL</span><span>Rp {{ number_format((float) $payment->amount, 0, ',', '.') }}</span></div>

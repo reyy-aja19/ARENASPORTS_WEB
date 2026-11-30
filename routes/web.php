@@ -334,6 +334,11 @@ Route::middleware([CekLogin::class, 'role:user'])
             return redirect()->route('user.bookings');
         })->name('payments');
 
+        Route::get('/booking/pembayaran/{payment}/struk', [
+            UserController::class,
+            'paymentReceipt'
+        ])->name('bookings.receipt');
+
         Route::get('/pembayaran/{payment}/status', [
             MidtransController::class,
             'paymentStatus'
