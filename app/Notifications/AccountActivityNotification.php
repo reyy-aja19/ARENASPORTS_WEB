@@ -4,10 +4,11 @@ namespace App\Notifications;
 
 use App\Notifications\Channels\FcmChannel;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
-class AccountActivityNotification extends Notification
+class AccountActivityNotification extends Notification implements ShouldQueue
 {
     use Queueable;
 
@@ -20,7 +21,13 @@ class AccountActivityNotification extends Notification
 
     public function via(object $notifiable): array
     {
-        return ['mail', 'database', FcmChannel::class];
+        $channels = ['database', FcmChannel::class];
+
+        if (!empty($notifiable->email)) {
+            $channels[] = 'mail';
+        }
+
+        return $channels;
     }
 
     public function toMail(object $notifiable): MailMessage

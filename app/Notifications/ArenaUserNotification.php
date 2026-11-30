@@ -4,10 +4,11 @@ namespace App\Notifications;
 
 use App\Notifications\Channels\FcmChannel;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
-class ArenaUserNotification extends Notification
+class ArenaUserNotification extends Notification implements ShouldQueue
 {
     use Queueable;
 
