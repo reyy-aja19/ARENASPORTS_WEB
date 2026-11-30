@@ -1013,14 +1013,58 @@ public function availability(
 
         $balance = $this->balance($venue);
 
-        $gross = (int) Payment::whereIn(
-            'status',
-            $this->paidStatuses()
-        )
+        $paidPaymentsQuery = Payment::query()
+            ->whereIn('status', $this->paidStatuses())
             ->whereHas('booking.lapangan', function ($query) use ($venue) {
                 $query->where('venue_id', $venue->id);
-            })
-            ->sum('amount');
+            });
+
+        // Total pendapatan keseluruhan tetap tidak terpengaruh filter riwayat.
+        $gross = (int) (clone $paidPaymentsQuery)->sum('amount');
+
+        $from = $request->query('from');
+        $to = $request->query('to');
+        $method = $request->query('method');
+        $request->validate([
+            'from' => ['nullable', 'date'],
+            'to' => ['nullable', 'date', 'after_or_equal:from'],
+            'method' => ['nullable', 'string', 'max:60'],
+        ]);
+
+        $historyQuery = (clone $paidPaymentsQuery)
+            ->with(['user', 'booking.lapangan'])
+            ->latest('paid_at')
+            ->latest('created_at');
+
+        // Gunakan paid_at sebagai tanggal pendapatan; transaksi lama yang belum
+        // memiliki paid_at memakai created_at sebagai tanggal cadangan.
+        if ($from) {
+            $historyQuery->where(function ($query) use ($from) {
+                $query->whereDate('paid_at', '>=', $from)
+                    ->orWhere(function ($fallback) use ($from) {
+                        $fallback->whereNull('paid_at')->whereDate('created_at', '>=', $from);
+                    });
+            });
+        }
+        if ($to) {
+            $historyQuery->where(function ($query) use ($to) {
+                $query->whereDate('paid_at', '<=', $to)
+                    ->orWhere(function ($fallback) use ($to) {
+                        $fallback->whereNull('paid_at')->whereDate('created_at', '<=', $to);
+                    });
+            });
+        }
+        if ($method !== null && $method !== '') {
+            $historyQuery->where('method', $method);
+        }
+
+        $filteredGross = (int) (clone $historyQuery)->sum('amount');
+        $incomeHistory = $historyQuery->paginate(10)->withQueryString();
+        $paymentMethods = (clone $paidPaymentsQuery)
+            ->whereNotNull('method')
+            ->distinct()
+            ->orderBy('method')
+            ->pluck('method');
 
         $withdrawals = $venue->withdrawals()
             ->latest()
@@ -1035,7 +1079,13 @@ public function availability(
                 'venues',
                 'balance',
                 'gross',
-                'withdrawals'
+                'withdrawals',
+                'incomeHistory',
+                'filteredGross',
+                'paymentMethods',
+                'from',
+                'to',
+                'method'
             )
         );
     }

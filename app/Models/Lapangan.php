@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Storage;
 
 class Lapangan extends Model
 {
@@ -149,6 +150,15 @@ class Lapangan extends Model
             }
         }
 
+        // Jika lapangan belum memiliki foto khusus, gunakan foto venue agar
+        // kartu di halaman Cari Lapangan tetap memiliki gambar yang relevan.
+        if ($urls === [] && $this->venue) {
+            $urls = $this->venue->photo_gallery_urls;
+            if ($urls === [] && $this->venue->photo_url) {
+                $urls[] = $this->venue->photo_url;
+            }
+        }
+
         return array_values(array_unique($urls));
     }
 
@@ -159,22 +169,44 @@ class Lapangan extends Model
             return null;
         }
 
-        if (preg_match('/^https?:\/\//i', $photo)) {
+        if (preg_match('/^(?:https?:)?\\/\\//i', $photo)) {
             return $photo;
         }
 
-        $path = ltrim($photo, '/');
+        $path = ltrim(str_replace('\\', '/', $photo), '/');
+        $path = preg_replace('#/+#', '/', $path);
 
-        if (str_starts_with($path, 'storage/')) {
-            return asset($path);
+        // Normalisasi format lama yang mungkin tersimpan di database.
+        do {
+            $previous = $path;
+            foreach (['public/storage/', 'storage/', 'public/'] as $prefix) {
+                if (str_starts_with($path, $prefix)) {
+                    $path = substr($path, strlen($prefix));
+                    break;
+                }
+            }
+        } while ($path !== $previous);
+
+        if ($path === '' || str_contains($path, '../')) {
+            return null;
         }
 
         if (\Illuminate\Support\Facades\Storage::disk('public')->exists($path)) {
-            return asset('storage/' . $path);
+            return '/storage/' . implode('/', array_map('rawurlencode', explode('/', $path)));
         }
 
-        if (is_file(public_path($path))) {
-            return asset($path);
+        $candidates = [$path];
+        if (str_starts_with($path, 'venues/')) {
+            $candidates[] = 'uploads/' . $path;
+            $candidates[] = 'uploads/venues/' . substr($path, strlen('venues/'));
+        } elseif (str_starts_with($path, 'uploads/')) {
+            $candidates[] = substr($path, strlen('uploads/'));
+        }
+
+        foreach (array_unique($candidates) as $candidate) {
+            if (is_file(public_path($candidate))) {
+                return '/' . implode('/', array_map('rawurlencode', explode('/', $candidate)));
+            }
         }
 
         return null;
@@ -197,24 +229,6 @@ class Lapangan extends Model
 
     public function getFotoUrlAttribute(): ?string
     {
-        if (! $this->foto) {
-            return null;
-        }
-
-        $photo = trim($this->foto);
-        if (preg_match('/^https?:\/\//i', $photo)) {
-            return $photo;
-        }
-
-        $path = ltrim($photo, '/');
-        if (str_starts_with($path, 'storage/')) {
-            return asset($path);
-        }
-
-        if (\Illuminate\Support\Facades\Storage::disk('public')->exists($path)) {
-            return asset('storage/' . $path);
-        }
-
-        return asset($path);
+        return $this->gallery_urls[0] ?? null;
     }
 }

@@ -69,6 +69,40 @@
         <div class="chart-wrap" style="max-width:520px;margin:0 auto;"><canvas id="chartStatus"></canvas></div>
     </div>
 </div>
+
+@if($isVenueAdmin ?? false)
+<div class="panel-card" style="margin-top:22px; padding:22px;">
+    <div class="panel-title" style="display:flex;align-items:center;gap:10px;margin-bottom:18px;"><i class="fa-solid fa-wallet" style="color:#168653;"></i> Riwayat Pendapatan</div>
+    <form method="GET" action="{{ route('admin.dashboard') }}" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:20px;align-items:end;">
+        <div><label for="income_from" style="display:block;font-size:12px;font-weight:700;margin-bottom:6px;">Tanggal Awal</label><input id="income_from" type="date" name="income_from" value="{{ $incomeFilters['income_from'] ?? '' }}" style="width:100%;padding:10px;border:1px solid #d1e5d7;border-radius:10px;"></div>
+        <div><label for="income_to" style="display:block;font-size:12px;font-weight:700;margin-bottom:6px;">Tanggal Akhir</label><input id="income_to" type="date" name="income_to" value="{{ $incomeFilters['income_to'] ?? '' }}" style="width:100%;padding:10px;border:1px solid #d1e5d7;border-radius:10px;"></div>
+        <div><label for="income_method" style="display:block;font-size:12px;font-weight:700;margin-bottom:6px;">Metode Pembayaran</label><select id="income_method" name="income_method" style="width:100%;padding:10px;border:1px solid #d1e5d7;border-radius:10px;"><option value="all" @selected(($incomeFilters['income_method'] ?? 'all') === 'all')>Semua metode</option><option value="Cash" @selected(($incomeFilters['income_method'] ?? '') === 'Cash')>Cash / Tunai</option><option value="Midtrans" @selected(($incomeFilters['income_method'] ?? '') === 'Midtrans')>Midtrans</option></select></div>
+        <div style="display:flex;gap:8px;"><button type="submit" class="btn-ui btn-green" style="flex:1;background:#15803d;color:white;border:0;">Terapkan Filter</button><a href="{{ route('admin.dashboard') }}" class="btn-ui btn-gray" style="text-decoration:none;">Reset</a></div>
+    </form>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:20px;">
+        <div style="background:#ecfdf5;border:1px solid #bbf7d0;border-radius:14px;padding:16px;"><small style="color:#166534;">Total Pendapatan</small><div style="font-size:21px;font-weight:800;color:#14532d;margin-top:4px;">Rp {{ number_format($incomeTotal,0,',','.') }}</div></div>
+        <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:14px;padding:16px;"><small style="color:#166534;">Transaksi Berhasil</small><div style="font-size:21px;font-weight:800;color:#14532d;margin-top:4px;">{{ $incomeCount }}</div></div>
+        <div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:14px;padding:16px;"><small style="color:#9a3412;">Transaksi Cash</small><div style="font-size:21px;font-weight:800;color:#9a3412;margin-top:4px;">{{ $incomeCashCount }}</div></div>
+        <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:14px;padding:16px;"><small style="color:#1d4ed8;">Transaksi Midtrans</small><div style="font-size:21px;font-weight:800;color:#1d4ed8;margin-top:4px;">{{ $incomeMidtransCount }}</div></div>
+    </div>
+    <div style="overflow-x:auto;">
+        <table style="width:100%;border-collapse:collapse;min-width:900px;font-size:13px;">
+            <thead><tr style="background:#f0fdf4;color:#14532d;text-align:left;">@foreach(['No','ID Transaksi','Nama Pemesan','Venue','Lapangan','Tanggal Pembayaran','Metode','Nominal','Status'] as $head)<th style="padding:11px 9px;white-space:nowrap;">{{ $head }}</th>@endforeach</tr></thead>
+            <tbody>
+                @forelse($incomeHistory as $payment)
+                    <tr style="border-bottom:1px solid #e5e7eb;">
+                        <td style="padding:10px 9px;">{{ $incomeHistory->firstItem()+$loop->index }}</td><td style="padding:10px 9px;">{{ $payment->transaction_id ?: ($payment->midtrans_order_id ?: 'PAY-'.$payment->id) }}</td><td style="padding:10px 9px;">{{ $payment->user?->name ?? '-' }}</td><td style="padding:10px 9px;">{{ $payment->booking?->lapangan?->venue?->name ?? '-' }}</td><td style="padding:10px 9px;">{{ $payment->booking?->lapangan?->nama ?? '-' }}</td><td style="padding:10px 9px;white-space:nowrap;">{{ $payment->paid_at?->format('d/m/Y H:i') ?? '-' }}</td><td style="padding:10px 9px;"><span style="background:{{ $payment->method === 'Cash' ? '#ffedd5' : '#dbeafe' }};color:{{ $payment->method === 'Cash' ? '#9a3412' : '#1d4ed8' }};padding:4px 8px;border-radius:20px;font-weight:700;">{{ $payment->method }}</span></td><td style="padding:10px 9px;white-space:nowrap;font-weight:700;">Rp {{ number_format($payment->amount,0,',','.') }}</td><td style="padding:10px 9px;"><span style="background:#dcfce7;color:#166534;padding:4px 8px;border-radius:20px;">{{ $payment->status }}</span></td>
+                    </tr>
+                @empty
+                    <tr><td colspan="9" style="padding:28px;text-align:center;color:#6b7280;">Belum ada transaksi pendapatan pada filter ini.</td></tr>
+                @endforelse
+            </tbody>
+        </table>
+    </div>
+    <div style="margin-top:16px;">{{ $incomeHistory->links() }}</div>
+</div>
+@endif
+
 @endsection
 
 @push('scripts')

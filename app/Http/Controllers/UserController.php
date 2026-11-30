@@ -79,15 +79,6 @@ class UserController extends Controller
             ->latest()
             ->first();
 
-        // Jadwal booking mendatang terdekat (aktif)
-        $upcomingBooking = Booking::with(['lapangan.venue'])
-            ->where('user_id', $user->id)
-            ->whereIn('status', ['DP', 'Lunas'])
-            ->whereDate('booking_date', '>=', today())
-            ->orderBy('booking_date')
-            ->orderBy('start_time')
-            ->first();
-
         // Event resmi terbaru dari Venue Admin
         $upcomingEvents = Event::with('creator.venue')
             ->where('status', 'Publikasi')
@@ -132,7 +123,6 @@ class UserController extends Controller
             'bookings',
             'matches',
             'pendingVenueApp',
-            'upcomingBooking',
             'upcomingEvents'
         ));
     }

@@ -51,7 +51,7 @@
                             @if(strtolower((string) $payment->method) === 'cash' && $paymentStatus === 'menunggu')
                                 <form method="POST" action="{{ route('admin.payments.verify', $payment) }}" onsubmit="return confirm('Konfirmasi bahwa uang tunai sudah diterima?')">@csrf<button type="submit" class="btn-ui btn-green"><i class="fa-solid fa-check"></i> Konfirmasi</button></form>
                             @elseif(strtolower((string) $payment->method) === 'cash' && $isPaid)
-                                <span class="payment-pill paid">Cash diterima</span>
+                                <a class="btn-ui btn-green" href="{{ route('admin.payments.receipt', $payment) }}" target="_blank" rel="noopener"><i class="fa-solid fa-print"></i> Cetak Struk</a>
                             @elseif(strtolower((string) $payment->method) !== 'cash' && $isPaid)
                                 <span class="payment-sub">Terverifikasi Midtrans</span>
                             @elseif(strtolower((string) $payment->method) !== 'cash')

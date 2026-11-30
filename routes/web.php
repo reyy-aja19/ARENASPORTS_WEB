@@ -792,6 +792,9 @@ Route::middleware([CekLogin::class, 'role:superadmin,venue_admin'])
         Route::get('/payments', [AdminController::class, 'payments'])
             ->name('payments');
 
+        Route::get('/payments/{payment}/receipt', [AdminController::class, 'paymentReceipt'])
+            ->name('payments.receipt');
+
         Route::post('/payments/{payment}/verify', [
             AdminController::class,
             'paymentVerify'

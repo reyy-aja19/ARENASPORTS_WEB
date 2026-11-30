@@ -603,31 +603,6 @@
         </div>
     @endif
 
-    {{-- HIGHLIGHT TIKET JADWAL MAIN TERDEKAT --}}
-    @if(isset($upcomingBooking) && $upcomingBooking)
-        <div style="background:linear-gradient(115deg, #0b5133, #157347); border-radius:20px; padding:22px 28px; margin-bottom:26px; color:#fff; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:18px; box-shadow:0 12px 30px rgba(11,81,51,.25);">
-            <div style="display:flex; align-items:center; gap:18px;">
-                <div style="width:52px; height:52px; border-radius:14px; background:rgba(255,255,255,.18); display:grid; place-items:center; font-size:24px; flex-shrink:0; border:1px solid rgba(255,255,255,.3);">
-                    <i class="fa-solid fa-ticket"></i>
-                </div>
-                <div>
-                    <span style="display:inline-block; font-size:11px; font-weight:800; background:#bbf7d0; color:#14532d; padding:4px 10px; border-radius:20px; margin-bottom:6px; letter-spacing:.5px;">{{ __('JADWAL SEWA MENDATANG') }}</span>
-                    <h3 style="margin:0 0 4px; font-size:18px; color:#fff;">{{ $upcomingBooking->lapangan?->nama ?? 'Lapangan' }}</h3>
-                    <p style="margin:0; font-size:13px; color:#dcfce7;">
-                        <i class="fa-regular fa-calendar"></i> {{ $upcomingBooking->booking_date?->format('d M Y') }} &nbsp;·&nbsp;
-                        <i class="fa-regular fa-clock"></i> {{ substr($upcomingBooking->start_time, 0, 5) }} - {{ substr($upcomingBooking->end_time, 0, 5) }} WIB &nbsp;·&nbsp;
-                        <i class="fa-solid fa-location-dot"></i> {{ $upcomingBooking->lapangan?->venue?->name ?? ($upcomingBooking->lapangan?->lokasi ?? 'Venue ArenaSports') }}
-                    </p>
-                </div>
-            </div>
-            <div style="display:flex; gap:10px;">
-                <a href="{{ route('user.bookings') }}" class="u-btn" style="background:#fff; color:#0b5133; text-decoration:none; padding:10px 18px; font-size:13px; border-radius:10px; font-weight:800;">
-                    {{ __('Tiket Saya') }}
-                </a>
-            </div>
-        </div>
-    @endif
-
     {{-- QUICK ACTIONS GRID --}}
     <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:14px; margin-bottom:30px;">
         <a href="{{ route('user.venues') }}" style="background:#fff; border:1px solid #dce8df; border-radius:16px; padding:18px; text-decoration:none; color:inherit; display:flex; align-items:center; gap:14px; transition:transform .2s, box-shadow .2s; box-shadow:0 4px 14px rgba(0,0,0,.03);" onmouseover="this.style.transform='translateY(-3px)'; this.style.boxShadow='0 10px 24px rgba(22,134,70,.1)';" onmouseout="this.style.transform='none'; this.style.boxShadow='0 4px 14px rgba(0,0,0,.03)';">

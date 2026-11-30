@@ -317,7 +317,7 @@
                         @if(in_array($category, ['lunas', 'selesai'], true))
                             <a class="ticket-btn" href="{{ route('user.bookings.ticket', $booking) }}">
                                 <i class="fa-solid fa-ticket"></i>
-                                Lihat Tiket & QR
+                                {{ strtolower((string) $payment?->method) === 'cash' ? 'Lihat Struk Bukti Bayar' : 'Lihat Tiket & QR' }}
                             </a>
 
                             @if($payment)

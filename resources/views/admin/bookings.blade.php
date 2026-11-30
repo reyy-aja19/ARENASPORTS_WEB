@@ -202,6 +202,22 @@
                     <td>
                         <div class="btn-row wrap">
 
+                            {{-- KONFIRMASI PEMBAYARAN CASH --}}
+                            @php
+                                $bookingPayment = $booking->payment;
+                                $bookingPaymentStatus = strtolower((string) ($bookingPayment?->status ?? ''));
+                                $bookingIsCash = strtolower((string) ($bookingPayment?->method ?? $booking->payment_method ?? '')) === 'cash';
+                                $bookingIsPaid = in_array($bookingPaymentStatus, ['lunas', 'settlement', 'capture', 'success', 'paid'], true);
+                            @endphp
+                            @if($bookingIsCash && $bookingPayment && !$bookingIsPaid && !in_array($bookingPaymentStatus, ['gagal', 'failed', 'deny', 'cancel', 'expire', 'expired'], true))
+                                <form method="POST" action="{{ route('admin.payments.verify', $bookingPayment) }}" onsubmit="return confirm('Pastikan uang tunai sudah diterima. Lanjutkan konfirmasi?')">
+                                    @csrf
+                                    <button class="btn-ui btn-green" type="submit">Konfirmasi Cash</button>
+                                </form>
+                            @elseif($bookingIsCash && $bookingIsPaid)
+                                <a class="btn-ui btn-green" href="{{ route('admin.payments.receipt', $bookingPayment) }}" target="_blank" rel="noopener">Cetak Struk</a>
+                            @endif
+
                             {{-- HAPUS BOOKING --}}
                             <form method="POST"
                                   action="{{ route('admin.bookings.delete', $booking) }}"

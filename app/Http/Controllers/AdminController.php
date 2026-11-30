@@ -383,6 +383,34 @@ class AdminController extends Controller
             ];
         }
 
+        // Riwayat pendapatan Admin Venue dibatasi berdasarkan pemilik venue di query backend.
+        $incomeFilters = $request->validate([
+            'income_from' => ['nullable', 'date'],
+            'income_to' => ['nullable', 'date', 'after_or_equal:income_from'],
+            'income_method' => ['nullable', 'in:all,Cash,Midtrans'],
+        ]);
+        $incomeQuery = Payment::query()
+            ->with(['user', 'booking.lapangan.venue'])
+            ->whereIn('status', $paidStatuses)
+            ->whereNotNull('paid_at')
+            ->whereHas('booking.lapangan.venue', function ($venueQuery) use ($ownerId) {
+                $venueQuery->where('owner_admin_id', $ownerId);
+            });
+        if (!empty($incomeFilters['income_from'])) {
+            $incomeQuery->whereDate('paid_at', '>=', $incomeFilters['income_from']);
+        }
+        if (!empty($incomeFilters['income_to'])) {
+            $incomeQuery->whereDate('paid_at', '<=', $incomeFilters['income_to']);
+        }
+        if (($incomeFilters['income_method'] ?? 'all') !== 'all') {
+            $incomeQuery->where('method', $incomeFilters['income_method']);
+        }
+        $incomeTotal = (int) (clone $incomeQuery)->sum('amount');
+        $incomeCount = (clone $incomeQuery)->count();
+        $incomeCashCount = (clone $incomeQuery)->where('method', 'Cash')->count();
+        $incomeMidtransCount = (clone $incomeQuery)->where('method', 'Midtrans')->count();
+        $incomeHistory = $incomeQuery->orderByDesc('paid_at')->paginate(10)->withQueryString();
+
         return view('admin.dashboard', $this->layoutData($request, [
             'stats' => $stats,
             'isSuper' => $isSuper,
@@ -393,6 +421,12 @@ class AdminController extends Controller
             'chartGross' => array_map(fn ($m) => (int) ($grossPerMonth[$m] ?? 0), $months),
             'bookingStatusLabels' => array_keys($bookingStatus),
             'bookingStatusValues' => array_values($bookingStatus),
+            'incomeHistory' => $incomeHistory,
+            'incomeTotal' => $incomeTotal,
+            'incomeCount' => $incomeCount,
+            'incomeCashCount' => $incomeCashCount,
+            'incomeMidtransCount' => $incomeMidtransCount,
+            'incomeFilters' => $incomeFilters,
         ]));
     }
 
@@ -804,7 +838,7 @@ class AdminController extends Controller
 
     public function bookings(Request $request): View
     {
-        $bookings = Booking::with(['user', 'lapangan', 'extensions'])->whereIn('lapangan_id', $this->ownedCourtsQuery($request)->select('id'))->latest()->get();
+        $bookings = Booking::with(['user', 'lapangan.venue', 'payment', 'extensions'])->whereIn('lapangan_id', $this->ownedCourtsQuery($request)->select('id'))->latest()->get();
         $users = User::where('role', 'user')->where('status', 'Aktif')->orderBy('name')->get();
         $courts = $this->ownedCourtsQuery($request)->orderBy('nama')->get();
         return view('admin.bookings', $this->layoutData($request, compact('bookings', 'users', 'courts')));
@@ -1271,6 +1305,21 @@ class AdminController extends Controller
     {
         $payments = Payment::with(['user', 'booking.lapangan'])->whereHas('booking.lapangan', fn ($q) => $q->whereIn('id', $this->ownedCourtsQuery($request)->select('id')))->latest()->get();
         return view('admin.payments', $this->layoutData($request, compact('payments')));
+    }
+
+    /** Tampilkan satu struk untuk satu transaksi pembayaran Cash yang sudah lunas. */
+    public function paymentReceipt(Request $request, Payment $payment): View
+    {
+        $payment->load(['user', 'booking.user', 'booking.lapangan.venue']);
+        abort_unless($payment->booking, 404);
+        $this->ensureBookingAccess($request, $payment->booking);
+
+        abort_unless(strtolower((string) $payment->method) === 'cash', 404);
+        abort_unless(in_array(strtolower((string) $payment->status), [
+            'lunas', 'settlement', 'capture', 'success', 'paid'
+        ], true), 403, 'Struk hanya tersedia setelah pembayaran Cash dikonfirmasi.');
+
+        return view('admin.payment-receipt', compact('payment'));
     }
 
     public function paymentVerify(Request $request, Payment $payment): RedirectResponse
