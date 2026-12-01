@@ -22,10 +22,36 @@
 
         @if($status['cloud_name'])
             <div style="padding:14px 18px;border-radius:10px;background:#eef4ff;color:#1d3f8f;font-weight:600;">
-                Cloud name: {{ $status['cloud_name'] }}
+                Cloud name dipakai: {{ $status['cloud_name'] }}
+                @if($status['source'] === 'url')
+                    <span style="opacity:.75;font-weight:500;">(dari CLOUDINARY_URL)</span>
+                @elseif($status['source'] === 'env')
+                    <span style="opacity:.75;font-weight:500;">(dari variabel terpisah)</span>
+                @endif
             </div>
         @endif
     </div>
+
+    @if($status['mismatch'])
+        <div class="flash flash-error" style="margin-top:0;margin-bottom:16px;">
+            <strong>Nama cloud tidak cocok.</strong>
+            <code>CLOUDINARY_CLOUD_NAME</code> = <strong>{{ $status['env_cloud_name'] }}</strong>,
+            sedangkan cloud name di <code>CLOUDINARY_URL</code> = <strong>{{ $status['url_cloud_name'] }}</strong>.
+            Aplikasi akan mencoba keduanya saat upload. Kalau dua-duanya tetap gagal,
+            samakan dengan <strong>Cloud name</strong> di dashboard Cloudinary
+            (Console → Dashboard → Product Environment).
+        </div>
+    @endif
+
+    @if(count($status['sets']) > 1)
+        <div class="flash flash-success" style="margin-top:0;margin-bottom:16px;">
+            Terdeteksi {{ count($status['sets']) }} set kredensial:
+            @foreach($status['sets'] as $set)
+                <code>{{ $set['source'] === 'url' ? 'CLOUDINARY_URL' : 'variabel terpisah' }} = {{ $set['cloud_name'] }}</code>@if(! $loop->last), @endif
+            @endforeach
+            — aplikasi mencoba semuanya saat upload.
+        </div>
+    @endif
 
     <table style="width:100%;border-collapse:collapse;">
         <thead>

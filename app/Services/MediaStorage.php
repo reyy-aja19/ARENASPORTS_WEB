@@ -7,6 +7,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 /**
  * Penyimpanan media terpusat.
@@ -26,7 +27,69 @@ class MediaStorage
 
     public function cloudinaryConfigured(): bool
     {
-        return $this->cloudinaryConfig() !== null;
+        return $this->credentialSets() !== [];
+    }
+
+    /**
+     * Semua set kredensial Cloudinary yang tersedia, sesuai prioritas.
+     *
+     * CLOUDINARY_URL diutamakan karena berisi satu set utuh dari dashboard.
+     * Variabel terpisah tetap dipakai sebagai cadangan, dan saat upload
+     * aplikasi mencoba semuanya agar tidak gagal hanya karena salah satu
+     * nilai (mis. cloud name) keliru.
+     *
+     * @return array<int, array{cloudName: string, apiKey: string, apiSecret: string, source: string}>
+     */
+    private function credentialSets(): array
+    {
+        $sets = [];
+
+        $url = trim((string) config('services.cloudinary.url', ''));
+
+        if ($url !== '') {
+            $parts = parse_url($url);
+
+            if (
+                is_array($parts)
+                && ! empty($parts['host'])
+                && ! empty($parts['user'])
+                && ! empty($parts['pass'])
+                && ! str_contains($parts['host'], '<')
+            ) {
+                $sets[] = [
+                    'cloudName' => $parts['host'],
+                    'apiKey' => urldecode($parts['user']),
+                    'apiSecret' => urldecode($parts['pass']),
+                    'source' => 'url',
+                ];
+            }
+        }
+
+        $cloudName = trim((string) config('services.cloudinary.cloud_name', ''));
+        $apiKey = trim((string) config('services.cloudinary.api_key', ''));
+        $apiSecret = trim((string) config('services.cloudinary.api_secret', ''));
+
+        if ($cloudName !== '' && $apiKey !== '' && $apiSecret !== '') {
+            $sets[] = [
+                'cloudName' => $cloudName,
+                'apiKey' => $apiKey,
+                'apiSecret' => $apiSecret,
+                'source' => 'env',
+            ];
+        }
+
+        // Buang set yang benar-benar sama agar tidak mengunggah dua kali.
+        $unique = [];
+
+        foreach ($sets as $set) {
+            $key = strtolower($set['cloudName']) . '|' . $set['apiKey'] . '|' . sha1($set['apiSecret']);
+
+            if (! isset($unique[$key])) {
+                $unique[$key] = $set;
+            }
+        }
+
+        return array_values($unique);
     }
 
     /**
@@ -35,6 +98,11 @@ class MediaStorage
      * @return array{
      *     configured: bool,
      *     cloud_name: ?string,
+     *     source: ?string,
+     *     url_cloud_name: ?string,
+     *     env_cloud_name: ?string,
+     *     mismatch: bool,
+     *     sets: array<int, array{source: string, cloud_name: string}>,
      *     env: array<string, bool>,
      *     missing: array<int, string>
      * }
@@ -46,12 +114,25 @@ class MediaStorage
         $apiKey = trim((string) config('services.cloudinary.api_key', ''));
         $apiSecret = trim((string) config('services.cloudinary.api_secret', ''));
 
-        $config = $this->cloudinaryConfig();
+        $sets = $this->credentialSets();
+        $active = $sets[0] ?? null;
+
+        $urlCloudName = null;
+
+        if ($url !== '') {
+            $parts = parse_url($url);
+
+            if (is_array($parts) && ! empty($parts['host'])) {
+                $urlCloudName = $parts['host'];
+            }
+        }
 
         $missing = [];
 
-        if ($config === null) {
-            if ($url === '' && $cloudName === '') {
+        if ($active === null) {
+            if ($url !== '' && $urlCloudName === null) {
+                $missing[] = 'CLOUDINARY_URL (format tidak valid, harus cloudinary://KEY:SECRET@CLOUD_NAME)';
+            } elseif ($url === '' && $cloudName === '') {
                 $missing[] = 'CLOUDINARY_URL atau CLOUDINARY_CLOUD_NAME';
             }
             if ($url === '' && $apiKey === '') {
@@ -63,8 +144,21 @@ class MediaStorage
         }
 
         return [
-            'configured' => $config !== null,
-            'cloud_name' => $config['cloudName'] ?? ($cloudName !== '' ? $cloudName : null),
+            'configured' => $active !== null,
+            'cloud_name' => $active['cloudName'] ?? null,
+            'source' => $active['source'] ?? null,
+            'url_cloud_name' => $urlCloudName,
+            'env_cloud_name' => $cloudName !== '' ? $cloudName : null,
+            'mismatch' => $urlCloudName !== null
+                && $cloudName !== ''
+                && strcasecmp($urlCloudName, $cloudName) !== 0,
+            'sets' => array_map(
+                fn (array $set) => [
+                    'source' => $set['source'],
+                    'cloud_name' => $set['cloudName'],
+                ],
+                $sets
+            ),
             'env' => [
                 'CLOUDINARY_URL' => $url !== '',
                 'CLOUDINARY_CLOUD_NAME' => $cloudName !== '',
@@ -77,7 +171,6 @@ class MediaStorage
 
     /**
      * Uji koneksi nyata ke Cloudinary dengan mengunggah gambar 1x1 piksel.
-     * Hasilnya dipakai halaman diagnosa admin.
      *
      * @return array{ok: bool, url?: string, error?: string}
      */
@@ -102,28 +195,22 @@ class MediaStorage
         $tmp .= '.png';
 
         // PNG 1x1 transparan yang valid.
-        $png = base64_decode(
-            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+        file_put_contents(
+            $tmp,
+            base64_decode(
+                'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+            )
         );
-
-        file_put_contents($tmp, $png);
 
         $url = $this->uploadToCloudinary($tmp, 'arenasports/diagnostics');
 
         @unlink($tmp);
 
         if ($url === null) {
-            return [
-                'ok' => false,
-                'error' => self::$lastError ?: 'Tidak diketahui.',
-            ];
+            return ['ok' => false, 'error' => self::$lastError ?: 'Tidak diketahui.'];
         }
 
-        $publicId = $this->cloudinaryPublicId($url);
-
-        if ($publicId !== null) {
-            $this->destroyCloudinary($publicId);
-        }
+        $this->delete($url);
 
         return ['ok' => true, 'url' => $url];
     }
@@ -182,10 +269,16 @@ class MediaStorage
         }
 
         if (preg_match('#^https?://#i', $value)) {
-            $publicId = $this->cloudinaryPublicId($value);
+            $parsed = $this->parseCloudinaryUrl($value);
 
-            if ($publicId !== null) {
-                $this->destroyCloudinary($publicId);
+            if ($parsed === null) {
+                return;
+            }
+
+            foreach ($this->credentialSets() as $config) {
+                if (strcasecmp($config['cloudName'], $parsed['cloud']) === 0) {
+                    $this->destroyCloudinary($config, $parsed['publicId']);
+                }
             }
 
             return;
@@ -234,42 +327,11 @@ class MediaStorage
         return null;
     }
 
-    /**
-     * @return array{cloudName: string, apiKey: string, apiSecret: string}|null
-     */
-    private function cloudinaryConfig(): ?array
-    {
-        $cloudName = trim((string) config('services.cloudinary.cloud_name', ''));
-        $apiKey = trim((string) config('services.cloudinary.api_key', ''));
-        $apiSecret = trim((string) config('services.cloudinary.api_secret', ''));
-        $url = trim((string) config('services.cloudinary.url', ''));
-
-        if ($url !== '' && ($cloudName === '' || $apiKey === '' || $apiSecret === '')) {
-            $parts = parse_url($url);
-
-            if ($parts && ! empty($parts['host']) && ! empty($parts['user']) && ! empty($parts['pass'])) {
-                $cloudName = $cloudName ?: $parts['host'];
-                $apiKey = $apiKey ?: urldecode($parts['user']);
-                $apiSecret = $apiSecret ?: urldecode($parts['pass']);
-            }
-        }
-
-        if ($cloudName === '' || $apiKey === '' || $apiSecret === '') {
-            return null;
-        }
-
-        return [
-            'cloudName' => $cloudName,
-            'apiKey' => $apiKey,
-            'apiSecret' => $apiSecret,
-        ];
-    }
-
     private function uploadToCloudinary(string $sourcePath, string $folder): ?string
     {
-        $config = $this->cloudinaryConfig();
+        $sets = $this->credentialSets();
 
-        if ($config === null) {
+        if ($sets === []) {
             self::$lastError = 'Kredensial Cloudinary tidak lengkap.';
 
             return null;
@@ -281,6 +343,31 @@ class MediaStorage
             return null;
         }
 
+        $errors = [];
+
+        foreach ($sets as $config) {
+            $result = $this->sendUpload($sourcePath, $folder, $config);
+
+            if (! empty($result['url'])) {
+                return $result['url'];
+            }
+
+            $errors[] = strtoupper($config['source'])
+                . ' (' . $config['cloudName'] . '): '
+                . ($result['error'] ?? 'gagal');
+        }
+
+        self::$lastError = implode(' | ', $errors);
+
+        return null;
+    }
+
+    /**
+     * @param array{cloudName: string, apiKey: string, apiSecret: string, source: string} $config
+     * @return array{url?: string, error?: string}
+     */
+    private function sendUpload(string $sourcePath, string $folder, array $config): array
+    {
         $folder = trim($folder, '/');
         $timestamp = time();
         $params = ['folder' => $folder, 'timestamp' => $timestamp];
@@ -293,7 +380,7 @@ class MediaStorage
             $handle = fopen($sourcePath, 'r');
 
             if ($handle === false) {
-                return null;
+                return ['error' => 'File tidak bisa dibaca.'];
             }
 
             $response = Http::timeout(30)
@@ -309,41 +396,35 @@ class MediaStorage
                 $url = $response->json('secure_url');
 
                 if (is_string($url) && $url !== '') {
-                    return $url;
+                    return ['url' => $url];
                 }
 
-                self::$lastError = 'Cloudinary merespons tanpa secure_url.';
-            } else {
-                self::$lastError = 'Cloudinary menolak upload (HTTP '
-                    . $response->status() . '): '
-                    . \Illuminate\Support\Str::limit($response->body(), 300);
+                return ['error' => 'Cloudinary tidak mengembalikan secure_url.'];
             }
 
-            Log::warning('Upload gambar ke Cloudinary gagal, memakai disk lokal.', [
+            Log::warning('Upload gambar ke Cloudinary gagal.', [
+                'cloud' => $config['cloudName'],
                 'status' => $response->status(),
-                'body' => \Illuminate\Support\Str::limit($response->body(), 500),
+                'body' => Str::limit($response->body(), 500),
             ]);
-        } catch (\Throwable $e) {
-            self::$lastError = 'Koneksi ke Cloudinary gagal: ' . $e->getMessage();
 
-            Log::error('Exception saat upload gambar ke Cloudinary: ' . $e->getMessage());
+            return [
+                'error' => 'HTTP ' . $response->status() . ': ' . Str::limit($response->body(), 300),
+            ];
+        } catch (\Throwable $e) {
+            return ['error' => 'Koneksi gagal: ' . $e->getMessage()];
         } finally {
             if (is_resource($handle)) {
                 fclose($handle);
             }
         }
-
-        return null;
     }
 
-    private function destroyCloudinary(string $publicId): void
+    /**
+     * @param array{cloudName: string, apiKey: string, apiSecret: string, source: string} $config
+     */
+    private function destroyCloudinary(array $config, string $publicId): void
     {
-        $config = $this->cloudinaryConfig();
-
-        if ($config === null) {
-            return;
-        }
-
         $timestamp = time();
         $params = ['public_id' => $publicId, 'timestamp' => $timestamp];
         ksort($params);
@@ -360,8 +441,9 @@ class MediaStorage
 
             if (! $response->successful()) {
                 Log::warning('Hapus aset Cloudinary gagal.', [
+                    'cloud' => $config['cloudName'],
                     'status' => $response->status(),
-                    'body' => \Illuminate\Support\Str::limit($response->body(), 300),
+                    'body' => Str::limit($response->body(), 300),
                 ]);
             }
         } catch (\Throwable $e) {
@@ -370,24 +452,17 @@ class MediaStorage
     }
 
     /**
-     * Ambil public_id Cloudinary dari URL agar aset bisa dihapus.
+     * Ambil nama cloud dan public_id dari URL Cloudinary.
+     *
+     * @return array{cloud: string, publicId: string}|null
      */
-    private function cloudinaryPublicId(string $url): ?string
+    private function parseCloudinaryUrl(string $url): ?array
     {
-        $config = $this->cloudinaryConfig();
-
-        if ($config === null) {
-            return null;
-        }
-
         if (! preg_match('#^https?://res\.cloudinary\.com/([^/]+)/(?:image|raw|video)/upload/(.+)$#i', $url, $matches)) {
             return null;
         }
 
-        if ($matches[1] !== $config['cloudName']) {
-            return null;
-        }
-
+        $cloud = $matches[1];
         $path = preg_replace('/[?#].*$/', '', $matches[2]);
 
         if ($path === null || $path === '') {
@@ -408,7 +483,11 @@ class MediaStorage
 
         $path = preg_replace('/\.[a-z0-9]+$/i', '', $path);
 
-        return ($path === null || $path === '') ? null : $path;
+        if ($path === null || $path === '') {
+            return null;
+        }
+
+        return ['cloud' => $cloud, 'publicId' => $path];
     }
 
     /**
