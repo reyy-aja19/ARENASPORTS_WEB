@@ -178,14 +178,7 @@
                             <i class="fa-regular fa-eye"></i>
                         </button>
                     </div>
-
-                    <div id="passwordHint" style="margin-top:8px;font-size:12px;color:#64748b;line-height:1.5">
-                        <i class="fa-solid fa-circle-info"></i> {{ __('Minimal 8 karakter.') }}
-                    </div>
-                    <div id="passwordError" style="display:none;margin-top:8px;font-size:12px;color:#dc2626;line-height:1.5">
-                        <i class="fa-solid fa-circle-exclamation"></i> {{ __('Password minimal 8 karakter.') }}
-                    </div>
-
+                    
                     <div style="display:flex; justify-content:flex-end; margin-top:10px;">
                         <a href="{{ route('password.request') }}"
                            style="font-size:14px; color:#073e2b; font-weight:600; text-decoration:none;">
