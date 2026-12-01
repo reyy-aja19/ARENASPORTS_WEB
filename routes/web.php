@@ -534,6 +534,12 @@ Route::middleware([CekLogin::class, 'role:superadmin,venue_admin'])
             'venueProfileUpdate'
         ])->name('venue-profile.update');
 
+        Route::get('/media-check', [AdminController::class, 'mediaCheck'])
+            ->name('media-check');
+
+        Route::post('/media-check', [AdminController::class, 'mediaCheckTest'])
+            ->name('media-check.test');
+
         Route::post('/venue-finance/withdraw', [
             MarketplaceController::class,
             'requestWithdrawal'

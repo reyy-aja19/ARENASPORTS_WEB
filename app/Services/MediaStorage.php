@@ -18,9 +18,114 @@ use Illuminate\Support\Facades\Storage;
  */
 class MediaStorage
 {
+    /**
+     * Alasan terakhir kenapa upload Cloudinary gagal. Dipakai untuk
+     * menampilkan peringatan ke admin agar tidak perlu membaca log server.
+     */
+    public static ?string $lastError = null;
+
     public function cloudinaryConfigured(): bool
     {
         return $this->cloudinaryConfig() !== null;
+    }
+
+    /**
+     * Ringkasan konfigurasi untuk halaman diagnosa admin.
+     *
+     * @return array{
+     *     configured: bool,
+     *     cloud_name: ?string,
+     *     env: array<string, bool>,
+     *     missing: array<int, string>
+     * }
+     */
+    public function configStatus(): array
+    {
+        $url = trim((string) config('services.cloudinary.url', ''));
+        $cloudName = trim((string) config('services.cloudinary.cloud_name', ''));
+        $apiKey = trim((string) config('services.cloudinary.api_key', ''));
+        $apiSecret = trim((string) config('services.cloudinary.api_secret', ''));
+
+        $config = $this->cloudinaryConfig();
+
+        $missing = [];
+
+        if ($config === null) {
+            if ($url === '' && $cloudName === '') {
+                $missing[] = 'CLOUDINARY_URL atau CLOUDINARY_CLOUD_NAME';
+            }
+            if ($url === '' && $apiKey === '') {
+                $missing[] = 'CLOUDINARY_API_KEY';
+            }
+            if ($url === '' && $apiSecret === '') {
+                $missing[] = 'CLOUDINARY_API_SECRET';
+            }
+        }
+
+        return [
+            'configured' => $config !== null,
+            'cloud_name' => $config['cloudName'] ?? ($cloudName !== '' ? $cloudName : null),
+            'env' => [
+                'CLOUDINARY_URL' => $url !== '',
+                'CLOUDINARY_CLOUD_NAME' => $cloudName !== '',
+                'CLOUDINARY_API_KEY' => $apiKey !== '',
+                'CLOUDINARY_API_SECRET' => $apiSecret !== '',
+            ],
+            'missing' => $missing,
+        ];
+    }
+
+    /**
+     * Uji koneksi nyata ke Cloudinary dengan mengunggah gambar 1x1 piksel.
+     * Hasilnya dipakai halaman diagnosa admin.
+     *
+     * @return array{ok: bool, url?: string, error?: string}
+     */
+    public function testUpload(): array
+    {
+        self::$lastError = null;
+
+        if (! $this->cloudinaryConfigured()) {
+            return [
+                'ok' => false,
+                'error' => 'Kredensial Cloudinary tidak terbaca oleh aplikasi. '
+                    . 'Pastikan variabel ada di service aplikasi, lalu redeploy.',
+            ];
+        }
+
+        $tmp = tempnam(sys_get_temp_dir(), 'arenasports-cloudinary-');
+
+        if ($tmp === false) {
+            return ['ok' => false, 'error' => 'Gagal membuat file uji di server.'];
+        }
+
+        $tmp .= '.png';
+
+        // PNG 1x1 transparan yang valid.
+        $png = base64_decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+        );
+
+        file_put_contents($tmp, $png);
+
+        $url = $this->uploadToCloudinary($tmp, 'arenasports/diagnostics');
+
+        @unlink($tmp);
+
+        if ($url === null) {
+            return [
+                'ok' => false,
+                'error' => self::$lastError ?: 'Tidak diketahui.',
+            ];
+        }
+
+        $publicId = $this->cloudinaryPublicId($url);
+
+        if ($publicId !== null) {
+            $this->destroyCloudinary($publicId);
+        }
+
+        return ['ok' => true, 'url' => $url];
     }
 
     /**
@@ -44,6 +149,8 @@ class MediaStorage
             if ($url !== null) {
                 return $url;
             }
+        } elseif (app()->environment('production')) {
+            self::$lastError = 'Kredensial Cloudinary tidak terbaca oleh aplikasi.';
         }
 
         if ($source instanceof UploadedFile) {
@@ -162,7 +269,15 @@ class MediaStorage
     {
         $config = $this->cloudinaryConfig();
 
-        if ($config === null || ! is_file($sourcePath)) {
+        if ($config === null) {
+            self::$lastError = 'Kredensial Cloudinary tidak lengkap.';
+
+            return null;
+        }
+
+        if (! is_file($sourcePath)) {
+            self::$lastError = 'File sumber tidak ditemukan di server.';
+
             return null;
         }
 
@@ -196,13 +311,21 @@ class MediaStorage
                 if (is_string($url) && $url !== '') {
                     return $url;
                 }
+
+                self::$lastError = 'Cloudinary merespons tanpa secure_url.';
+            } else {
+                self::$lastError = 'Cloudinary menolak upload (HTTP '
+                    . $response->status() . '): '
+                    . \Illuminate\Support\Str::limit($response->body(), 300);
             }
 
             Log::warning('Upload gambar ke Cloudinary gagal, memakai disk lokal.', [
                 'status' => $response->status(),
-                'body' => Str::limit($response->body(), 500),
+                'body' => \Illuminate\Support\Str::limit($response->body(), 500),
             ]);
         } catch (\Throwable $e) {
+            self::$lastError = 'Koneksi ke Cloudinary gagal: ' . $e->getMessage();
+
             Log::error('Exception saat upload gambar ke Cloudinary: ' . $e->getMessage());
         } finally {
             if (is_resource($handle)) {
@@ -238,7 +361,7 @@ class MediaStorage
             if (! $response->successful()) {
                 Log::warning('Hapus aset Cloudinary gagal.', [
                     'status' => $response->status(),
-                    'body' => Str::limit($response->body(), 300),
+                    'body' => \Illuminate\Support\Str::limit($response->body(), 300),
                 ]);
             }
         } catch (\Throwable $e) {

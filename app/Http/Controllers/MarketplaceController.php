@@ -349,10 +349,15 @@ class MarketplaceController extends Controller
 
         $venue->update($data);
 
-        return back()->with(
-            'success',
-            'Profil venue berhasil diperbarui.'
-        );
+        $message = 'Profil venue berhasil diperbarui.';
+
+        if (\App\Services\MediaStorage::$lastError) {
+            $message .= ' Catatan: foto disimpan di server lokal, bukan Cloudinary — '
+                . \App\Services\MediaStorage::$lastError
+                . ' Buka menu "Cek Cloudinary" untuk melihat detail.';
+        }
+
+        return back()->with('success', $message);
     }
 
     private function deleteVenueImage(?string $path): void

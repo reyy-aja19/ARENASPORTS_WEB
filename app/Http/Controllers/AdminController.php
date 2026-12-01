@@ -113,6 +113,31 @@ class AdminController extends Controller
         abort_unless($this->isSuperadmin($request) || $isOwner, 403);
     }
 
+    /**
+     * Halaman diagnosa penyimpanan media (Cloudinary vs disk lokal).
+     */
+    public function mediaCheck(Request $request): View
+    {
+        $media = app(MediaStorage::class);
+
+        return view('admin.media-check', $this->layoutData($request, [
+            'status' => $media->configStatus(),
+            'test' => session('media_test'),
+        ]));
+    }
+
+    /**
+     * Jalankan uji upload nyata ke Cloudinary.
+     */
+    public function mediaCheckTest(Request $request): RedirectResponse
+    {
+        $result = app(MediaStorage::class)->testUpload();
+
+        return redirect()
+            ->route('admin.media-check')
+            ->with('media_test', $result);
+    }
+
     private function layoutData(Request $request, array $extra = []): array
     {
         $adminUser = $this->adminUser($request);
