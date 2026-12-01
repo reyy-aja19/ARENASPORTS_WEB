@@ -16,7 +16,7 @@
             <div class="court-slider" data-slider>
                 <div class="court-slide-track">
                     @forelse($gallery as $photo)
-                        <img class="court-photo slide-photo {{ $loop->first ? 'active' : '' }}" src="{{ asset($photo) }}" alt="{{ $court->nama }}">
+                        <img class="court-photo slide-photo {{ $loop->first ? 'active' : '' }}" src="{{ \App\Support\Media::url($photo) }}" alt="{{ $court->nama }}">
                     @empty
                         <div class="court-image {{ strtolower($court->jenis) === 'futsal' ? 'futsal' : '' }} slide-photo active">
                             <i class="fa-solid {{ $fallbackIcon }} court-empty-icon"></i>

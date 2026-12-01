@@ -5,9 +5,9 @@ namespace App\Http\Controllers\Api;
 use App\Models\ApiToken;
 use App\Models\User;
 use App\Services\FonnteWhatsAppService;
+use App\Services\MediaStorage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
 class ProfileController extends BaseApiController
@@ -81,7 +81,8 @@ class ProfileController extends BaseApiController
 
         if ($request->hasFile('profile_photo')) {
             $this->deletePhoto($user->profile_photo);
-            $updates['profile_photo'] = $request->file('profile_photo')->store('profiles', 'public');
+            $updates['profile_photo'] = app(MediaStorage::class)
+                ->store($request->file('profile_photo'), 'profiles');
         }
 
         $user->update($updates);
@@ -108,7 +109,7 @@ class ProfileController extends BaseApiController
 
         $this->deletePhoto($user->profile_photo);
 
-        $path = $request->file('profile_photo')->store('profiles', 'public');
+        $path = app(MediaStorage::class)->store($request->file('profile_photo'), 'profiles');
         $user->update(['profile_photo' => $path]);
 
         return $this->ok([
@@ -134,16 +135,6 @@ class ProfileController extends BaseApiController
             return;
         }
 
-        if (str_starts_with($path, 'uploads/profiles/')) {
-            $legacyPath = public_path($path);
-
-            if (is_file($legacyPath)) {
-                @unlink($legacyPath);
-            }
-
-            return;
-        }
-
-        Storage::disk('public')->delete($path);
+        app(MediaStorage::class)->delete($path);
     }
 }

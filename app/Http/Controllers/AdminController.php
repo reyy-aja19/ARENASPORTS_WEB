@@ -16,12 +16,10 @@ use App\Models\User;
 use App\Models\Venue;
 use App\Models\VenueWithdrawal;
 use App\Notifications\ArenaUserNotification;
+use App\Services\MediaStorage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\File;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class AdminController extends Controller
@@ -37,17 +35,7 @@ class AdminController extends Controller
             return null;
         }
 
-        $file = $request->file($field);
-        $filename = now()->format('YmdHis') . '-' . Str::random(8) . '.' . $file->getClientOriginalExtension();
-        $destination = public_path('uploads/' . $folder);
-
-        if (! File::exists($destination)) {
-            File::makeDirectory($destination, 0755, true);
-        }
-
-        $file->move($destination, $filename);
-
-        return 'uploads/' . $folder . '/' . $filename;
+        return app(MediaStorage::class)->storeLegacy($request->file($field), $folder);
     }
 
     private function publicUploadMultiple(Request $request, string $field, string $folder): array
@@ -62,15 +50,11 @@ class AdminController extends Controller
                 continue;
             }
 
-            $filename = now()->format('YmdHis') . '-' . Str::random(8) . '.' . $file->getClientOriginalExtension();
-            $destination = public_path('uploads/' . $folder);
+            $stored = app(MediaStorage::class)->storeLegacy($file, $folder);
 
-            if (! File::exists($destination)) {
-                File::makeDirectory($destination, 0755, true);
+            if ($stored) {
+                $paths[] = $stored;
             }
-
-            $file->move($destination, $filename);
-            $paths[] = 'uploads/' . $folder . '/' . $filename;
         }
 
         return $paths;
@@ -92,15 +76,7 @@ class AdminController extends Controller
             return;
         }
 
-        $fullPath = public_path($path);
-        if (File::exists($fullPath)) {
-            File::delete($fullPath);
-            return;
-        }
-
-        if (Storage::disk('public')->exists($path)) {
-            Storage::disk('public')->delete($path);
-        }
+        app(MediaStorage::class)->delete($path);
     }
 
     private function isSuperadmin(Request $request): bool

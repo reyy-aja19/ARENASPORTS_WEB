@@ -77,8 +77,8 @@
 
             <div class="pf-profile-head">
                 <div class="pf-photo">
-                    @if($user->profile_photo)
-                        <img id="profilePreview" src="{{ str_starts_with($user->profile_photo, 'profiles/') ? asset('storage/'.$user->profile_photo) : asset($user->profile_photo) }}" alt="Foto profil">
+                    @if($user->profile_photo_url)
+                        <img id="profilePreview" src="{{ $user->profile_photo_url }}" alt="Foto profil">
                     @else
                         <div id="profilePlaceholder"><i class="fa-solid fa-user"></i></div>
                         <img id="profilePreview" src="" alt="Pratinjau foto profil" hidden>

@@ -3,8 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\Lapangan;
+use App\Services\MediaStorage;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 
 class LapanganController extends Controller
 {
@@ -31,8 +31,8 @@ class LapanganController extends Controller
 
         // Upload foto utama
         if ($request->hasFile('foto')) {
-            $data['foto'] = $request->file('foto')
-                ->store('lapangan', 'public');
+            $data['foto'] = app(MediaStorage::class)
+                ->store($request->file('foto'), 'lapangan');
         }
 
         // Upload foto galeri
@@ -40,7 +40,7 @@ class LapanganController extends Controller
 
         if ($request->hasFile('foto_gallery')) {
             foreach ($request->file('foto_gallery') as $file) {
-                $gallery[] = $file->store('lapangan', 'public');
+                $gallery[] = app(MediaStorage::class)->store($file, 'lapangan');
             }
         }
 
@@ -79,11 +79,11 @@ class LapanganController extends Controller
         // Ganti foto utama jika ada foto baru
         if ($request->hasFile('foto')) {
             if ($lapangan->foto) {
-                Storage::disk('public')->delete($lapangan->foto);
+                app(MediaStorage::class)->delete($lapangan->foto);
             }
 
-            $data['foto'] = $request->file('foto')
-                ->store('lapangan', 'public');
+            $data['foto'] = app(MediaStorage::class)
+                ->store($request->file('foto'), 'lapangan');
         }
 
         // Ganti galeri jika ada foto galeri baru
@@ -95,13 +95,13 @@ class LapanganController extends Controller
             }
 
             foreach ($oldGallery as $oldPhoto) {
-                Storage::disk('public')->delete($oldPhoto);
+                app(MediaStorage::class)->delete($oldPhoto);
             }
 
             $gallery = [];
 
             foreach ($request->file('foto_gallery') as $file) {
-                $gallery[] = $file->store('lapangan', 'public');
+                $gallery[] = app(MediaStorage::class)->store($file, 'lapangan');
             }
 
             $data['foto_gallery'] = $gallery;
@@ -118,7 +118,7 @@ class LapanganController extends Controller
         $lapangan = Lapangan::findOrFail($id);
 
         if ($lapangan->foto) {
-            Storage::disk('public')->delete($lapangan->foto);
+            app(MediaStorage::class)->delete($lapangan->foto);
         }
 
         $gallery = $lapangan->foto_gallery ?? [];
@@ -128,7 +128,7 @@ class LapanganController extends Controller
         }
 
         foreach ($gallery as $photo) {
-            Storage::disk('public')->delete($photo);
+            app(MediaStorage::class)->delete($photo);
         }
 
         $lapangan->delete();

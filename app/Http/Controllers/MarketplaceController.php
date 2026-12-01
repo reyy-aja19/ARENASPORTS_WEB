@@ -11,12 +11,11 @@ use App\Models\VenueApplication;
 use App\Models\VenueApplicationDocument;
 use App\Models\VenueWithdrawal;
 use App\Notifications\ArenaUserNotification;
+use App\Services\MediaStorage;
 use Illuminate\Http\File;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -100,91 +99,12 @@ class MarketplaceController extends Controller
     }
 
     /**
-     * Upload file atau path lokal ke Cloudinary (jika konfigurasi tersedia),
-     * atau fallback ke disk public jika belum dikonfigurasi.
+     * Simpan media venue ke Cloudinary (jika dikonfigurasi) atau disk public.
+     * Path lokal yang tersimpan di database tetap kompatibel.
      */
     private function uploadVenueMedia(UploadedFile|File|string|null $fileOrPath, string $folder = 'arenasports/venues'): ?string
     {
-        $sourcePath = null;
-
-        if ($fileOrPath instanceof UploadedFile || $fileOrPath instanceof File) {
-            $sourcePath = $fileOrPath->getRealPath() ?: $fileOrPath->getPathname();
-        } elseif (is_string($fileOrPath) && trim($fileOrPath) !== '') {
-            if (preg_match('/^https?:\/\//i', $fileOrPath)) {
-                return $fileOrPath;
-            }
-            if (is_file($fileOrPath)) {
-                $sourcePath = $fileOrPath;
-            }
-        }
-
-        if (!$sourcePath || !is_file($sourcePath)) {
-            return null;
-        }
-
-        $cloudinaryUrl = trim((string) config('services.cloudinary.url', ''));
-        $cloudName = trim((string) config('services.cloudinary.cloud_name', ''));
-        $apiKey = trim((string) config('services.cloudinary.api_key', ''));
-        $apiSecret = trim((string) config('services.cloudinary.api_secret', ''));
-
-        if ($cloudinaryUrl !== '' && (!$cloudName || !$apiKey || !$apiSecret)) {
-            $parts = parse_url($cloudinaryUrl);
-            if ($parts && !empty($parts['host']) && !empty($parts['user']) && !empty($parts['pass'])) {
-                $cloudName = $cloudName ?: $parts['host'];
-                $apiKey = $apiKey ?: urldecode($parts['user']);
-                $apiSecret = $apiSecret ?: urldecode($parts['pass']);
-            }
-        }
-
-        if ($cloudName !== '' && $apiKey !== '' && $apiSecret !== '') {
-            try {
-                $timestamp = time();
-                $cleanFolder = trim($folder, '/');
-                $paramsToSign = [
-                    'folder' => $cleanFolder,
-                    'timestamp' => $timestamp,
-                ];
-                ksort($paramsToSign);
-
-                $signatureBase = collect($paramsToSign)
-                    ->map(fn ($v, $k) => "{$k}={$v}")
-                    ->implode('&') . $apiSecret;
-                $signature = sha1($signatureBase);
-
-                $response = Http::timeout(30)
-                    ->attach('file', fopen($sourcePath, 'r'), basename($sourcePath))
-                    ->post("https://api.cloudinary.com/v1_1/{$cloudName}/image/upload", [
-                        'api_key' => $apiKey,
-                        'timestamp' => $timestamp,
-                        'signature' => $signature,
-                        'folder' => $cleanFolder,
-                    ]);
-
-                if ($response->successful()) {
-                    $secureUrl = $response->json('secure_url');
-                    if (is_string($secureUrl) && $secureUrl !== '') {
-                        return $secureUrl;
-                    }
-                }
-
-                Log::warning('Cloudinary venue upload gagal', [
-                    'status' => $response->status(),
-                    'body' => $response->body(),
-                ]);
-            } catch (\Throwable $e) {
-                Log::error('Exception saat upload venue ke Cloudinary: ' . $e->getMessage());
-            }
-        }
-
-        if ($fileOrPath instanceof UploadedFile) {
-            return $fileOrPath->store('venues', 'public');
-        }
-
-        if ($fileOrPath instanceof File) {
-            return Storage::disk('public')->putFile('venues', $fileOrPath);
-        }
-
-        return Storage::disk('public')->putFile('venues', new File($sourcePath));
+        return app(MediaStorage::class)->store($fileOrPath, 'venues', $folder);
     }
 
     /**
@@ -437,31 +357,7 @@ class MarketplaceController extends Controller
 
     private function deleteVenueImage(?string $path): void
     {
-        $relative = $this->venueImageRelativePath($path);
-
-        if ($relative !== null && Storage::disk('public')->exists($relative)) {
-            Storage::disk('public')->delete($relative);
-        }
-    }
-
-    private function venueImageRelativePath(?string $path): ?string
-    {
-        $path = trim((string) $path);
-        if ($path === '' || preg_match('/^https?:\/\//i', $path)) {
-            return null;
-        }
-
-        $path = ltrim($path, '/');
-
-        if (str_starts_with($path, 'storage/')) {
-            return substr($path, strlen('storage/'));
-        }
-
-        if (str_starts_with($path, 'venues/')) {
-            return $path;
-        }
-
-        return null;
+        app(MediaStorage::class)->delete($path);
     }
 
     /**

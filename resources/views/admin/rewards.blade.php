@@ -84,8 +84,8 @@
     @forelse($rewards as $reward)
         @php $manageable = $canManageReward($reward); @endphp
         <div class="reward-card">
-            @if($reward->image && file_exists(public_path($reward->image)))
-                <img class="reward-photo" src="{{ asset($reward->image) }}" alt="{{ $reward->title }}">
+            @if($reward->image_url)
+                <img class="reward-photo" src="{{ $reward->image_url }}" alt="{{ $reward->title }}">
             @else
                 <div class="reward-banner">{{ $reward->badge ?: 'Reward' }}</div>
             @endif

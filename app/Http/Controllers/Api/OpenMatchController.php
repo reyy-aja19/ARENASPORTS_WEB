@@ -9,6 +9,7 @@ use App\Models\OpenMatch;
 use App\Models\OpenMatchMessage;
 use App\Models\OpenMatchParticipant;
 use App\Notifications\ArenaUserNotification;
+use App\Services\MediaStorage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -275,7 +276,9 @@ class OpenMatchController extends BaseApiController
             'attachment' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120', 'required_without:message'],
         ]);
 
-        $path = $request->file('attachment')?->store('open-match-chat', 'public');
+        $path = $request->file('attachment')
+            ? app(MediaStorage::class)->store($request->file('attachment'), 'open-match-chat')
+            : null;
 
         $message = OpenMatchMessage::create([
             'open_match_id' => $openMatch->id,

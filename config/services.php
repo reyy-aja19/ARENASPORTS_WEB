@@ -64,8 +64,19 @@ return [
     ],
 
     'turnstile' => [
-    'site_key' => env('TURNSTILE_SITE_KEY'),
-    'secret_key' => env('TURNSTILE_SECRET_KEY'),
+        'site_key' => env('TURNSTILE_SITE_KEY'),
+        'secret_key' => env('TURNSTILE_SECRET_KEY'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Cloudinary
+    |--------------------------------------------------------------------------
+    |
+    | Dipakai untuk menyimpan foto venue, lapangan, reward, dan profil agar
+    | tidak hilang setiap kali container di Railway di-deploy ulang.
+    |
+    */
 
     'cloudinary' => [
         'url' => env('CLOUDINARY_URL'),
@@ -73,6 +84,5 @@ return [
         'api_key' => env('CLOUDINARY_API_KEY'),
         'api_secret' => env('CLOUDINARY_API_SECRET'),
     ],
-],
 
 ];

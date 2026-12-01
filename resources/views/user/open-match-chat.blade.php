@@ -45,8 +45,8 @@
                     <div class="om-text">{{ $message->message }}</div>
                 @endif
                 @if($message->attachment_path)
-                    <a href="{{ \Illuminate\Support\Facades\Storage::disk('public')->url($message->attachment_path) }}" target="_blank" rel="noopener">
-                        <img class="om-attachment" src="{{ \Illuminate\Support\Facades\Storage::disk('public')->url($message->attachment_path) }}" alt="Foto dari {{ $message->user?->name ?? 'Pemain' }}" loading="lazy">
+                    <a href="{{ \App\Support\Media::url($message->attachment_path) }}" target="_blank" rel="noopener">
+                        <img class="om-attachment" src="{{ \App\Support\Media::url($message->attachment_path) }}" alt="Foto dari {{ $message->user?->name ?? 'Pemain' }}" loading="lazy">
                     </a>
                 @endif
             </div>

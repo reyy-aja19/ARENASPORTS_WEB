@@ -19,8 +19,9 @@ use App\Models\Venue;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use App\Services\FonnteWhatsAppService;
+use App\Services\MediaStorage;
+use App\Support\Media;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -1157,7 +1158,7 @@ public function courtDetail(
             'user_name' => $m->user?->name ?? 'Pemain',
             'created_at' => $m->created_at?->format('H:i'),
             'attachment_url' => $m->attachment_path
-                ? Storage::disk('public')->url($m->attachment_path)
+                ? Media::url($m->attachment_path)
                 : null,
             'attachment_name' => $m->attachment_name,
         ]));
@@ -1195,7 +1196,8 @@ public function courtDetail(
         ]);
 
         $path = $request->file('attachment')
-            ?->store('open-match-chat', 'public');
+            ? app(MediaStorage::class)->store($request->file('attachment'), 'open-match-chat')
+            : null;
 
         OpenMatchMessage::create([
             'open_match_id' => $openMatch->id,
@@ -1680,9 +1682,8 @@ public function courtDetail(
         if ($request->hasFile('profile_photo')) {
             $this->deleteProfilePhoto($user->profile_photo);
 
-            $updates['profile_photo'] = $request
-                ->file('profile_photo')
-                ->store('profiles', 'public');
+            $updates['profile_photo'] = app(MediaStorage::class)
+                ->store($request->file('profile_photo'), 'profiles');
         }
 
         $user->update($updates);
@@ -1726,17 +1727,7 @@ public function courtDetail(
             return;
         }
 
-        if (str_starts_with($path, 'uploads/profiles/')) {
-            $legacyPath = public_path($path);
-
-            if (is_file($legacyPath)) {
-                @unlink($legacyPath);
-            }
-
-            return;
-        }
-
-        Storage::disk('public')->delete($path);
+        app(MediaStorage::class)->delete($path);
     }
 
     public function reviewStore(

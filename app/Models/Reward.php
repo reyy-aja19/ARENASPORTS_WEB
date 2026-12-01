@@ -35,6 +35,11 @@ class Reward extends Model
         return $this->hasMany(Redemption::class);
     }
 
+    public function getImageUrlAttribute(): ?string
+    {
+        return \App\Support\Media::url($this->image);
+    }
+
     public function getProviderLabelAttribute(): string
     {
         if ($this->venue?->name) {

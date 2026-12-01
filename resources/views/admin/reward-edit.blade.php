@@ -66,8 +66,8 @@
 
     <div class="form-group preview-shell {{ $reward->image ? 'has-image' : '' }}">
         <label>Foto Saat Ini</label>
-        @if($reward->image && file_exists(public_path($reward->image)))
-            <img id="reward-preview-image" class="preview-img" style="max-height:180px; object-fit:contain;" src="{{ asset($reward->image) }}" alt="{{ $reward->title }}">
+        @if($reward->image_url)
+            <img id="reward-preview-image" class="preview-img" style="max-height:180px; object-fit:contain;" src="{{ $reward->image_url }}" alt="{{ $reward->title }}">
         @else
             <div id="reward-preview-placeholder" class="reward-banner">{{ $reward->badge ?: 'Reward' }}</div>
             <img id="reward-preview-image" class="preview-img" style="display:none; max-height:180px; object-fit:contain;" alt="Preview Reward">

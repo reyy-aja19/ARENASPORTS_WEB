@@ -56,8 +56,8 @@
             @php $venueName = $reward->venue?->name; @endphp
             <article class="rv-card">
                 <div class="rv-img">
-                    @if($reward->image && file_exists(public_path($reward->image)))
-                        <img src="{{ asset($reward->image) }}" alt="{{ $reward->title }}">
+                    @if($reward->image_url)
+                        <img src="{{ $reward->image_url }}" alt="{{ $reward->title }}">
                     @else
                         <i class="fa-solid fa-gift"></i>
                     @endif

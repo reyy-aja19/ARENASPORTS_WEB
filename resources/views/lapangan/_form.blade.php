@@ -248,7 +248,7 @@
         @foreach($gallery as $path)
             @php
                 $isCover = $court->foto === $path;
-                $url = str_starts_with($path, 'uploads/') ? asset($path) : asset('storage/' . ltrim($path, '/'));
+                $url = \App\Support\Media::url($path);
             @endphp
             <div class="court-gallery-item" style="border-color:{{ $isCover ? '#12834e' : '#e2eee6' }}">
                 <img src="{{ $url }}" alt="Foto lapangan">
