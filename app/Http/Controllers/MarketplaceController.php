@@ -11,8 +11,12 @@ use App\Models\VenueApplication;
 use App\Models\VenueApplicationDocument;
 use App\Models\VenueWithdrawal;
 use App\Notifications\ArenaUserNotification;
+use Illuminate\Http\File;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -35,7 +39,9 @@ class MarketplaceController extends Controller
     private function venue(User $user, ?int $venueId = null): Venue
     {
         $query = Venue::where('owner_admin_id', $user->id);
-        if ($venueId) $query->whereKey($venueId);
+        if ($venueId) {
+            $query->whereKey($venueId);
+        }
         return $query->orderBy('id')->firstOrFail();
     }
 
@@ -94,13 +100,100 @@ class MarketplaceController extends Controller
     }
 
     /**
+     * Upload file atau path lokal ke Cloudinary (jika konfigurasi tersedia),
+     * atau fallback ke disk public jika belum dikonfigurasi.
+     */
+    private function uploadVenueMedia(UploadedFile|File|string|null $fileOrPath, string $folder = 'arenasports/venues'): ?string
+    {
+        $sourcePath = null;
+
+        if ($fileOrPath instanceof UploadedFile || $fileOrPath instanceof File) {
+            $sourcePath = $fileOrPath->getRealPath() ?: $fileOrPath->getPathname();
+        } elseif (is_string($fileOrPath) && trim($fileOrPath) !== '') {
+            if (preg_match('/^https?:\/\//i', $fileOrPath)) {
+                return $fileOrPath;
+            }
+            if (is_file($fileOrPath)) {
+                $sourcePath = $fileOrPath;
+            }
+        }
+
+        if (!$sourcePath || !is_file($sourcePath)) {
+            return null;
+        }
+
+        $cloudinaryUrl = trim((string) config('services.cloudinary.url', ''));
+        $cloudName = trim((string) config('services.cloudinary.cloud_name', ''));
+        $apiKey = trim((string) config('services.cloudinary.api_key', ''));
+        $apiSecret = trim((string) config('services.cloudinary.api_secret', ''));
+
+        if ($cloudinaryUrl !== '' && (!$cloudName || !$apiKey || !$apiSecret)) {
+            $parts = parse_url($cloudinaryUrl);
+            if ($parts && !empty($parts['host']) && !empty($parts['user']) && !empty($parts['pass'])) {
+                $cloudName = $cloudName ?: $parts['host'];
+                $apiKey = $apiKey ?: urldecode($parts['user']);
+                $apiSecret = $apiSecret ?: urldecode($parts['pass']);
+            }
+        }
+
+        if ($cloudName !== '' && $apiKey !== '' && $apiSecret !== '') {
+            try {
+                $timestamp = time();
+                $cleanFolder = trim($folder, '/');
+                $paramsToSign = [
+                    'folder' => $cleanFolder,
+                    'timestamp' => $timestamp,
+                ];
+                ksort($paramsToSign);
+
+                $signatureBase = collect($paramsToSign)
+                    ->map(fn ($v, $k) => "{$k}={$v}")
+                    ->implode('&') . $apiSecret;
+                $signature = sha1($signatureBase);
+
+                $response = Http::timeout(30)
+                    ->attach('file', fopen($sourcePath, 'r'), basename($sourcePath))
+                    ->post("https://api.cloudinary.com/v1_1/{$cloudName}/image/upload", [
+                        'api_key' => $apiKey,
+                        'timestamp' => $timestamp,
+                        'signature' => $signature,
+                        'folder' => $cleanFolder,
+                    ]);
+
+                if ($response->successful()) {
+                    $secureUrl = $response->json('secure_url');
+                    if (is_string($secureUrl) && $secureUrl !== '') {
+                        return $secureUrl;
+                    }
+                }
+
+                Log::warning('Cloudinary venue upload gagal', [
+                    'status' => $response->status(),
+                    'body' => $response->body(),
+                ]);
+            } catch (\Throwable $e) {
+                Log::error('Exception saat upload venue ke Cloudinary: ' . $e->getMessage());
+            }
+        }
+
+        if ($fileOrPath instanceof UploadedFile) {
+            return $fileOrPath->store('venues', 'public');
+        }
+
+        if ($fileOrPath instanceof File) {
+            return Storage::disk('public')->putFile('venues', $fileOrPath);
+        }
+
+        return Storage::disk('public')->putFile('venues', new File($sourcePath));
+    }
+
+    /**
      * Menampilkan seluruh venue aktif kepada pengunjung maupun pengguna login.
      */
     public function venues(Request $request)
     {
         $user = User::whereKey($request->session()->get('admin_user_id'))->whereIn('role', ['user', 'venue_admin'])->where('status', 'Aktif')->first();
 
-        // Handle penyimpanan / reset koordinat lokasi GPS di session pengguna (tanpa terpampang di URL)
         if ($request->has('clear_location')) {
             $request->session()->forget(['user_lat', 'user_lng']);
             return redirect()->route('user.venues', $request->except(['clear_location', 'lat', 'lng']));
@@ -109,7 +202,6 @@ class MarketplaceController extends Controller
         if ($request->filled('lat') && $request->filled('lng') && is_numeric($request->lat) && is_numeric($request->lng)) {
             $request->session()->put('user_lat', (float) $request->lat);
             $request->session()->put('user_lng', (float) $request->lng);
-            // Redirect bersih tanpa memaparkan koordinat di parameter URL browser
             return redirect()->route('user.venues', $request->except(['lat', 'lng']));
         }
 
@@ -119,7 +211,6 @@ class MarketplaceController extends Controller
             }
         ])->where('status', 'Aktif');
 
-        // Filter pencarian nama / kota / alamat
         if ($request->filled('q')) {
             $q = trim($request->q);
             $query->where(function ($sub) use ($q) {
@@ -133,7 +224,6 @@ class MarketplaceController extends Controller
 
         $venues = $query->latest()->get();
 
-        // Cek koordinat GPS user dari session
         $sessLat = $request->session()->get('user_lat');
         $sessLng = $request->session()->get('user_lng');
 
@@ -289,36 +379,45 @@ class MarketplaceController extends Controller
             ->values()
             ->all();
 
+        $currentCover = $venue->photo;
+
         foreach (($data['remove_gallery'] ?? []) as $path) {
             $this->deleteVenueImage($path);
             $gallery = array_values(array_filter($gallery, fn ($item) => $item !== $path));
 
-            if ($venue->photo === $path) {
+            if ($currentCover === $path) {
+                $currentCover = null;
                 $data['photo'] = null;
             }
         }
 
         $coverPhoto = trim((string) ($data['cover_photo'] ?? ''));
         if ($coverPhoto !== '' && in_array($coverPhoto, $gallery, true)) {
-            if ($venue->photo && $venue->photo !== $coverPhoto) {
-                $gallery[] = $venue->photo;
+            if ($currentCover && $currentCover !== $coverPhoto) {
+                $gallery[] = $currentCover;
             }
 
+            $currentCover = $coverPhoto;
             $data['photo'] = $coverPhoto;
             $gallery = array_values(array_filter($gallery, fn ($item) => $item !== $coverPhoto));
         }
 
         if ($request->hasFile('photo')) {
-            if ($venue->photo) {
-                $gallery[] = $venue->photo;
+            if ($currentCover) {
+                $gallery[] = $currentCover;
             }
 
-            $newPhotoPath = $request->file('photo')->store('venues', 'public');
-            $data['photo'] = $newPhotoPath;
+            $uploadedCover = $this->uploadVenueMedia($request->file('photo'), 'arenasports/venues');
+            if ($uploadedCover) {
+                $data['photo'] = $uploadedCover;
+            }
         }
 
         foreach (($request->file('gallery_files') ?? []) as $file) {
-            $gallery[] = $file->store('venues', 'public');
+            $uploadedGallery = $this->uploadVenueMedia($file, 'arenasports/venues');
+            if ($uploadedGallery) {
+                $gallery[] = $uploadedGallery;
+            }
         }
 
         unset($data['gallery_files'], $data['remove_gallery'], $data['cover_photo'], $data['photo_file']);
@@ -373,21 +472,18 @@ class MarketplaceController extends Controller
         $user = $this->user($request);
         abort_unless(in_array($user->role, ['user', 'venue_admin'], true), 403);
 
-        // Jika venue_admin mengakses dari link user biasa, arahkan ke rute admin panel
         if ($user->role === 'venue_admin' && !$request->routeIs('admin.*')) {
             return redirect()->route('admin.venue-register');
         }
 
         $isAdminFlow = $request->routeIs('admin.*') || $user->role === 'venue_admin';
 
-        // Pengajuan aktif yang masih pending atau sedang revisi
         $activeApplication = $user->venueApplications()
             ->with(['documents', 'histories.actor'])
             ->whereIn('status', ['pending', 'revision', 'Menunggu', 'Perlu Revisi'])
             ->latest()
             ->first();
 
-        // Pengajuan terakhir untuk referensi riwayat
         $latestApplication = $user->venueApplications()
             ->with(['documents', 'histories.actor'])
             ->latest()
@@ -408,7 +504,6 @@ class MarketplaceController extends Controller
         ));
     }
 
-   
     public function applicationStore(Request $request)
     {
         $user = $this->user($request);
@@ -441,7 +536,6 @@ class MarketplaceController extends Controller
             );
         }
 
-        // Memeriksa apakah dokumen lama masih tersedia.
         $hasDocument = function (string $documentType) use ($activeApplication) {
             if (!$activeApplication) {
                 return false;
@@ -472,16 +566,11 @@ class MarketplaceController extends Controller
         $hasInterior = $hasDocument('Foto Bagian Dalam');
 
         $data = $request->validate([
-            // Identitas pemohon
             'applicant_phone' => 'required|string|max:30',
             'applicant_relationship' => 'required|in:owner,manager,representative',
             'identity_number' => 'nullable|string|max:80',
             'owner_address' => 'required|string|max:1000',
-
-            // Pernyataan tanggung jawab
             'accepted_terms' => 'accepted',
-
-            // Jenis usaha
             'entity_type' => 'required|in:Badan Usaha,Perorangan',
             'business_type' => 'required_if:entity_type,Badan Usaha|nullable|string|max:80',
             'company_name' => 'required_if:entity_type,Badan Usaha|nullable|string|max:180',
@@ -491,8 +580,6 @@ class MarketplaceController extends Controller
             'province' => 'required|string|max:100',
             'company_phone' => 'required_if:entity_type,Badan Usaha|nullable|string|max:30',
             'company_description' => 'nullable|string|max:3000',
-
-            // Informasi venue
             'venue_name' => 'required|string|max:150',
             'address' => 'required|string|max:1000',
             'contact_phone' => 'required|string|max:30',
@@ -509,16 +596,12 @@ class MarketplaceController extends Controller
             'longitude' => 'nullable|numeric|between:-180,180',
             'facilities' => 'nullable|array|max:30',
             'facilities.*' => 'string|max:80',
-
-            // Dokumen identitas
             'identity_document' => [
                 $hasIdentity ? 'nullable' : 'required',
                 'file',
                 'mimes:pdf,jpg,jpeg,png',
                 'max:5120'
             ],
-
-            // Bukti kepemilikan atau perjanjian sewa
             'ownership_document' => [
                 $ownershipType === 'Milik Sendiri' && !$hasOwnership
                     ? 'required'
@@ -527,7 +610,6 @@ class MarketplaceController extends Controller
                 'mimes:pdf,jpg,jpeg,png',
                 'max:5120'
             ],
-
             'lease_document' => [
                 $ownershipType === 'Sewa' && !$hasOwnership
                     ? 'required'
@@ -536,8 +618,6 @@ class MarketplaceController extends Controller
                 'mimes:pdf,jpg,jpeg,png',
                 'max:5120'
             ],
-
-            // Surat kuasa untuk pengelola/perwakilan
             'authorization_document' => [
                 $needsAuthorization && !$hasAuthorization
                     ? 'required'
@@ -546,22 +626,18 @@ class MarketplaceController extends Controller
                 'mimes:pdf,jpg,jpeg,png',
                 'max:5120'
             ],
-
             'business_license' => [
                 'nullable',
                 'file',
                 'mimes:pdf,jpg,jpeg,png',
                 'max:5120'
             ],
-
-            // Foto venue: hanya tampak depan dan bagian dalam.
             'venue_exterior_photo' => [
                 $hasExterior ? 'nullable' : 'required',
                 'image',
                 'mimes:jpg,jpeg,png,webp',
                 'max:5120'
             ],
-
             'venue_interior_photo' => [
                 $hasInterior ? 'nullable' : 'required',
                 'image',
@@ -617,10 +693,8 @@ class MarketplaceController extends Controller
                 'applicant_phone' => $data['applicant_phone'],
                 'applicant_relationship' => $data['applicant_relationship'],
                 'responsibility_agreed_at' => now(),
-
                 'owner_address' => $data['owner_address'],
                 'identity_number' => $data['identity_number'] ?? null,
-
                 'entity_type' => $entityType,
                 'company_name' => $data['company_name'] ?? null,
                 'business_type' => $entityType === 'Perorangan'
@@ -632,7 +706,6 @@ class MarketplaceController extends Controller
                 'province' => $data['province'],
                 'company_phone' => $data['company_phone'] ?? null,
                 'company_description' => $data['company_description'] ?? null,
-
                 'venue_name' => $data['venue_name'],
                 'address' => $data['address'],
                 'contact_phone' => $data['contact_phone'],
@@ -653,7 +726,6 @@ class MarketplaceController extends Controller
                 'facilities' => array_values(
                     array_unique($data['facilities'] ?? [])
                 ),
-
                 'status' => 'pending',
                 'admin_note' => null,
                 'reviewed_by' => null,
@@ -721,10 +793,10 @@ class MarketplaceController extends Controller
             );
     }
 
-private function storeApplicationDocument(
+    private function storeApplicationDocument(
         VenueApplication $application,
         string $documentType,
-        $file
+        UploadedFile $file
     ): void {
         $path = Storage::disk('local')->putFile(
             'venue-applications/' . $application->id,
@@ -744,9 +816,6 @@ private function storeApplicationDocument(
         ]);
     }
 
-    /**
-     * Mengunduh dokumen pengajuan. Hanya Superadmin yang dapat mengaksesnya.
-     */
     public function applicationDocument(
         Request $request,
         VenueApplication $application,
@@ -767,8 +836,8 @@ private function storeApplicationDocument(
             404
         );
 
-        return Storage::disk('local')->download(
-            $document->file_path,
+        return response()->download(
+            Storage::disk('local')->path($document->file_path),
             $document->original_name ?: basename($document->file_path)
         );
     }
@@ -825,20 +894,27 @@ private function storeApplicationDocument(
                 $slug = $baseSlug;
                 $suffix = 1;
                 while (Venue::where('slug', $slug)->exists()) $slug = $baseSlug . '-' . $suffix++;
+
                 $photoDocument = $lockedApplication->documents()->where('document_type', 'Foto Tampak Depan')->latest()->first();
                 $photo = null;
                 if ($photoDocument && Storage::disk('local')->exists($photoDocument->file_path)) {
                     $source = Storage::disk('local')->path($photoDocument->file_path);
-                    $photo = Storage::disk('public')->putFile('venues', new \Illuminate\Http\File($source));
+                    $photo = $this->uploadVenueMedia($source, 'arenasports/venues');
                 }
+
                 $gallery = [];
                 $galleryDocuments = $lockedApplication->documents()
                     ->where('document_type', 'Foto Bagian Dalam')
                     ->get();
                 foreach ($galleryDocuments as $galleryDocument) {
                     if (!Storage::disk('local')->exists($galleryDocument->file_path)) continue;
-                    $galleryPath = Storage::disk('public')->putFile('venues', new \Illuminate\Http\File(Storage::disk('local')->path($galleryDocument->file_path)));
-                    if ($galleryPath) $gallery[] = 'storage/' . $galleryPath;
+                    $galleryPath = $this->uploadVenueMedia(
+                        Storage::disk('local')->path($galleryDocument->file_path),
+                        'arenasports/venues'
+                    );
+                    if ($galleryPath) {
+                        $gallery[] = $galleryPath;
+                    }
                 }
 
                 $isPerorangan = $lockedApplication->entity_type === 'Perorangan'
@@ -861,7 +937,7 @@ private function storeApplicationDocument(
                     'company_address' => $isPerorangan ? null : $lockedApplication->company_address,
                     'company_phone' => $isPerorangan ? null : $lockedApplication->company_phone,
                     'company_description' => $isPerorangan ? null : $lockedApplication->company_description,
-                    'photo' => $photo ? 'storage/' . $photo : null,
+                    'photo' => $photo,
                     'gallery' => $gallery,
                     'google_maps_url' => $lockedApplication->google_maps_url,
                     'opening_time' => $lockedApplication->opening_time,
@@ -929,146 +1005,138 @@ private function storeApplicationDocument(
         return back()->with('success', 'Pengajuan ditolak dan alasan telah dikirim kepada pemohon.');
     }
 
-    /**
-     * Mengambil jadwal booking pada tanggal tertentu.
-     */
-    
-/**
- * Mengambil jadwal booking pada tanggal tertentu.
- */
-public function availability(
-    Request $request,
-    Lapangan $lapangan
-) {
-    $lapangan->loadMissing(['venue', 'priceRules']);
+    public function availability(
+        Request $request,
+        Lapangan $lapangan
+    ) {
+        $lapangan->loadMissing(['venue', 'priceRules']);
 
-    abort_unless(
-        !$lapangan->venue_id || $lapangan->venue?->status === 'Aktif',
-        404
-    );
+        abort_unless(
+            !$lapangan->venue_id || $lapangan->venue?->status === 'Aktif',
+            404
+        );
 
-    $data = $request->validate([
-        'date' => 'required|date|after_or_equal:today',
-        'start_time' => 'nullable|date_format:H:i',
-        'hours' => 'nullable|integer|min:1|max:8',
-        'selected_slots' => 'nullable|array',
-        'selected_slots.*' => 'date_format:H:i',
-    ]);
+        $data = $request->validate([
+            'date' => 'required|date|after_or_equal:today',
+            'start_time' => 'nullable|date_format:H:i',
+            'hours' => 'nullable|integer|min:1|max:8',
+            'selected_slots' => 'nullable|array',
+            'selected_slots.*' => 'date_format:H:i',
+        ]);
 
-    $bookings = Booking::with('slots:id,booking_id,start_time,end_time')
-        ->where('lapangan_id', $lapangan->id)
-        ->whereDate('booking_date', $data['date'])
-        ->whereIn('status', ['Menunggu', 'DP', 'Lunas'])
-        ->get(['id', 'start_time', 'end_time', 'hours', 'status']);
+        $bookings = Booking::with('slots:id,booking_id,start_time,end_time')
+            ->where('lapangan_id', $lapangan->id)
+            ->whereDate('booking_date', $data['date'])
+            ->whereIn('status', ['Menunggu', 'DP', 'Lunas'])
+            ->get(['id', 'start_time', 'end_time', 'hours', 'status']);
 
-    $bookedIntervals = [];
-    foreach ($bookings as $booking) {
-        if ($booking->slots && $booking->slots->isNotEmpty()) {
-            foreach ($booking->slots as $slot) {
+        $bookedIntervals = [];
+        foreach ($bookings as $booking) {
+            if ($booking->slots && $booking->slots->isNotEmpty()) {
+                foreach ($booking->slots as $slot) {
+                    $bookedIntervals[] = [
+                        'start_time' => substr((string) $slot->start_time, 0, 5),
+                        'end_time' => substr((string) $slot->end_time, 0, 5),
+                    ];
+                }
+            } else {
                 $bookedIntervals[] = [
-                    'start_time' => substr((string) $slot->start_time, 0, 5),
-                    'end_time' => substr((string) $slot->end_time, 0, 5),
+                    'start_time' => substr((string) $booking->start_time, 0, 5),
+                    'end_time' => substr((string) $booking->end_time, 0, 5),
                 ];
             }
-        } else {
+        }
+
+        $pendingExtensions = \App\Models\BookingExtension::where('status', 'Menunggu')
+            ->whereHas('booking', function ($query) use ($lapangan, $data) {
+                $query->where('lapangan_id', $lapangan->id)
+                    ->whereDate('booking_date', $data['date'])
+                    ->whereIn('status', ['Menunggu', 'DP', 'Lunas']);
+            })
+            ->get(['previous_end_time', 'new_end_time']);
+
+        foreach ($pendingExtensions as $ext) {
             $bookedIntervals[] = [
-                'start_time' => substr((string) $booking->start_time, 0, 5),
-                'end_time' => substr((string) $booking->end_time, 0, 5),
+                'start_time' => substr((string) $ext->previous_end_time, 0, 5),
+                'end_time' => substr((string) $ext->new_end_time, 0, 5),
             ];
         }
-    }
 
-    $pendingExtensions = \App\Models\BookingExtension::where('status', 'Menunggu')
-        ->whereHas('booking', function ($query) use ($lapangan, $data) {
-            $query->where('lapangan_id', $lapangan->id)
-                ->whereDate('booking_date', $data['date'])
-                ->whereIn('status', ['Menunggu', 'DP', 'Lunas']);
-        })
-        ->get(['previous_end_time', 'new_end_time']);
+        $venue = $lapangan->venue;
+        $pricing = app(\App\Services\CourtPricingService::class);
 
-    foreach ($pendingExtensions as $ext) {
-        $bookedIntervals[] = [
-            'start_time' => substr((string) $ext->previous_end_time, 0, 5),
-            'end_time' => substr((string) $ext->new_end_time, 0, 5),
-        ];
-    }
+        $quote = null;
+        if (!empty($data['selected_slots'])) {
+            $selected = collect($data['selected_slots'])
+                ->map(fn ($s) => substr((string) $s, 0, 5))
+                ->unique()
+                ->sort()
+                ->values();
 
-    $venue = $lapangan->venue;
-    $pricing = app(\App\Services\CourtPricingService::class);
-
-    $quote = null;
-    if (!empty($data['selected_slots'])) {
-        $selected = collect($data['selected_slots'])
-            ->map(fn ($s) => substr((string) $s, 0, 5))
-            ->unique()
-            ->sort()
-            ->values();
-
-        $items = [];
-        $total = 0;
-        foreach ($selected as $slotStart) {
-            $q = $pricing->quote($lapangan, $data['date'], $slotStart, 1);
-            $item = $q['items'][0] ?? null;
-            if ($item) {
-                $items[] = $item;
-                $total += (int) $item['price'];
+            $items = [];
+            $total = 0;
+            foreach ($selected as $slotStart) {
+                $q = $pricing->quote($lapangan, $data['date'], $slotStart, 1);
+                $item = $q['items'][0] ?? null;
+                if ($item) {
+                    $items[] = $item;
+                    $total += (int) $item['price'];
+                }
             }
+            $quote = ['items' => $items, 'total' => $total, 'hours' => count($items)];
+        } elseif (!empty($data['start_time']) && !empty($data['hours'])) {
+            $quote = $pricing->quote(
+                $lapangan,
+                $data['date'],
+                $data['start_time'],
+                (int) $data['hours']
+            );
         }
-        $quote = ['items' => $items, 'total' => $total, 'hours' => count($items)];
-    } elseif (!empty($data['start_time']) && !empty($data['hours'])) {
-        $quote = $pricing->quote(
-            $lapangan,
-            $data['date'],
-            $data['start_time'],
-            (int) $data['hours']
-        );
-    }
 
-    $opening = $venue?->opening_time ? substr((string) $venue->opening_time, 0, 5) : '07:00';
-    $closing = $venue?->closing_time ? substr((string) $venue->closing_time, 0, 5) : '23:00';
-    $isOperatingDay = $pricing->isOperatingDay($venue, $data['date']);
+        $opening = $venue?->opening_time ? substr((string) $venue->opening_time, 0, 5) : '07:00';
+        $closing = $venue?->closing_time ? substr((string) $venue->closing_time, 0, 5) : '23:00';
+        $isOperatingDay = $pricing->isOperatingDay($venue, $data['date']);
 
-    $slots = [];
-    $openMin = ((int) substr($opening, 0, 2)) * 60 + ((int) substr($opening, 3, 2));
-    $closeMin = ((int) substr($closing, 0, 2)) * 60 + ((int) substr($closing, 3, 2));
-    for ($m = $openMin; $m + 60 <= $closeMin; $m += 60) {
-        $slotStart = str_pad((string) intdiv($m, 60), 2, '0', STR_PAD_LEFT) . ':' . str_pad((string) ($m % 60), 2, '0', STR_PAD_LEFT);
-        $slotEnd = str_pad((string) intdiv($m + 60, 60), 2, '0', STR_PAD_LEFT) . ':' . str_pad((string) (($m + 60) % 60), 2, '0', STR_PAD_LEFT);
-        $booked = collect($bookedIntervals)->contains(fn ($i) => $i['start_time'] < $slotEnd && $i['end_time'] > $slotStart);
-        $price = $pricing->quote($lapangan, $data['date'], $slotStart, 1)['items'][0]['price'] ?? (int) $lapangan->harga;
-        $slots[] = [
-            'start_time' => $slotStart,
-            'end_time' => $slotEnd,
-            'price' => (int) $price,
-            'booked' => $booked,
-        ];
-    }
+        $slots = [];
+        $openMin = ((int) substr($opening, 0, 2)) * 60 + ((int) substr($opening, 3, 2));
+        $closeMin = ((int) substr($closing, 0, 2)) * 60 + ((int) substr($closing, 3, 2));
+        for ($m = $openMin; $m + 60 <= $closeMin; $m += 60) {
+            $slotStart = str_pad((string) intdiv($m, 60), 2, '0', STR_PAD_LEFT) . ':' . str_pad((string) ($m % 60), 2, '0', STR_PAD_LEFT);
+            $slotEnd = str_pad((string) intdiv($m + 60, 60), 2, '0', STR_PAD_LEFT) . ':' . str_pad((string) (($m + 60) % 60), 2, '0', STR_PAD_LEFT);
+            $booked = collect($bookedIntervals)->contains(fn ($i) => $i['start_time'] < $slotEnd && $i['end_time'] > $slotStart);
+            $price = $pricing->quote($lapangan, $data['date'], $slotStart, 1)['items'][0]['price'] ?? (int) $lapangan->harga;
+            $slots[] = [
+                'start_time' => $slotStart,
+                'end_time' => $slotEnd,
+                'price' => (int) $price,
+                'booked' => $booked,
+            ];
+        }
 
-    $withinHours = true;
-    if (!empty($data['selected_slots'])) {
-        foreach ($data['selected_slots'] as $s) {
-            if (!$pricing->withinOperatingHours($venue, substr((string) $s, 0, 5), 1)) {
-                $withinHours = false;
-                break;
+        $withinHours = true;
+        if (!empty($data['selected_slots'])) {
+            foreach ($data['selected_slots'] as $s) {
+                if (!$pricing->withinOperatingHours($venue, substr((string) $s, 0, 5), 1)) {
+                    $withinHours = false;
+                    break;
+                }
             }
+        } elseif (!empty($data['start_time'])) {
+            $withinHours = $pricing->withinOperatingHours($venue, $data['start_time'], (int) ($data['hours'] ?? 1));
         }
-    } elseif (!empty($data['start_time'])) {
-        $withinHours = $pricing->withinOperatingHours($venue, $data['start_time'], (int) ($data['hours'] ?? 1));
+
+        return response()->json([
+            'bookings' => $bookedIntervals,
+            'opening' => $opening,
+            'closing' => $closing,
+            'operating_days' => $venue?->operating_days_list ?? ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'],
+            'operational_status' => $lapangan->operational_status ?: 'Beroperasi',
+            'is_operating_day' => $isOperatingDay,
+            'within_operating_hours' => $withinHours,
+            'quote' => $quote,
+            'slots' => $slots,
+        ]);
     }
-
-    return response()->json([
-        'bookings' => $bookedIntervals,
-        'opening' => $opening,
-        'closing' => $closing,
-        'operating_days' => $venue?->operating_days_list ?? ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'],
-        'operational_status' => $lapangan->operational_status ?: 'Beroperasi',
-        'is_operating_day' => $isOperatingDay,
-        'within_operating_hours' => $withinHours,
-        'quote' => $quote,
-        'slots' => $slots,
-    ]);
-}
-
 
     /**
      * Menampilkan laporan keuangan Admin Venue.
@@ -1091,7 +1159,6 @@ public function availability(
                 $query->where('venue_id', $venue->id);
             });
 
-        // Total pendapatan keseluruhan tetap tidak terpengaruh filter riwayat.
         $gross = (int) (clone $paidPaymentsQuery)->sum('amount');
         $commissionPercent = max(0, min(100, (float) config('arenasports.venue_commission_percent', 10)));
         $netIncome = (int) floor($gross * (100 - $commissionPercent) / 100);
@@ -1113,8 +1180,6 @@ public function availability(
             ->latest('paid_at')
             ->latest('created_at');
 
-        // Gunakan paid_at sebagai tanggal pendapatan; transaksi lama yang belum
-        // memiliki paid_at memakai created_at sebagai tanggal cadangan.
         if ($from) {
             $historyQuery->where(function ($query) use ($from) {
                 $query->whereDate('paid_at', '>=', $from)
