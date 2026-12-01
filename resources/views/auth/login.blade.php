@@ -179,7 +179,18 @@
                         </button>
                     </div>
                     
-                    <div style="display:flex; justify-content:flex-end; margin-top:10px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; margin-top:10px;">
+                        <label for="remember" style="display:inline-flex; align-items:center; gap:8px; font-size:14px; color:#073e2b; font-weight:600; cursor:pointer; user-select:none;">
+                            <input
+                                id="remember"
+                                name="remember"
+                                type="checkbox"
+                                value="1"
+                                @checked(old('remember'))
+                                style="width:16px; height:16px; margin:0; accent-color:#178653; cursor:pointer;">
+                            {{ __('Ingat saya') }}
+                        </label>
+
                         <a href="{{ route('password.request') }}"
                            style="font-size:14px; color:#073e2b; font-weight:600; text-decoration:none;">
                             {{ __('Lupa Password?') }}

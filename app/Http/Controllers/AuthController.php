@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use App\Notifications\AccountActivityNotification;
 use App\Services\FonnteWhatsAppService;
+use App\Services\RememberMeService;
 use App\Services\TurnstileService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -64,6 +65,14 @@ public function login(Request $request, TurnstileService $turnstile)
         'admin_user_id' => $user->id,
         'admin_role' => $user->role,
     ]);
+
+    $remember = app(RememberMeService::class);
+
+    if ($request->boolean('remember')) {
+        $remember->remember($user, $request);
+    } else {
+        $remember->forget($user, $request);
+    }
 
     $this->sendAccountActivity(
         $user,
@@ -618,8 +627,14 @@ public function sendPhoneRegisterOtp(
         }
     }
 
-    public function logout(Request $request)
+    public function logout(Request $request, RememberMeService $remember)
     {
+        $user = User::find($request->session()->get('admin_user_id'));
+
+        if ($user) {
+            $remember->forget($user, $request);
+        }
+
         $request->session()->invalidate();
         $request->session()->regenerateToken();
         return redirect()->route('login')->with('success', 'Kamu berhasil keluar dari akun.');
