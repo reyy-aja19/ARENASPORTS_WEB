@@ -8,8 +8,10 @@
 .om-page .u-card{border-radius:18px;border-color:#dcece1;box-shadow:0 8px 22px rgba(13,81,55,.06);transition:transform .2s,box-shadow .2s}
 .om-page .u-card:hover{transform:translateY(-3px);box-shadow:0 14px 28px rgba(13,81,55,.11)}
 .om-detail{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:14px 0}
-.om-detail span{display:flex;gap:8px;align-items:flex-start;padding:10px;border-radius:10px;background:#f0f8f2;color:#526b5c;font-size:12px;line-height:1.45}
-.om-detail i{color:#168653;margin-top:2px}
+.om-detail span{display:flex;gap:8px;align-items:flex-start;padding:10px;border-radius:10px;background:#f0f8f2;color:#526b5c;font-size:12px;line-height:1.45;min-width:0;overflow:hidden}
+.om-detail i{color:#168653;margin-top:2px;flex-shrink:0}
+.om-detail span>div{min-width:0;overflow:hidden}
+.om-detail .om-text,.om-detail small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-overflow:ellipsis;word-break:break-word}
 .om-joined{background:#e5e7eb!important;color:#6b7280!important;cursor:not-allowed!important}
 .om-full{background:#f3f4f6!important;color:#6b7280!important;cursor:not-allowed!important}
 
@@ -307,7 +309,7 @@
             $canAccessChat = $isMatchMember || $isCourtOwner || $currentUserRole === 'superadmin';
             $isFull = $match->is_full;
             $canJoin = $match->status === 'Open' && ! $match->has_ended && ! $isFull;
-            $venueName = $match->booking?->lapangan?->venue?->name;
+            $venueName = $match->venue?->name;
             $venueAddress = $match->venue_address;
             $mapEmbed = $match->maps_embed_url;
             $mapsUrl = $match->maps_url;
@@ -332,7 +334,7 @@
                 </p>
 
                 <p class="u-meta">
-                    {{ $match->booking?->lapangan?->nama }}
+                    {{ $match->resolved_lapangan?->nama ?? 'Lapangan' }}
                     @if($venueName) — {{ $venueName }} @endif
                 </p>
 
@@ -361,10 +363,10 @@
                 </div>
 
                 <div class="om-detail">
-                    <span><i class="fa-solid fa-calendar-days"></i> {{ $match->tanggal?->format('d M Y') ?? 'Tanggal belum tersedia' }}</span>
-                    <span><i class="fa-regular fa-clock"></i> {{ substr((string) $match->start_time, 0, 5) }}–{{ substr((string) $match->end_time, 0, 5) }}</span>
-                    <span><i class="fa-solid fa-location-dot"></i> {{ $venueAddress ?: 'Lokasi belum tersedia' }}</span>
-                    <span><i class="fa-solid fa-building"></i> {{ $venueName ?: 'Venue belum terdaftar' }}</span>
+                    <span><i class="fa-solid fa-calendar-days"></i> <span class="om-text">{{ $match->tanggal?->format('d M Y') ?? 'Tanggal belum tersedia' }}</span></span>
+                    <span><i class="fa-regular fa-clock"></i> <span class="om-text">{{ substr((string) $match->start_time, 0, 5) }}-{{ substr((string) $match->end_time, 0, 5) }}</span></span>
+                    <span><i class="fa-solid fa-location-dot"></i> <span class="om-text">{{ $venueAddress ?: 'Lokasi belum tersedia' }}</span></span>
+                    <span><i class="fa-solid fa-building"></i> <span class="om-text">{{ $venueName ?: 'Venue belum terdaftar' }}</span></span>
                 </div>
 
                 <div style="margin-top:12px">
@@ -437,36 +439,6 @@
                 @if (! $canAccessChat)
                     <div class="om-status-note" style="margin-top:8px"><i class="fa-solid fa-lock"></i> Obrolan hanya untuk host dan peserta yang sudah bergabung.</div>
                 @endif
-
-                <details class="om-more">
-                    <summary>Lihat Detail & Lokasi</summary>
-
-                    <div class="om-detail">
-                        <span><i class="fa-solid fa-user"></i> Host: {{ $match->booking?->user?->name ?? 'Pengguna ArenaSports' }}</span>
-                        <span><i class="fa-solid fa-futbol"></i> {{ $match->jenis ?: 'Olahraga' }} · {{ $match->booking?->lapangan?->nama ?? 'Lapangan' }}</span>
-                        <span><i class="fa-solid fa-wallet"></i> {{ $match->is_free ? 'Gratis' : 'Rp ' . number_format((int) $match->biaya_per_pemain, 0, ',', '.') . ' / ' . ($match->is_group ? 'kelompok' : 'pemain') }}</span>
-                        <span><i class="fa-solid fa-signal"></i> Level: {{ $match->level ?: 'Umum' }}</span>
-                    </div>
-
-                    @if($mapEmbed)
-                        <div class="om-map">
-                            <iframe src="{{ $mapEmbed }}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
-                            <div class="om-map-actions">
-                                <a href="{{ $mapsUrl }}" target="_blank" rel="noopener">
-                                    <i class="fa-solid fa-map-location-dot"></i> Buka di Google Maps
-                                </a>
-                            </div>
-                        </div>
-                    @elseif($mapsUrl)
-                        <div class="om-map">
-                            <div class="om-map-actions">
-                                <a href="{{ $mapsUrl }}" target="_blank" rel="noopener">
-                                    <i class="fa-solid fa-map-location-dot"></i> Buka di Google Maps
-                                </a>
-                            </div>
-                        </div>
-                    @endif
-                </details>
 
             </div>
         </article>
@@ -584,101 +556,6 @@
                     </div>
                 @endif
 
-                <details class="om-more">
-                    <summary>Detail, Peta & Peserta Terdaftar</summary>
-                    @if($eventMapEmbed)
-                        <div class="om-map">
-                            <iframe src="{{ $eventMapEmbed }}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
-                            <div class="om-map-actions">
-                                <a href="{{ $eventMapsUrl }}" target="_blank" rel="noopener"><i class="fa-solid fa-map-location-dot"></i> Buka di Google Maps</a>
-                            </div>
-                        </div>
-                    @elseif($eventMapsUrl)
-                        <div class="om-map">
-                            <div class="om-map-actions">
-                                <a href="{{ $eventMapsUrl }}" target="_blank" rel="noopener"><i class="fa-solid fa-map-location-dot"></i> Buka di Google Maps</a>
-                            </div>
-                        </div>
-                    @endif
-
-                    <div style="margin-top:14px">
-                        <strong style="font-size:13px;color:#1c3d2d"><i class="fa-solid fa-clipboard-list"></i> Peserta Terdaftar ({{ $registrationCount }})</strong>
-                        <div class="om-participants">
-                            @forelse($event->registrations as $registered)
-                                <div class="om-participant">
-                                    <div>
-                                        <strong>{{ $registered->display_name }}@if($registered->is_individual) <span style="font-weight:600;color:#718078">(Individu)</span>@endif</strong>
-                                        <small>
-                                            @if($registered->is_individual)
-                                                Pendaftar individu
-                                            @else
-                                                Tim · {{ (int) $registered->member_count }} anggota
-                                            @endif
-                                        </small>
-                                    </div>
-                                    <span class="om-role {{ in_array($registered->status, ['Terkonfirmasi', 'Dihubungi'], true) ? 'host' : 'opponent' }}">{{ strtoupper($registered->status) }}</span>
-                                </div>
-                            @empty
-                                <p class="u-meta" style="margin:0">Belum ada peserta yang terdaftar.</p>
-                            @endforelse
-                        </div>
-                    </div>
-
-                    @if($registration)
-                        <div class="ev-registered" style="margin-top:14px">
-                            <strong><i class="fa-solid fa-circle-check"></i> {{ $registration->is_individual ? 'Pendaftaran' : 'Tim' }} {{ $registration->display_name }} sudah terdaftar</strong>
-                            Status: {{ $registration->status }} · {{ $registration->is_individual ? 'Peserta individu' : $registration->member_count . ' anggota' }}
-                            <br>
-                            @if($event->whatsapp_number)
-                                <a href="https://wa.me/{{ $event->whatsapp_number }}?text={{ urlencode('Halo, saya ' . $registration->captain_name . ' yang mendaftar event "' . $event->title . '". Mohon informasi teknis selanjutnya.') }}"
-                                   target="_blank" rel="noopener"
-                                   style="display:inline-flex;align-items:center;gap:6px;margin-top:9px;padding:8px 12px;border-radius:9px;background:#25d366;color:#0b3d1c;font-size:12px;font-weight:800;text-decoration:none">
-                                    <i class="fa-brands fa-whatsapp"></i> Hubungi Penyelenggara
-                                </a>
-                            @endif
-                        </div>
-                    @elseif($isClosed)
-                        <div class="ev-registered" style="margin-top:14px;background:#fdeceb;border-color:#f5c9c6;color:#8f2020">
-                            <strong><i class="fa-solid fa-lock"></i> Pendaftaran {{ $event->display_status === 'Segera Dibuka' ? 'belum dibuka' : 'ditutup' }}</strong>
-                            {{ $event->display_status === 'Segera Dibuka' ? 'Event ini akan segera dibuka untuk pendaftaran.' : 'Kuota penuh, event selesai, atau batas pendaftaran sudah lewat.' }}
-                        </div>
-                    @else
-                        <form method="POST" action="{{ route('user.events.register', $event) }}" class="ev-form">
-                            @csrf
-                            @if(! $event->is_individual)
-                                <div>
-                                    <label for="team_name-{{ $event->id }}">Nama tim</label>
-                                    <input id="team_name-{{ $event->id }}" name="team_name" maxlength="150" required value="{{ old('team_name') }}" placeholder="Contoh: Garuda FC">
-                                </div>
-                            @endif
-                            <div>
-                                <label for="captain_name-{{ $event->id }}">{{ $event->is_individual ? 'Nama peserta' : 'Nama ketua tim' }}</label>
-                                <input id="captain_name-{{ $event->id }}" name="captain_name" maxlength="150" required value="{{ old('captain_name', $user?->name) }}">
-                            </div>
-                            <div>
-                                <label for="captain_phone-{{ $event->id }}">WhatsApp {{ $event->is_individual ? 'peserta' : 'ketua' }}</label>
-                                <input id="captain_phone-{{ $event->id }}" name="captain_phone" maxlength="30" required value="{{ old('captain_phone', $user?->phone) }}" placeholder="08xxxxxxxxxx">
-                            </div>
-                            @if(! $event->is_individual)
-                                <div>
-                                    <label for="member_count-{{ $event->id }}">Jumlah anggota</label>
-                                    <input id="member_count-{{ $event->id }}" type="number" name="member_count" min="1" max="1000" required value="{{ old('member_count', 5) }}">
-                                </div>
-                            @endif
-                            <div class="full">
-                                <label for="notes-{{ $event->id }}">Catatan (opsional)</label>
-                                <textarea id="notes-{{ $event->id }}" name="notes" maxlength="2000" placeholder="{{ $event->is_individual ? 'Kebutuhan khusus atau informasi tambahan.' : 'Kebutuhan khusus, nama anggota, dll.' }}">{{ old('notes') }}</textarea>
-                            </div>
-                            <label class="ev-check full" for="agree-{{ $event->id }}">
-                                <input id="agree-{{ $event->id }}" type="checkbox" name="agree" value="1" required {{ old('agree') ? 'checked' : '' }}>
-                                <span>Saya menyetujui data {{ $event->is_individual ? 'peserta' : 'tim' }} dibagikan ke penyelenggara dan akan melanjutkan konfirmasi via WhatsApp.</span>
-                            </label>
-                            <button type="submit" class="u-btn full" style="width:100%">
-                                <i class="fa-solid fa-paper-plane"></i> {{ $event->is_individual ? 'Daftar sebagai Peserta' : 'Daftarkan Tim' }}
-                            </button>
-                        </form>
-                    @endif
-                </details>
             </div>
 
             <div style="padding:14px 18px; background:#fbfdfc; border-top:1px solid #edf4f0; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap">

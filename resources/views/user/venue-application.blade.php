@@ -1,1271 +1,526 @@
-
-@php
+﻿@php
     $layout = $layout ?? (request()->routeIs('admin.*') || session('admin_role') === 'venue_admin' ? 'layouts.admin' : 'layouts.user');
 @endphp
-@extends($layout, [
-    'title' => 'Daftarkan Venue Baru',
-    'heading' => 'Daftarkan Venue Baru'
-])
+@extends($layout, ['title' => 'Daftarkan Venue', 'heading' => 'Daftarkan Venue'])
 
 @section('content')
 @php
     $revisionStatuses = ['revision', 'Perlu Revisi'];
     $rejectedStatuses = ['rejected', 'Ditolak'];
     $approvedStatuses = ['approved', 'Disetujui'];
+    $draftStatuses = ['draft', 'Draft'];
+    $pendingStatuses = ['pending', 'Menunggu'];
 
     $isVenueAdmin = ($user->role === 'venue_admin') || (session('admin_role') === 'venue_admin');
     $isAdminFlow = $isAdminFlow ?? ($isVenueAdmin || request()->routeIs('admin.*'));
 
-    // Pengajuan aktif yang sedang diverifikasi atau perlu revisi
-    $hasPendingApplication = $activeApplication && in_array($activeApplication->status, ['pending', 'Menunggu'], true);
+    $isDraft = $activeApplication && in_array($activeApplication->status, $draftStatuses, true);
+    $hasPendingApplication = $activeApplication && in_array($activeApplication->status, $pendingStatuses, true);
     $isRevision = $activeApplication && in_array($activeApplication->status, $revisionStatuses, true);
 
-    // Jika venue_admin dan tidak ada pengajuan pending, mereka boleh daftarkan venue baru
     if ($isVenueAdmin) {
         $canSubmit = !$hasPendingApplication;
-        $isNewVenueBranch = !$isRevision;
+        $isNewVenueBranch = !$isRevision && !$isDraft;
     } else {
-        $canSubmit = !$application ||
-            in_array($application->status, array_merge($revisionStatuses, $rejectedStatuses), true);
+        $canSubmit = !$application || in_array($application->status, array_merge($revisionStatuses, $rejectedStatuses, $draftStatuses), true);
         $isNewVenueBranch = false;
     }
 
-    // Dokumen tersimpan hanya berlaku saat mode revisi
-    $existingDocuments = ($isRevision && $activeApplication) ? $activeApplication->documents : collect();
+    $showFormDefault = $isRevision || $isDraft || old('_show_form') || $errors->any();
+    $existingDocuments = (($isRevision || $isDraft) && $activeApplication) ? $activeApplication->documents : collect();
+    $hasIdentityDocument = $existingDocuments->contains('document_type', 'Identitas Pemohon');
+    $hasOwnershipDocument = $existingDocuments->contains('document_type', 'Bukti Kepemilikan');
+    $hasLeaseDocument = $existingDocuments->contains('document_type', 'Perjanjian Sewa');
+    $hasAuthorizationDocument = $existingDocuments->contains('document_type', 'Surat Kuasa/Penunjukan');
+    $hasExteriorPhoto = $existingDocuments->contains('document_type', 'Foto Tampak Depan');
+    $hasInteriorPhoto = $existingDocuments->contains('document_type', 'Foto Bagian Dalam');
 
-    $hasIdentityDocument = $isRevision &&
-        $existingDocuments->contains('document_type', 'Identitas Pemohon');
+    $sourceApp = ($isRevision || $isDraft) ? $activeApplication : ($isNewVenueBranch ? null : $application);
+    $companySource = ($isRevision || $isDraft) ? $activeApplication : ($latestApplication ?? $application);
 
-    $hasOwnershipDocument = $isRevision &&
-        $existingDocuments->contains('document_type', 'Bukti Kepemilikan');
-
-    $hasLeaseDocument = $isRevision &&
-        $existingDocuments->contains('document_type', 'Perjanjian Sewa');
-
-    $hasAuthorizationDocument = $isRevision &&
-        $existingDocuments->contains('document_type', 'Surat Kuasa/Penunjukan');
-
-    $hasExteriorPhoto = $isRevision &&
-        $existingDocuments->contains('document_type', 'Foto Tampak Depan');
-
-    $hasInteriorPhoto = $isRevision &&
-        $existingDocuments->contains('document_type', 'Foto Bagian Dalam');
-
-    // Sumber data prefill
-    $sourceApp = $isRevision ? $activeApplication : ($isNewVenueBranch ? null : $application);
-    $companySource = $isRevision ? $activeApplication : ($latestApplication ?? $application);
-
-    $selectedOwnership = old(
-        'ownership_type',
-        $sourceApp->ownership_type ?? ''
-    );
-
-    $selectedEntityType = old(
-        'entity_type',
-        $sourceApp->entity_type ?? $companySource->entity_type ?? ''
-    );
-
-    $selectedBusinessType = old(
-        'business_type',
-        $sourceApp->business_type ?? $companySource->business_type ?? ''
-    );
-
-    $selectedOperatingDays = old(
-        'operating_days',
-        $sourceApp->operating_days ?? ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu']
-    );
-
-    if (!is_array($selectedOperatingDays)) {
-        $selectedOperatingDays = [];
-    }
-
-    $openingTime = old(
-        'opening_time',
-        $sourceApp?->opening_time ? substr((string) $sourceApp->opening_time, 0, 5) : ''
-    );
-
-    $closingTime = old(
-        'closing_time',
-        $sourceApp?->closing_time ? substr((string) $sourceApp->closing_time, 0, 5) : ''
-    );
-
-    $facilityValues = old('facilities', $sourceApp->facilities ?? [
-        'Parkir motor',
-        'Parkir mobil',
-        'Toilet',
-        'Musholla',
-        'Ruang ganti',
-        'Ruang tunggu',
-        'Tribun',
-        'Lampu malam',
-        'WiFi',
-        'Kantin',
-        'Penyewaan perlengkapan'
-    ]);
-
+    $selectedOwnership = old('ownership_type', $sourceApp->ownership_type ?? '');
+    $selectedEntityType = old('entity_type', $sourceApp->entity_type ?? $companySource->entity_type ?? '');
+    $selectedBusinessType = old('business_type', $sourceApp->business_type ?? $companySource->business_type ?? '');
+    $selectedOperatingDays = old('operating_days', $sourceApp->operating_days ?? ['Senin','Selasa','Rabu','Kamis','Jumat','Sabtu','Minggu']);
+    if (!is_array($selectedOperatingDays)) $selectedOperatingDays = [];
+    $openingTime = old('opening_time', $sourceApp?->opening_time ? substr((string)$sourceApp->opening_time,0,5) : '08:00');
+    $closingTime = old('closing_time', $sourceApp?->closing_time ? substr((string)$sourceApp->closing_time,0,5) : '22:00');
+    $facilityValues = old('facilities', $sourceApp->facilities ?? ['Parkir motor','Parkir mobil','Toilet','Musholla','Ruang ganti','Ruang tunggu','Lampu malam','WiFi','Kantin']);
     $sportsValues = old('sports', $sourceApp->sports ?? []);
-
-    if (!is_array($facilityValues)) {
-        $facilityValues = [];
-    }
-
-    if (!is_array($sportsValues)) {
-        $sportsValues = [];
-    }
+    if (!is_array($facilityValues)) $facilityValues = [];
+    if (!is_array($sportsValues)) $sportsValues = [];
+    $selectedProvince = old('province', $sourceApp->province ?? $companySource->province ?? '');
+    $selectedCity = old('city', $sourceApp->city ?? $companySource->city ?? '');
 @endphp
 
 <style>
-    .va-wrap{max-width:980px;margin:0 auto;padding-bottom:36px}
-    .va-head{margin-bottom:22px}
-    .va-head h2{margin:0 0 7px;font-size:27px;font-weight:800}
-    .va-head p,.va-muted{color:#64748b}
-    .va-card{background:#fff;border:1px solid #e2e8f0;border-radius:18px;padding:22px;margin-bottom:18px}
-    .va-section-title{font-size:17px;font-weight:800;margin:0 0 16px;color:#16352e}
-    .va-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
-    .va-field{display:flex;flex-direction:column;gap:7px}
-    .va-field.full{grid-column:1/-1}
-    .va-field label{font-size:13px;font-weight:700;color:#334155}
-    .va-field input,.va-field textarea,.va-field select{width:100%;border:1px solid #d5dee7;border-radius:10px;padding:11px 12px;background:#fff;color:#1e293b}
-    .va-field input[type=file]{padding:9px;background:#f8fafc}
-    .va-field small{font-size:11px;color:#64748b;line-height:1.5}
-    .va-sports{display:flex;gap:13px;flex-wrap:wrap}
-    .va-sports label{font-weight:500;display:flex;align-items:center;gap:6px}
-    .va-alert{padding:15px;border-radius:12px;background:#f0fdf4;border:1px solid #bbf7d0;margin-bottom:18px}
-    .va-error{background:#fef2f2;border:1px solid #fecaca;color:#991b1b;padding:13px;border-radius:10px;margin-bottom:16px}
-    .va-docs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-    .va-status{display:inline-block;padding:6px 10px;border-radius:999px;background:#fff7df;color:#8a5b00;font-size:12px;font-weight:800}
+.va-wrap{max-width:1060px;margin:0 auto;padding-bottom:48px}
+.va-hero{background:linear-gradient(135deg,#0f5132 0%,#168653 55%,#1ea065 100%);border-radius:24px;padding:34px 34px 28px;color:#fff;position:relative;overflow:hidden;margin-bottom:22px}
+.va-hero:after{content:'';position:absolute;right:-60px;top:-60px;width:220px;height:220px;border-radius:50%;background:rgba(255,255,255,.08)}
+.va-hero h1{margin:0 0 10px;font-size:clamp(26px,4vw,38px);font-weight:800;letter-spacing:-.8px}
+.va-hero p{margin:0;color:rgba(255,255,255,.92);max-width:720px;line-height:1.7}
+.va-badge{display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.22);padding:8px 14px;border-radius:999px;font-size:12px;font-weight:700;margin-bottom:14px}
+.va-benefits{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:22px 0}
+.va-benefit{background:#fff;border:1px solid #e3ece6;border-radius:16px;padding:18px}
+.va-benefit .ic{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:#eaf8f1;color:#168653;font-size:18px;margin-bottom:12px}
+.va-benefit h4{margin:0 0 6px;font-size:14px;color:#16352e}
+.va-benefit p{margin:0;font-size:12px;color:#64748b;line-height:1.6}
+.va-cta-card{background:#fff;border:1px solid #dcece1;border-radius:20px;padding:24px;display:flex;align-items:center;justify-content:space-between;gap:16px;box-shadow:0 10px 28px rgba(13,81,55,.05)}
+.va-cta-card h3{margin:0 0 6px;font-size:20px;color:#16352e}.va-cta-card p{margin:0;color:#64748b;font-size:13px}
+.va-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:12px 20px;border-radius:12px;border:0;font:inherit;font-weight:800;cursor:pointer;text-decoration:none}
+.va-btn-primary{background:#168653;color:#fff}.va-btn-primary:hover{background:#116d43}
+.va-btn-ghost{background:#eef4ef;color:#2f5740}.va-btn-ghost:hover{background:#e3ece6}
+.va-btn-danger{background:#fee2e2;color:#b91c1c}
 
-    .va-facility-list{
-        display:flex;
-        flex-direction:column;
-        gap:10px;
-        margin-top:12px;
-    }
-
-    .va-facility-row{
-        display:flex;
-        align-items:center;
-        gap:10px;
-    }
-
-    .va-facility-row input{
-        flex:1;
-        min-width:0;
-    }
-
-    .va-remove-facility{
-        border:none;
-        background:#fee2e2;
-        color:#dc2626;
-        padding:11px 14px;
-        border-radius:10px;
-        cursor:pointer;
-    }
-
-    .va-add-facility{
-        margin-top:12px;
-        padding:10px 15px;
-        border:1px dashed #16352e;
-        border-radius:10px;
-        background:#f0fdf4;
-        color:#16352e;
-        font-weight:700;
-        cursor:pointer;
-    }
-
-    .va-add-facility:hover{
-        background:#dcfce7;
-    }
-
-    .va-scan-preview{
-        display:flex;
-        flex-wrap:wrap;
-        gap:12px;
-        margin-top:10px;
-    }
-
-    .va-scan-item{
-        width:130px;
-        padding:9px;
-        border:1px solid #e2e8f0;
-        border-radius:10px;
-        background:#f8fafc;
-        overflow:hidden;
-        font-size:12px;
-    }
-
-    .va-scan-item img{
-        width:100%;
-        height:90px;
-        object-fit:cover;
-        border-radius:7px;
-        margin-bottom:7px;
-    }
-
-    .va-scan-item .va-file-icon{
-        height:90px;
-        display:flex;
-        align-items:center;
-        justify-content:center;
-        font-size:35px;
-        color:#dc2626;
-    }
-
-    .va-scan-name{
-        overflow-wrap:anywhere;
-        font-weight:600;
-    }
-
-    .va-scan-item small{
-        display:block;
-        margin-top:4px;
-    }
-
-    .va-required-note{
-        color:#dc2626;
-    }
-
-    .va-existing-docs{
-        background:#f8fafc;
-        border:1px solid #e2e8f0;
-        border-radius:10px;
-        padding:12px 15px;
-        margin-bottom:15px;
-    }
-
-    .va-existing-docs ul{
-        margin:8px 0 0 18px;
-        padding:0;
-    }
-
-    .va-existing-docs li{
-        margin-bottom:5px;
-        font-size:12px;
-        color:#475569;
-    }
-
-    .va-terms{
-        display:flex;
-        align-items:flex-start;
-        gap:10px;
-        margin-top:16px;
-        font-size:13px;
-        line-height:1.6;
-        color:#334155;
-    }
-
-    .va-terms input{
-        width:17px;
-        height:17px;
-        flex-shrink:0;
-        margin-top:2px;
-    }
-
-    @media(max-width:650px){
-        .va-grid,.va-docs{grid-template-columns:1fr}
-        .va-card{padding:16px}
-    }
+/* wizard */
+.va-wizard{display:none}.va-wizard.show{display:block}
+.va-steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:18px}
+.va-step{background:#fff;border:1px solid #dce5df;border-radius:14px;padding:12px;text-align:left;cursor:pointer;transition:.2s}
+.va-step .num{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:#eef4ef;color:#4b6658;font-size:12px;font-weight:800;margin-bottom:8px}
+.va-step .lbl{font-size:12px;font-weight:700;color:#4b6658;line-height:1.3}
+.va-step.active{border-color:#168653;background:#f2fbf6}.va-step.active .num{background:#168653;color:#fff}.va-step.active .lbl{color:#14533b}
+.va-step.done .num{background:#dcfce7;color:#166534}
+.va-panel{display:none}.va-panel.active{display:block}
+.va-card{background:#fff;border:1px solid #e2e8f0;border-radius:18px;padding:22px;margin-bottom:18px}
+.va-section-title{font-size:18px;font-weight:800;margin:0 0 6px;color:#16352e}
+.va-section-sub{margin:0 0 18px;color:#64748b;font-size:13px}
+.va-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
+.va-field{display:flex;flex-direction:column;gap:7px}
+.va-field.full{grid-column:1/-1}
+.va-field label{font-size:13px;font-weight:700;color:#334155}
+.va-field input,.va-field textarea,.va-field select{width:100%;border:1px solid #d5dee7;border-radius:10px;padding:11px 12px;background:#fff;color:#1e293b;font:inherit}
+.va-field input:focus,.va-field textarea:focus,.va-field select:focus{outline:none;border-color:#168653;box-shadow:0 0 0 3px rgba(22,134,83,.12)}
+.va-field input[type=file]{padding:9px;background:#f8fafc}
+.va-field small{font-size:11px;color:#64748b;line-height:1.5}
+.va-sports{display:flex;gap:13px;flex-wrap:wrap}
+.va-sports label{font-weight:500;display:flex;align-items:center;gap:6px;font-size:13px;color:#334155}
+.va-alert{padding:15px;border-radius:12px;background:#f0fdf4;border:1px solid #bbf7d0;margin-bottom:18px}
+.va-error{background:#fef2f2;border:1px solid #fecaca;color:#991b1b;padding:13px;border-radius:10px;margin-bottom:16px}
+.va-status{display:inline-block;padding:6px 10px;border-radius:999px;background:#fff7df;color:#8a5b00;font-size:12px;font-weight:800}
+.va-facility-list{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.va-facility-row{display:flex;align-items:center;gap:10px}
+.va-facility-row input{flex:1;min-width:0}
+.va-remove-facility{border:none;background:#fee2e2;color:#dc2626;padding:11px 14px;border-radius:10px;cursor:pointer}
+.va-add-facility{margin-top:12px;padding:10px 15px;border:1px dashed #16352e;border-radius:10px;background:#f0fdf4;color:#16352e;font-weight:700;cursor:pointer}
+.va-nav{display:flex;gap:10px;justify-content:space-between;align-items:center;margin-top:20px;flex-wrap:wrap}
+.va-nav-right{display:flex;gap:10px;flex-wrap:wrap}
+.va-scan-preview{display:flex;flex-wrap:wrap;gap:12px;margin-top:10px}
+.va-scan-item{width:130px;padding:9px;border:1px solid #e2e8f0;border-radius:10px;background:#f8fafc;overflow:hidden;font-size:12px}
+.va-scan-item img{width:100%;height:90px;object-fit:cover;border-radius:7px;margin-bottom:7px}
+.va-scan-item .va-file-icon{height:90px;display:flex;align-items:center;justify-content:center;font-size:35px;color:#dc2626}
+.va-scan-name{overflow-wrap:anywhere;font-weight:600}
+.va-check-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.va-check{display:flex;gap:8px;align-items:flex-start;padding:10px 12px;border:1px solid #e2e8f0;border-radius:10px;font-size:13px;color:#334155}
+@media(max-width:900px){.va-benefits{grid-template-columns:repeat(2,minmax(0,1fr))}.va-steps{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:640px){.va-benefits,.va-grid,.va-check-grid{grid-template-columns:1fr}.va-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.va-cta-card{flex-direction:column;align-items:stretch}.va-nav,.va-nav-right{flex-direction:column}.va-btn{width:100%}}
 </style>
 
 <div class="va-wrap">
-
-    @if(!($isAdminFlow ?? false))
-    <div class="va-head">
-        <h2>Pengajuan Admin Venue</h2>
-        <p>
-            Lengkapi informasi usaha dan dokumen pendukung.
-            Superadmin akan memeriksa kelayakan venue sebelum memberikan akses Admin Venue.
-        </p>
+    <div class="va-hero">
+        <div class="va-badge"><i class="fa-solid fa-store"></i> Program Sukses Mitra Venue ArenaSports</div>
+        <h1>Mulai Buka Venue Anda Sekarang</h1>
+        <p>Daftarkan venue olahraga Anda di ArenaSports. Nikmati keuntungan program mitra baru: gratis pendaftaran, jangkauan pelanggan lebih luas, manajemen booking otomatis, dan pembayaran yang aman.</p>
     </div>
-    @endif
 
-    @if(session('success'))
-        <div class="va-alert">{{ session('success') }}</div>
-    @endif
-
-    @if(session('error'))
-        <div class="va-error">{{ session('error') }}</div>
-    @endif
-
+    @if(session('success')) <div class="va-alert">{{ session('success') }}</div> @endif
+    @if(session('error')) <div class="va-error">{{ session('error') }}</div> @endif
     @if($errors->any())
-        <div class="va-error">
-            <strong>Periksa kembali formulir:</strong>
-            <ul style="margin:8px 0 0 18px">
-                @foreach($errors->all() as $error)
-                    <li>{{ $error }}</li>
-                @endforeach
-            </ul>
+        <div class="va-error" style="margin-bottom:18px">
+            <strong>Periksa kembali input Anda:</strong>
+            <ul style="margin:8px 0 0;padding-left:18px">@foreach($errors->all() as $err)<li>{{ $err }}</li>@endforeach</ul>
         </div>
     @endif
 
-    {{-- STATUS PENGAJUAN --}}
-    @if($activeApplication)
-        <article class="va-card">
-            <h3 class="va-section-title">
-                {{ $isVenueAdmin ? 'Status Pengajuan Cabang/Venue Baru' : 'Status Pengajuan Terakhir' }}
-            </h3>
+    {{-- STATUS CARDS --}}
+    @if($hasPendingApplication)
+        <div class="va-card" style="border-color:#fde68a;background:#fffbeb">
+            <h3 class="va-section-title"><i class="fa-solid fa-clock" style="color:#d97706"></i> Pengajuan Sedang Diverifikasi</h3>
+            <p class="va-section-sub" style="margin-bottom:0">Pengajuan venue Anda sedang menunggu pemeriksaan Superadmin. Anda akan mendapat notifikasi setelah ada keputusan.</p>
+        </div>
+    @elseif($isDraft)
+        <div class="va-card" style="border-color:#bfdbfe;background:#eff6ff">
+            <h3 class="va-section-title"><i class="fa-solid fa-file-pen" style="color:#2563eb"></i> Draft Tersimpan</h3>
+            <p class="va-section-sub" style="margin-bottom:0">Anda memiliki draft pengajuan yang belum dikirim. Lanjutkan pengisian formulir di bawah ini.</p>
+        </div>
+    @elseif($application && in_array($application->status, $approvedStatuses, true) && !$isVenueAdmin)
+        <div class="va-card" style="border-color:#bbf7d0;background:#f0fdf4">
+            <h3 class="va-section-title"><i class="fa-solid fa-circle-check" style="color:#16a34a"></i> Pengajuan Disetujui</h3>
+            <p class="va-section-sub" style="margin-bottom:0">Selamat! Pengajuan venue Anda telah disetujui. Anda sekarang dapat mengelola venue dari dashboard admin.</p>
+        </div>
+    @elseif($application && in_array($application->status, $rejectedStatuses, true))
+        <div class="va-card" style="border-color:#fecaca;background:#fef2f2">
+            <h3 class="va-section-title"><i class="fa-solid fa-circle-xmark" style="color:#dc2626"></i> Pengajuan Ditolak</h3>
+            <p class="va-section-sub">Catatan: {{ $application->admin_note ?? 'Tidak ada catatan.' }}</p>
+        </div>
+    @endif
 
-            <span class="va-status">
-                {{
-                    [
-                        'pending' => 'Menunggu Verifikasi',
-                        'revision' => 'Perlu Revisi',
-                        'approved' => 'Disetujui',
-                        'rejected' => 'Ditolak',
-                        'Perlu Revisi' => 'Perlu Revisi',
-                        'Disetujui' => 'Disetujui',
-                        'Ditolak' => 'Ditolak'
-                    ][$activeApplication->status] ?? $activeApplication->status
-                }}
-            </span>
-
-            <p><strong>{{ $activeApplication->venue_name }}</strong></p>
-            <p class="va-muted">{{ $activeApplication->address }}</p>
-
-            @if($activeApplication->admin_note)
-                <p>
-                    <strong>Catatan Superadmin:</strong>
-                    {{ $activeApplication->admin_note }}
-                </p>
+    {{-- LANDING / CTA --}}
+    <div id="vaLanding" style="{{ $showFormDefault || $hasPendingApplication ? 'display:none' : '' }}">
+        <div class="va-benefits">
+            <div class="va-benefit"><div class="ic"><i class="fa-solid fa-rocket"></i></div><h4>Gratis Buka Venue</h4><p>Pendaftaran mitra venue gratis tanpa biaya awal. Mulai terima booking lebih cepat.</p></div>
+            <div class="va-benefit"><div class="ic"><i class="fa-solid fa-users"></i></div><h4>Jangkauan Pelanggan</h4><p>Venue Anda ditemukan oleh pengguna ArenaSports yang aktif mencari lapangan.</p></div>
+            <div class="va-benefit"><div class="ic"><i class="fa-solid fa-calendar-check"></i></div><h4>Manajemen Booking</h4><p>Kelola jadwal, booking, open match, dan laporan dari satu dashboard.</p></div>
+            <div class="va-benefit"><div class="ic"><i class="fa-solid fa-shield-halved"></i></div><h4>Pembayaran Aman</h4><p>Dukungan pembayaran Midtrans dan tunai dengan pencatatan transaksi yang rapi.</p></div>
+        </div>
+        <div class="va-cta-card">
+            <div>
+                <h3>Siap jadi Mitra ArenaSports?</h3>
+                <p>Lengkapi data usaha, venue, dan dokumen pendukung. Proses verifikasi dilakukan oleh Superadmin.</p>
+            </div>
+            @if($canSubmit)
+                <button type="button" class="va-btn va-btn-primary" id="vaStartBtn"><i class="fa-solid fa-store"></i> Daftar sebagai Admin Venue</button>
+            @else
+                <span class="va-status">Menunggu verifikasi</span>
             @endif
+        </div>
+    </div>
 
-            @if($activeApplication->documents->isNotEmpty())
-                <div class="va-existing-docs">
-                    <strong>Dokumen yang sudah tersimpan:</strong>
-                    <ul>
-                        @foreach($activeApplication->documents as $document)
-                            <li>
-                                {{ $document->document_type }} —
-                                {{ $document->original_name }}
-                            </li>
-                        @endforeach
-                    </ul>
-                    @if($isRevision)
-                        <small>
-                            Dokumen yang sudah tersimpan dapat digunakan kembali.
-                            Unggah dokumen baru hanya jika ingin menggantinya atau menambah foto.
-                        </small>
-                    @endif
-                </div>
-            @endif
+    {{-- WIZARD FORM --}}
+    @if($canSubmit)
+    <div class="va-wizard {{ $showFormDefault ? 'show' : '' }}" id="vaWizard">
+        <div class="va-steps" id="vaSteps">
+            <div class="va-step active" data-step="1"><div class="num">1</div><div class="lbl">Identitas Pemohon</div></div>
+            <div class="va-step" data-step="2"><div class="num">2</div><div class="lbl">Data Usaha</div></div>
+            <div class="va-step" data-step="3"><div class="num">3</div><div class="lbl">Info Venue</div></div>
+            <div class="va-step" data-step="4"><div class="num">4</div><div class="lbl">Dokumen</div></div>
+            <div class="va-step" data-step="5"><div class="num">5</div><div class="lbl">Konfirmasi</div></div>
+        </div>
 
-            @if($activeApplication->histories->isNotEmpty())
-                <div class="va-muted">
-                    <strong>Riwayat:</strong>
-                    <ul>
-                        @foreach($activeApplication->histories as $history)
-                            <li>
-                                {{ $history->created_at?->format('d-m-Y H:i') }}
-                                —
-                                {{ $history->from_status ?: 'Baru' }}
-                                →
-                                {{ $history->to_status }}.
-                                {{ $history->note }}
-                            </li>
-                        @endforeach
-                    </ul>
-                </div>
-            @endif
-        </article>
-    @elseif($isVenueAdmin)
-        <article class="va-card" style="border-left: 4px solid #16834a; background: #f6fbf8;">
-            <div style="display:flex; align-items:center; gap:14px;">
-                <div style="width:42px; height:42px; border-radius:12px; background:#e2f4ea; color:#16834a; display:grid; place-items:center; font-size:18px; flex-shrink:0;">
-                    <i class="fa-solid fa-store"></i>
-                </div>
-                <div>
-                    <h4 style="margin:0; font-size:16px; color:#143e26; font-weight:750;">Pendaftaran Cabang / Venue Baru</h4>
-                    <p style="margin:4px 0 0; color:#537361; font-size:13px; line-height:1.5;">
-                        Sebagai Admin Venue, Anda dapat mendaftarkan venue atau cabang olahraga baru. Lengkapi formulir di bawah ini untuk diverifikasi oleh Superadmin.
-                    </p>
+        <form method="POST" action="{{ $isAdminFlow ? route('admin.venue-register.store') : route('user.venue-application.store') }}" enctype="multipart/form-data" id="vaForm">
+            @csrf
+            <input type="hidden" name="save_draft" id="saveDraftInput" value="0">
+            <input type="hidden" name="_show_form" value="1">
+            <div style="margin-bottom:14px;font-size:12px;color:#64748b"><span style="color:#dc2626">*</span> Wajib diisi</div>
+
+            {{-- STEP 1 --}}
+            <div class="va-panel active" data-panel="1">
+                <div class="va-card">
+                    <h3 class="va-section-title">Identitas Pemohon</h3>
+                    <p class="va-section-sub">Isi data diri pemohon yang bertanggung jawab atas pengajuan venue.</p>
+                    <div class="va-grid">
+                        <div class="va-field"><label>Nama Lengkap</label><input type="text" value="{{ $user->name }}" disabled><small>Nama diambil dari akun Anda.</small></div>
+                        <div class="va-field"><label>Email</label><input type="email" value="{{ $user->email }}" disabled></div>
+                        <div class="va-field"><label>No. Telepon Pemohon <span style="color:#dc2626">*</span></label><input type="text" name="applicant_phone" value="{{ old('applicant_phone', $sourceApp->applicant_phone ?? $user->phone ?? '') }}" placeholder="08xxxxxxxxxx" required></div>
+                        <div class="va-field"><label>No. Identitas (KTP/NIK) <small style="font-weight:400;color:#94a3b8">(Opsional)</small></label><input type="text" name="identity_number" value="{{ old('identity_number', $sourceApp->identity_number ?? '') }}" placeholder="Nomor KTP/NIK"></div>
+                        <div class="va-field"><label>Hubungan dengan Usaha <span style="color:#dc2626">*</span></label>
+                            <select name="applicant_relationship" id="applicant-relationship" required>
+                                <option value="">Pilih hubungan</option>
+                                <option value="owner" @selected(old('applicant_relationship', $sourceApp->applicant_relationship ?? '') === 'owner')>Pemilik Usaha</option>
+                                <option value="manager" @selected(old('applicant_relationship', $sourceApp->applicant_relationship ?? '') === 'manager')>Pengelola</option>
+                                <option value="representative" @selected(old('applicant_relationship', $sourceApp->applicant_relationship ?? '') === 'representative')>Perwakilan Resmi</option>
+                            </select>
+                        </div>
+                        <div class="va-field"><label>Alamat Pemilik/Pemohon <span style="color:#dc2626">*</span></label><input type="text" name="owner_address" value="{{ old('owner_address', $sourceApp->owner_address ?? '') }}" placeholder="Alamat lengkap pemohon" required></div>
+                    </div>
                 </div>
             </div>
-        </article>
-    @elseif($application && in_array($application->status, $approvedStatuses, true))
-        <article class="va-card">
-            <h3 class="va-section-title">Status Pengajuan Terakhir</h3>
-            <span class="va-status" style="background:#eaf7ee; color:#16804a;">Disetujui</span>
-            <p><strong>{{ $application->venue_name }}</strong></p>
-            <p class="va-muted">{{ $application->address }}</p>
-            <p class="va-muted" style="margin-top:10px;">
-                Pengajuan venue Anda telah disetujui. Akun Anda telah aktif sebagai Admin Venue.
-            </p>
-        </article>
-    @endif
 
-    {{-- FORM HANYA UNTUK PENGAJUAN BARU, REVISI, ATAU DITOLAK --}}
-    @if($canSubmit)
-
-        <form
-            method="POST"
-            action="{{ ($isAdminFlow ?? false) ? route('admin.venue-register.store') : route('user.venue-application.store') }}"
-            enctype="multipart/form-data"
-        >
-            @csrf
-
-            {{-- 1. IDENTITAS PEMOHON --}}
-            <section class="va-card">
-                <h3 class="va-section-title">1. Identitas Pemohon</h3>
-
-                <div class="va-grid">
-
-                    <div class="va-field">
-                        <label>Nama pemohon</label>
-                        <input value="{{ $user->name }}" readonly>
-                    </div>
-
-                    <div class="va-field">
-                        <label>Email akun</label>
-                        <input value="{{ $user->email }}" readonly>
-                    </div>
-
-                    <div class="va-field">
-                        <label>Nomor WhatsApp pemohon</label>
-                        <input
-                            name="applicant_phone"
-                            value="{{ old('applicant_phone', $application->applicant_phone ?? $user->phone) }}"
-                            maxlength="30"
-                            required
-                        >
-                    </div>
-
-                    <div class="va-field">
-                        <label>
-                            Hubungan pemohon dengan usaha
-                            <span class="va-required-note">*</span>
-                        </label>
-
-                        <select
-                            name="applicant_relationship"
-                            id="applicant-relationship"
-                            data-has-existing="{{ $hasAuthorizationDocument ? '1' : '0' }}"
-                            required
-                        >
-                            <option value="">Pilih hubungan dengan usaha</option>
-
-                            <option
-                                value="owner"
-                                @selected(old('applicant_relationship', $application->applicant_relationship ?? '') === 'owner')
-                            >
-                                Pemilik usaha
-                            </option>
-
-                            <option
-                                value="manager"
-                                @selected(old('applicant_relationship', $application->applicant_relationship ?? '') === 'manager')
-                            >
-                                Pengelola usaha
-                            </option>
-
-                            <option
-                                value="representative"
-                                @selected(old('applicant_relationship', $application->applicant_relationship ?? '') === 'representative')
-                            >
-                                Perwakilan pemilik usaha
-                            </option>
-                        </select>
-
-                        <small>
-                            Jika kamu bukan pemilik usaha, lampirkan surat kuasa atau surat penunjukan.
-                        </small>
-                    </div>
-
-                    <div class="va-field full" id="authorization-field">
-                        <label>
-                            Surat kuasa atau surat penunjukan
-                            <span class="va-required-note" id="authorization-required">*</span>
-                        </label>
-
-                        <input
-                            type="file"
-                            name="authorization_document"
-                            id="authorization-document"
-                            class="js-scan-input"
-                            accept=".pdf,.jpg,.jpeg,.png"
-                            data-has-existing="{{ $hasAuthorizationDocument ? '1' : '0' }}"
-                        >
-
-                        <small id="authorization-help">
-                            Wajib untuk pengelola atau perwakilan usaha.
-                            PDF, JPG, atau PNG. Maksimal 5 MB.
-                        </small>
-                    </div>
-
-                    <div class="va-field">
-                        <label>
-                            Foto KTP atau identitas resmi
-                            <span class="va-required-note">*</span>
-                        </label>
-
-                        <input
-                            type="file"
-                            name="identity_document"
-                            class="js-scan-input"
-                            accept=".pdf,.jpg,.jpeg,.png"
-                            @if(!$hasIdentityDocument) required @endif
-                        >
-
-                        <small>
-                            PDF, JPG, atau PNG. Maksimal 5 MB.
-                            @if($hasIdentityDocument)
-                                Kosongkan jika tidak ingin mengganti dokumen sebelumnya.
-                            @endif
-                        </small>
-                    </div>
-
-                </div>
-            </section>
-
-                        {{-- 2. DATA USAHA --}}
-            <section class="va-card">
-                <h3 class="va-section-title">2. Data Usaha</h3>
-
-                <p class="va-muted" style="font-size:13px;margin-top:-6px">
-                    Data perusahaan bersifat opsional untuk venue perorangan. Pilih jenis usaha terlebih dahulu.
-                </p>
-
-                <div class="va-grid">
-
-                    <div class="va-field">
-                        <label>
-                            Jenis usaha <span class="va-required-note">*</span>
-                        </label>
-                        <select name="entity_type" id="entity-type" required>
-                            <option value="">Pilih jenis usaha</option>
-                            <option value="Perorangan" @selected($selectedEntityType === 'Perorangan')>Perorangan</option>
-                            <option value="Badan Usaha" @selected($selectedEntityType === 'Badan Usaha')>Badan Usaha</option>
-                        </select>
-                        <small>Pilih Perorangan jika venue tidak dimiliki perusahaan berbadan hukum.</small>
-                    </div>
-
-                    <div class="va-field js-company-field">
-                        <label>Jenis badan usaha</label>
-                        <select name="business_type" id="business-type">
-                            <option value="">Pilih jenis badan usaha</option>
-                            @foreach(['CV','PT','Koperasi','Yayasan','Lainnya'] as $type)
-                                <option value="{{ $type }}" @selected($selectedBusinessType === $type)>{{ $type }}</option>
-                            @endforeach
-                        </select>
-                        <small>Wajib untuk badan usaha.</small>
-                    </div>
-
-                    <div class="va-field js-company-field">
-                        <label>Nama perusahaan / badan usaha</label>
-                        <input
-                            name="company_name"
-                            value="{{ old('company_name', $sourceApp->company_name ?? $companySource->company_name ?? '') }}"
-                            maxlength="180"
-                            placeholder="Contoh: PT Arena Sports Indonesia"
-                        >
-                    </div>
-
-                    <div class="va-field js-company-field">
-                        <label>Nomor NIB / izin usaha (opsional)</label>
-                        <input
-                            name="nib"
-                            value="{{ old('nib', $sourceApp->nib ?? $companySource->nib ?? '') }}"
-                            maxlength="100"
-                            placeholder="Isi jika tersedia"
-                        >
-                    </div>
-
-                    <div class="va-field js-company-field">
-                        <label>Telepon perusahaan</label>
-                        <input
-                            name="company_phone"
-                            value="{{ old('company_phone', $sourceApp->company_phone ?? $companySource->company_phone ?? '') }}"
-                            maxlength="30"
-                        >
-                    </div>
-
-                    <div class="va-field">
-                        <label>Kota</label>
-                        <input name="city" value="{{ old('city', $sourceApp->city ?? '') }}" required maxlength="100">
-                    </div>
-
-                    <div class="va-field">
-                        <label>Provinsi</label>
-                        <input name="province" value="{{ old('province', $sourceApp->province ?? '') }}" required maxlength="100">
-                    </div>
-
-                    <div class="va-field full">
-                        <label>Alamat pemilik usaha <span class="va-required-note">*</span></label>
-                        <textarea name="owner_address" rows="2" required>{{ old('owner_address', $sourceApp->owner_address ?? '') }}</textarea>
-                        <small>Alamat ini terpisah dari alamat venue.</small>
-                    </div>
-
-                    <div class="va-field">
-                        <label>Nomor identitas pemilik (NIK, opsional)</label>
-                        <input name="identity_number" value="{{ old('identity_number', $sourceApp->identity_number ?? '') }}" maxlength="80">
-                    </div>
-
-                    <div class="va-field full js-company-field">
-                        <label>Alamat perusahaan</label>
-                        <textarea name="company_address" rows="2">{{ old('company_address', $sourceApp->company_address ?? $companySource->company_address ?? '') }}</textarea>
-                        <small>Alamat kantor/usaha. Berbeda dengan alamat venue.</small>
-                    </div>
-
-                    <div class="va-field full js-company-field">
-                        <label>Deskripsi perusahaan (opsional)</label>
-                        <textarea name="company_description" rows="2">{{ old('company_description', $sourceApp->company_description ?? $companySource->company_description ?? '') }}</textarea>
-                    </div>
-
-                </div>
-            </section>
-
-{{-- 3. INFORMASI VENUE --}}
-            <section class="va-card">
-                <h3 class="va-section-title">3. Informasi Venue</h3>
-
-                <div class="va-grid">
-
-                    <div class="va-field">
-                        <label>
-                            Nama venue <span class="va-required-note">*</span>
-                        </label>
-                        <input
-                            name="venue_name"
-                            value="{{ old('venue_name', $application->venue_name ?? '') }}"
-                            maxlength="150"
-                            required
-                        >
-                    </div>
-
-                    <div class="va-field">
-                        <label>Jam buka (opsional)</label>
-                        <input type="time" name="opening_time" value="{{ $openingTime }}">
-                        <small>Kosongkan jika belum ditentukan. Jam dipakai untuk validasi booking.</small>
-                    </div>
-
-                    <div class="va-field">
-                        <label>Jam tutup (opsional)</label>
-                        <input type="time" name="closing_time" value="{{ $closingTime }}">
-                    </div>
-
-                    <div class="va-field full">
-                        <label>Hari operasional</label>
-                        <div class="va-sports">
-                            @foreach(['Senin','Selasa','Rabu','Kamis','Jumat','Sabtu','Minggu'] as $day)
-                                <label>
-                                    <input type="checkbox" name="operating_days[]" value="{{ $day }}" @checked(in_array($day, $selectedOperatingDays, true))>
-                                    {{ $day }}
-                                </label>
-                            @endforeach
+            {{-- STEP 2 --}}
+            <div class="va-panel" data-panel="2">
+                <div class="va-card">
+                    <h3 class="va-section-title">Data Usaha</h3>
+                    <p class="va-section-sub">Informasi badan usaha atau usaha perorangan yang mengelola venue.</p>
+                    <div class="va-grid">
+                        <div class="va-field"><label>Jenis Usaha <span style="color:#dc2626">*</span></label>
+                            <select name="entity_type" id="entity-type" required>
+                                <option value="">Pilih jenis usaha</option>
+                                <option value="Perorangan" @selected($selectedEntityType === 'Perorangan')>Perorangan</option>
+                                <option value="Badan Usaha" @selected($selectedEntityType === 'Badan Usaha')>Badan Usaha</option>
+                            </select>
                         </div>
-                        <small>Kosongkan untuk dianggap beroperasi setiap hari.</small>
-                    </div>
-
-                    <div class="va-field">
-                        <label>
-                            Nomor telepon venue <span class="va-required-note">*</span>
-                        </label>
-                        <input
-                            name="contact_phone"
-                            value="{{ old('contact_phone', $application->contact_phone ?? '') }}"
-                            maxlength="30"
-                            required
-                        >
-                    </div>
-
-                    <div class="va-field full">
-                        <label>
-                            Alamat lengkap venue <span class="va-required-note">*</span>
-                        </label>
-                        <textarea
-                            name="address"
-                            rows="3"
-                            maxlength="1000"
-                            required
-                        >{{ old('address', $application->address ?? '') }}</textarea>
-                    </div>
-
-                    <div class="va-field full">
-                        <label>Link lokasi Google Maps</label>
-                        <input
-                            type="url"
-                            name="google_maps_url"
-                            value="{{ old('google_maps_url', $application->google_maps_url ?? '') }}"
-                            placeholder="https://maps.google.com/..."
-                        >
-                    </div>
-
-                    <div class="va-field">
-                        <label>Latitude (opsional)</label>
-                        <input
-                            type="number"
-                            step="any"
-                            name="latitude"
-                            value="{{ old('latitude', $application->latitude ?? '') }}"
-                        >
-                    </div>
-
-                    <div class="va-field">
-                        <label>Longitude (opsional)</label>
-                        <input
-                            type="number"
-                            step="any"
-                            name="longitude"
-                            value="{{ old('longitude', $application->longitude ?? '') }}"
-                        >
-                    </div>
-
-                    <div class="va-field full">
-                        <label>
-                            Deskripsi singkat venue
-                            <span class="va-required-note">*</span>
-                        </label>
-                        <textarea
-                            name="description"
-                            rows="4"
-                            maxlength="3000"
-                            placeholder="Ceritakan keunggulan venue, fasilitas, area parkir, ruang ganti, dan informasi lain yang penting bagi penyewa."
-                            required
-                        >{{ old('description', $application->description ?? '') }}</textarea>
-                        <small>Jumlah lapangan akan dihitung otomatis setelah lapangan ditambahkan.</small>
-                    </div>
-
-                    {{-- JENIS OLAHRAGA --}}
-                    <div class="va-field full">
-                        <label>
-                            Jenis olahraga yang tersedia
-                            <span class="va-required-note">*</span>
-                        </label>
-
-                        <div class="va-sports">
-                            @foreach(['Badminton','Futsal'] as $sport)
-                                <label>
-                                    <input
-                                        type="checkbox"
-                                        name="sports[]"
-                                        value="{{ $sport }}"
-                                        @checked(in_array($sport, $sportsValues, true))
-                                    >
-                                    {{ $sport }}
-                                </label>
-                            @endforeach
+                        <div class="va-field js-company-field"><label>Jenis Badan Usaha <span style="color:#dc2626">*</span></label>
+                            <select name="business_type">
+                                <option value="">Pilih jenis badan usaha</option>
+                                @foreach(['PT','CV','UD','Firma','Koperasi','Yayasan','Lainnya'] as $bt)
+                                    <option value="{{ $bt }}" @selected($selectedBusinessType === $bt)>{{ $bt }}</option>
+                                @endforeach
+                            </select>
                         </div>
-
-                        <small>Pilih minimal satu jenis olahraga.</small>
+                        <div class="va-field js-company-field"><label>Nama Perusahaan / Usaha <span style="color:#dc2626">*</span></label><input type="text" name="company_name" value="{{ old('company_name', $sourceApp->company_name ?? $companySource->company_name ?? '') }}" placeholder="Nama perusahaan"></div>
+                        <div class="va-field js-company-field"><label>NIB / Izin Usaha <small style="font-weight:400;color:#94a3b8">(Opsional)</small></label><input type="text" name="nib" value="{{ old('nib', $sourceApp->nib ?? '') }}" placeholder="Nomor NIB"></div>
+                        <div class="va-field js-company-field"><label>Telepon Perusahaan <span style="color:#dc2626">*</span></label><input type="text" name="company_phone" value="{{ old('company_phone', $sourceApp->company_phone ?? '') }}" placeholder="Telepon perusahaan"></div>
+                        <div class="va-field js-company-field full"><label>Alamat Perusahaan <span style="color:#dc2626">*</span></label><textarea name="company_address" rows="2" placeholder="Alamat perusahaan">{{ old('company_address', $sourceApp->company_address ?? '') }}</textarea></div>
+                        <div class="va-field js-company-field full"><label>Deskripsi Usaha <small style="font-weight:400;color:#94a3b8">(Opsional)</small></label><textarea name="company_description" rows="2" placeholder="Deskripsi singkat usaha">{{ old('company_description', $sourceApp->company_description ?? '') }}</textarea></div>
                     </div>
+                </div>
+            </div>
 
-                    {{-- FASILITAS DINAMIS --}}
-                    <div class="va-field full">
-
-                        <label>Fasilitas venue</label>
-
-                        <small>
-                            Tambahkan fasilitas yang tersedia di venue.
-                            Kamu dapat menambah atau menghapus fasilitas sesuai kebutuhan.
-                        </small>
-
-                        <div class="va-facility-list" id="facility-list">
-
-                            @foreach($facilityValues as $facility)
-                                <div class="va-facility-row">
-
-                                    <input
-                                        type="text"
-                                        name="facilities[]"
-                                        value="{{ $facility }}"
-                                        placeholder="Contoh: Parkir motor"
-                                        maxlength="80"
-                                        required
-                                    >
-
-                                    <button
-                                        type="button"
-                                        class="va-remove-facility"
-                                        title="Hapus fasilitas"
-                                        onclick="removeFacility(this)"
-                                    >
-                                        <i class="fa-solid fa-trash"></i>
-                                    </button>
-
-                                </div>
-                            @endforeach
-
+            {{-- STEP 3 --}}
+            <div class="va-panel" data-panel="3">
+                <div class="va-card">
+                    <h3 class="va-section-title">Informasi Venue</h3>
+                    <p class="va-section-sub">Detail venue yang akan didaftarkan di ArenaSports.</p>
+                    <div class="va-grid">
+                        <div class="va-field full"><label>Nama Venue <span style="color:#dc2626">*</span></label><input type="text" name="venue_name" value="{{ old('venue_name', $sourceApp->venue_name ?? '') }}" placeholder="Contoh: Arena Futsal Jaya" required></div>
+                        <div class="va-field"><label>Provinsi <span style="color:#dc2626">*</span></label>
+                            <select name="province" id="provinceSelect" data-selected="{{ $selectedProvince }}" required><option value="">Pilih provinsi</option></select>
                         </div>
-
-                        <button
-                            type="button"
-                            class="va-add-facility"
-                            id="add-facility"
-                        >
-                            <i class="fa-solid fa-plus"></i>
-                            Tambah Fasilitas
-                        </button>
-
+                        <div class="va-field"><label>Kota / Kabupaten <span style="color:#dc2626">*</span></label>
+                            <select name="city" id="citySelect" data-selected="{{ $selectedCity }}" required><option value="">Pilih provinsi dulu</option></select>
+                        </div>
+                        <div class="va-field full"><label>Alamat Lengkap Venue <span style="color:#dc2626">*</span></label><textarea name="address" rows="2" placeholder="Alamat lengkap venue" required>{{ old('address', $sourceApp->address ?? '') }}</textarea></div>
+                        <div class="va-field"><label>No. Telepon Venue <span style="color:#dc2626">*</span></label><input type="text" name="contact_phone" value="{{ old('contact_phone', $sourceApp->contact_phone ?? '') }}" placeholder="08xxxxxxxxxx" required></div>
+                        <div class="va-field"><label>Link Google Maps <small style="font-weight:400;color:#94a3b8">(Opsional jika isi koordinat)</small></label><input type="url" name="google_maps_url" value="{{ old('google_maps_url', $sourceApp->google_maps_url ?? '') }}" placeholder="https://maps.google.com/..."></div>
+                        <div class="va-field"><label>Latitude <small style="font-weight:400;color:#94a3b8">(Opsional)</small></label><input type="text" name="latitude" value="{{ old('latitude', $sourceApp->latitude ?? '') }}" placeholder="-6.200000"></div>
+                        <div class="va-field"><label>Longitude <small style="font-weight:400;color:#94a3b8">(Opsional)</small></label><input type="text" name="longitude" value="{{ old('longitude', $sourceApp->longitude ?? '') }}" placeholder="106.816666"></div>
+                        <div class="va-field"><label>Jam Buka <span style="color:#dc2626">*</span></label><input type="time" name="opening_time" value="{{ $openingTime }}" required></div>
+                        <div class="va-field"><label>Jam Tutup <span style="color:#dc2626">*</span></label><input type="time" name="closing_time" value="{{ $closingTime }}" required></div>
+                        <div class="va-field full"><label>Hari Operasional <span style="color:#dc2626">*</span></label>
+                            <div class="va-check-grid">
+                                @foreach(['Senin','Selasa','Rabu','Kamis','Jumat','Sabtu','Minggu'] as $day)
+                                    <label class="va-check"><input type="checkbox" name="operating_days[]" value="{{ $day }}" @checked(in_array($day, $selectedOperatingDays, true))> {{ $day }}</label>
+                                @endforeach
+                            </div>
+                        </div>
+                        <div class="va-field full"><label>Cabang Olahraga <span style="color:#dc2626">*</span></label>
+                            <div class="va-sports">
+                                @foreach(['Futsal','Badminton','Basket','Voli','Mini Soccer','Tenis','Padel'] as $sport)
+                                    <label><input type="checkbox" name="sports[]" value="{{ $sport }}" @checked(in_array($sport, $sportsValues, true))> {{ $sport }}</label>
+                                @endforeach
+                            </div>
+                        </div>
+                        <div class="va-field full"><label>Deskripsi Venue <span style="color:#dc2626">*</span></label><textarea name="description" rows="3" placeholder="Ceritakan keunggulan venue Anda" required>{{ old('description', $sourceApp->description ?? '') }}</textarea></div>
+                        <div class="va-field"><label>Status Kepemilikan Tempat <span style="color:#dc2626">*</span></label>
+                            <select name="ownership_type" id="ownership-type" required>
+                                <option value="">Pilih status</option>
+                                <option value="Milik Sendiri" @selected($selectedOwnership === 'Milik Sendiri')>Milik Sendiri</option>
+                                <option value="Sewa" @selected($selectedOwnership === 'Sewa')>Sewa</option>
+                            </select>
+                        </div>
+                        <div class="va-field full"><label>Fasilitas <span style="color:#dc2626">*</span></label>
+                            <div class="va-facility-list" id="facility-list">
+                                @foreach($facilityValues as $fac)
+                                    <div class="va-facility-row">
+                                        <input type="text" name="facilities[]" value="{{ $fac }}" maxlength="80" placeholder="Nama fasilitas">
+                                        <button type="button" class="va-remove-facility" onclick="removeFacility(this)"><i class="fa-solid fa-trash"></i></button>
+                                    </div>
+                                @endforeach
+                            </div>
+                            <button type="button" class="va-add-facility" id="add-facility"><i class="fa-solid fa-plus"></i> Tambah Fasilitas</button>
+                        </div>
                     </div>
-
                 </div>
-            </section>
+            </div>
 
-            {{-- 4. KEPEMILIKAN TEMPAT --}}
-            <section class="va-card">
-                <h3 class="va-section-title">4. Status Kepemilikan Tempat</h3>
-
-                <div class="va-grid">
-
-                    <div class="va-field">
-                        <label>
-                            Status tempat <span class="va-required-note">*</span>
-                        </label>
-
-                        <select name="ownership_type" id="ownership-type" required>
-                            <option value="">Pilih status kepemilikan</option>
-
-                            <option
-                                value="Milik Sendiri"
-                                @selected($selectedOwnership === 'Milik Sendiri')
-                            >
-                                Milik sendiri
-                            </option>
-
-                            <option
-                                value="Sewa"
-                                @selected($selectedOwnership === 'Sewa')
-                            >
-                                Tempat sewa
-                            </option>
-                        </select>
+            {{-- STEP 4 --}}
+            <div class="va-panel" data-panel="4">
+                <div class="va-card">
+                    <h3 class="va-section-title">Dokumen & Foto</h3>
+                    <p class="va-section-sub">Unggah dokumen pendukung. File PDF/JPG/PNG, maksimal 5MB per file. Foto venue bisa beberapa file.</p>
+                    <div class="va-grid">
+                        <div class="va-field"><label>Dokumen Identitas Pemohon @if(!$hasIdentityDocument)<span style="color:#dc2626">*</span>@endif</label>
+                            <input type="file" name="identity_document" class="js-scan-input" accept=".pdf,.jpg,.jpeg,.png" {{ $hasIdentityDocument ? '' : '' }}>
+                            <small>{{ $hasIdentityDocument ? 'Dokumen identitas sudah tersimpan. Unggah baru hanya jika ingin mengganti.' : 'KTP/Paspor/SIM pemilik atau penanggung jawab.' }}</small>
+                        </div>
+                        <div class="va-field" id="ownership-field"><label>Bukti Kepemilikan <span id="ownership-required" style="color:#dc2626">*</span></label>
+                            <input type="file" name="ownership_document" id="ownership-document" class="js-scan-input" accept=".pdf,.jpg,.jpeg,.png" data-has-existing="{{ $hasOwnershipDocument ? '1' : '0' }}">
+                            <small id="ownership-help">Wajib jika venue milik sendiri.</small>
+                        </div>
+                        <div class="va-field" id="lease-field"><label>Perjanjian Sewa <span id="lease-required" style="color:#dc2626">*</span></label>
+                            <input type="file" name="lease_document" id="lease-document" class="js-scan-input" accept=".pdf,.jpg,.jpeg,.png" data-has-existing="{{ $hasLeaseDocument ? '1' : '0' }}">
+                            <small id="lease-help">Wajib jika venue sewa.</small>
+                        </div>
+                        <div class="va-field" id="authorization-field"><label>Surat Kuasa / Penunjukan <span id="authorization-required" style="color:#dc2626">*</span></label>
+                            <input type="file" name="authorization_document" id="authorization-document" class="js-scan-input" accept=".pdf,.jpg,.jpeg,.png" data-has-existing="{{ $hasAuthorizationDocument ? '1' : '0' }}">
+                            <small id="authorization-help">Wajib jika pemohon pengelola/perwakilan.</small>
+                        </div>
+                        <div class="va-field"><label>NIB / Izin Usaha <small style="font-weight:400;color:#94a3b8">(Opsional)</small></label>
+                            <input type="file" name="business_license" class="js-scan-input" accept=".pdf,.jpg,.jpeg,.png">
+                            <small>Unggah jika memiliki NIB atau izin usaha.</small>
+                        </div>
+                        <div class="va-field"><label>Foto Tampak Depan Venue @if(!$hasExteriorPhoto)<span style="color:#dc2626">*</span>@endif</label>
+                            <input type="file" name="venue_exterior_photo[]" class="js-scan-input" accept=".jpg,.jpeg,.png" multiple data-has-existing="{{ $hasExteriorPhoto ? '1' : '0' }}">
+                            <small>{{ $hasExteriorPhoto ? 'Foto sudah tersimpan. Unggah baru untuk menambah/mengganti.' : 'Minimal 1 foto tampak depan venue.' }}</small>
+                        </div>
+                        <div class="va-field"><label>Foto Bagian Dalam Venue @if(!$hasInteriorPhoto)<span style="color:#dc2626">*</span>@endif</label>
+                            <input type="file" name="venue_interior_photo[]" class="js-scan-input" accept=".jpg,.jpeg,.png" multiple data-has-existing="{{ $hasInteriorPhoto ? '1' : '0' }}">
+                            <small>{{ $hasInteriorPhoto ? 'Foto sudah tersimpan. Unggah baru untuk menambah/mengganti.' : 'Minimal 1 foto bagian dalam/fasilitas venue.' }}</small>
+                        </div>
                     </div>
-
-                    <div class="va-field">
-                        <label id="ownership-label">
-                            Bukti kepemilikan tempat
-                        </label>
-
-                        <input
-                            type="file"
-                            name="ownership_document"
-                            id="ownership-document"
-                            class="js-scan-input"
-                            accept=".pdf,.jpg,.jpeg,.png"
-                            data-has-existing="{{ $hasOwnershipDocument ? '1' : '0' }}"
-                        >
-
-                        <small id="ownership-help">
-                            Pilih status tempat terlebih dahulu.
-                        </small>
-                    </div>
-
-                    <div class="va-field full">
-                        <label>Surat perjanjian sewa (khusus tempat sewa)</label>
-
-                        <input
-                            type="file"
-                            name="lease_document"
-                            id="lease-document"
-                            class="js-scan-input"
-                            accept=".pdf,.jpg,.jpeg,.png"
-                            data-has-existing="{{ $hasLeaseDocument ? '1' : '0' }}"
-                        >
-
-                        <small id="lease-help">
-                            Wajib jika status tempat adalah sewa.
-                            Jika milik sendiri, bagian ini tidak perlu diisi.
-                        </small>
-                    </div>
-
-                    <div class="va-field full">
-                        <label>NIB atau izin usaha (jika tersedia)</label>
-
-                        <input
-                            type="file"
-                            name="business_license"
-                            class="js-scan-input"
-                            accept=".pdf,.jpg,.jpeg,.png"
-                        >
-
-                        <small>
-                            Dokumen pendukung tambahan, tidak wajib.
-                            Maksimal 5 MB.
-                        </small>
-                    </div>
-
                 </div>
-            </section>
+            </div>
 
-            {{-- 5. FOTO VENUE --}}
-            <section class="va-card">
-                <h3 class="va-section-title">5. Foto Kondisi Venue</h3>
-
-                <div class="va-docs">
-
-                    <div class="va-field">
-                        <label>
-                            Foto tampak depan venue
-                            <span class="va-required-note">*</span>
-                        </label>
-
-                        <input
-                            type="file"
-                            name="venue_exterior_photo"
-                            class="js-scan-input"
-                            accept="image/jpeg,image/png,image/webp"
-                            @if(!$hasExteriorPhoto) required @endif
-                        >
-
-                        <small>
-                            Foto papan nama atau tampak depan lokasi. Maksimal 5 MB.
-                            @if($hasExteriorPhoto)
-                                Kosongkan jika foto sebelumnya masih berlaku.
-                            @endif
-                        </small>
+            {{-- STEP 5 --}}
+            <div class="va-panel" data-panel="5">
+                <div class="va-card">
+                    <h3 class="va-section-title">Konfirmasi & Kirim</h3>
+                    <p class="va-section-sub">Periksa kembali data Anda sebelum mengirim pengajuan ke Superadmin.</p>
+                    <div class="va-alert" style="background:#f8fafc;border-color:#e2e8f0;color:#334155">
+                        <strong>Ringkasan:</strong>
+                        <div id="vaSummary" style="margin-top:10px;font-size:13px;line-height:1.8;color:#475569"></div>
                     </div>
-
-                    <div class="va-field">
-                        <label>
-                            Foto bagian dalam venue
-                            <span class="va-required-note">*</span>
-                        </label>
-
-                        <input
-                            type="file"
-                            name="venue_interior_photo"
-                            class="js-scan-input"
-                            accept="image/jpeg,image/png,image/webp"
-                            @if(!$hasInteriorPhoto) required @endif
-                        >
-
-                        <small>
-                            Foto area utama di dalam tempat olahraga. Maksimal 5 MB.
-                            @if($hasInteriorPhoto)
-                                Kosongkan jika foto sebelumnya masih berlaku.
-                            @endif
-                        </small>
-                    </div>
-
+                    <label class="va-check" style="margin-top:14px;background:#fff">
+                        <input type="checkbox" name="accepted_terms" value="1" {{ old('accepted_terms') ? 'checked' : '' }} required>
+                        <span>Saya menyatakan bahwa data yang diisi benar dan saya bertanggung jawab atas pengajuan venue ini.</span>
+                    </label>
                 </div>
+            </div>
 
-                <p class="va-muted" style="font-size:12px;margin:10px 0 0">
-                    <i class="fa-solid fa-circle-info"></i>
-                    Foto fasilitas dan area lapangan dapat ditambahkan oleh pengelola setelah pengajuan disetujui.
-                </p>
-            </section>
-
-            {{-- 6. PERNYATAAN TANGGUNG JAWAB --}}
-            <section class="va-card">
-
-                <h3 class="va-section-title">6. Pernyataan dan Persetujuan</h3>
-
-                <p class="va-muted" style="font-size:13px">
-                    Dengan mengirim pengajuan, pemohon menyatakan bahwa:
-                </p>
-
-                <ul class="va-muted" style="font-size:13px;line-height:1.8;padding-left:20px">
-                    <li>Seluruh informasi dan dokumen yang diberikan adalah benar dan dapat dipertanggungjawabkan.</li>
-                    <li>Pemohon memiliki hak atau izin yang sah untuk mengajukan pengelolaan venue tersebut.</li>
-                    <li>Pemohon bersedia bertanggung jawab atas keabsahan dokumen dan informasi yang disampaikan.</li>
-                    <li>Pemohon memahami bahwa Superadmin berhak memeriksa, meminta revisi, atau menolak pengajuan.</li>
-                </ul>
-
-                <label class="va-terms">
-                    <input
-                        type="checkbox"
-                        name="accepted_terms"
-                        value="1"
-                        @checked(old('accepted_terms'))
-                        required
-                    >
-
-                    <span>
-                        Saya telah membaca, memahami, dan menyetujui seluruh pernyataan tanggung jawab di atas.
-                        <span class="va-required-note">*</span>
-                    </span>
-                </label>
-
-                <button type="submit" class="btn-ui btn-green {{ ($isAdminFlow ?? false) ? '' : 'u-btn' }}" style="width:100%;margin-top:20px;padding:14px 20px;font-size:15px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:10px;cursor:pointer;">
-                    <i class="fa-solid fa-paper-plane"></i>
-                    {{ $isRevision ? 'Kirim Ulang Pengajuan Setelah Revisi' : (($isNewVenueBranch ?? false) ? 'Kirim Pengajuan Venue Baru untuk Diverifikasi' : 'Kirim Pengajuan untuk Diverifikasi') }}
-                </button>
-
-            </section>
-
+            <div class="va-nav">
+                <button type="button" class="va-btn va-btn-ghost" id="vaPrev" style="visibility:hidden"><i class="fa-solid fa-arrow-left"></i> Sebelumnya</button>
+                <div class="va-nav-right">
+                    <button type="submit" class="va-btn va-btn-ghost" id="vaDraftBtn"><i class="fa-solid fa-floppy-disk"></i> Simpan Draft</button>
+                    <button type="button" class="va-btn va-btn-primary" id="vaNext">Selanjutnya <i class="fa-solid fa-arrow-right"></i></button>
+                    <button type="submit" class="va-btn va-btn-primary" id="vaSubmitBtn" style="display:none"><i class="fa-solid fa-paper-plane"></i> Kirim Pengajuan</button>
+                </div>
+            </div>
         </form>
-
-    @else
-
-        <section class="va-card">
-            @if($application && in_array($application->status, $approvedStatuses, true))
-                <p class="va-muted">
-                    Pengajuan venue kamu telah disetujui.
-                    Kamu sudah dapat menggunakan akses Admin Venue.
-                </p>
-            @else
-                <p class="va-muted">
-                    Pengajuan masih menunggu proses verifikasi Superadmin.
-                    Kamu belum dapat mengirim pengajuan baru.
-                </p>
-            @endif
-        </section>
-
+    </div>
     @endif
-
 </div>
 
-@push('scripts')
+<script src="{{ asset('js/id-regions.js') }}"></script>
 <script>
-document.addEventListener('DOMContentLoaded', function () {
+function vaInit() {
+    const landing = document.getElementById('vaLanding');
+    const wizard = document.getElementById('vaWizard');
+    const startBtn = document.getElementById('vaStartBtn');
+    const form = document.getElementById('vaForm');
+    if (startBtn) startBtn.addEventListener('click', () => { landing.style.display='none'; wizard.classList.add('show'); window.scrollTo({top:wizard.offsetTop-100,behavior:'smooth'}); });
 
-    /* ==================================
-       STATUS KEPEMILIKAN TEMPAT
-    ================================== */
-
-    const type = document.getElementById('ownership-type');
-    const ownership = document.getElementById('ownership-document');
-    const lease = document.getElementById('lease-document');
-    const label = document.getElementById('ownership-label');
-    const help = document.getElementById('ownership-help');
-    const leaseHelp = document.getElementById('lease-help');
-
-    function updateOwnershipFields() {
-
-        if (!type || !ownership || !lease) return;
-
-        const isOwn = type.value === 'Milik Sendiri';
-        const isRent = type.value === 'Sewa';
-
-        const hasOwnership = ownership.dataset.hasExisting === '1';
-        const hasLease = lease.dataset.hasExisting === '1';
-
-        ownership.required = isOwn && !hasOwnership;
-        lease.required = isRent && !hasLease;
-
-        ownership.disabled = !isOwn;
-        lease.disabled = !isRent;
-
-        if (label) {
-            label.textContent = isOwn
-                ? 'Bukti kepemilikan tempat *'
-                : 'Bukti kepemilikan (tidak diperlukan untuk tempat sewa)';
-        }
-
-        if (help) {
-            help.textContent = isOwn
-                ? (hasOwnership
-                    ? 'Dokumen kepemilikan sebelumnya sudah tersimpan. Unggah hanya jika ingin menambahkan dokumen baru.'
-                    : 'Unggah sertifikat, bukti kepemilikan, atau dokumen sah lain. Maksimal 5 MB.')
-                : 'Pilih status tempat milik sendiri untuk mengisi bagian ini.';
-        }
-
-        if (leaseHelp) {
-            leaseHelp.textContent = isRent
-                ? (hasLease
-                    ? 'Perjanjian sewa sebelumnya sudah tersimpan. Unggah hanya jika ingin menambahkan dokumen baru.'
-                    : 'Wajib untuk tempat sewa. Maksimal 5 MB.')
-                : 'Pilih status tempat sewa untuk mengisi bagian ini.';
-        }
+    // Wizard
+    const panels = Array.from(document.querySelectorAll('.va-panel'));
+    const steps = Array.from(document.querySelectorAll('.va-step'));
+    const prev = document.getElementById('vaPrev');
+    const next = document.getElementById('vaNext');
+    const submitBtn = document.getElementById('vaSubmitBtn');
+    const draftBtn = document.getElementById('vaDraftBtn');
+    const draftInput = document.getElementById('saveDraftInput');
+    let current = 1;
+    function showStep(n) {
+        current = n;
+        panels.forEach(p => p.classList.toggle('active', Number(p.dataset.panel) === n));
+        steps.forEach(s => { const sn = Number(s.dataset.step); s.classList.toggle('active', sn===n); s.classList.toggle('done', sn<n); });
+        prev.style.visibility = n === 1 ? 'hidden' : 'visible';
+        next.style.display = n === 5 ? 'none' : '';
+        submitBtn.style.display = n === 5 ? '' : 'none';
+        if (n === 5) buildSummary();
+        window.scrollTo({top: wizard.offsetTop - 100, behavior:'smooth'});
     }
-
-    if (type) {
-        type.addEventListener('change', updateOwnershipFields);
-        updateOwnershipFields();
+    function validateStep(n) {
+        const panel = panels.find(p => Number(p.dataset.panel) === n);
+        if (!panel) return true;
+        const fields = panel.querySelectorAll('input,select,textarea');
+        for (const f of fields) {
+            if (f.disabled) continue;
+            if (!f.checkValidity()) { f.reportValidity(); return false; }
+        }
+        return true;
     }
+    if (prev) prev.addEventListener('click', () => { if (current > 1) showStep(current-1); });
+    if (next) next.addEventListener('click', () => { if (validateStep(current)) showStep(current+1); });
+    steps.forEach(s => s.addEventListener('click', () => { const target = Number(s.dataset.step); if (target < current) showStep(target); else if (target === current+1 && validateStep(current)) showStep(target); }));
+    if (draftBtn) draftBtn.addEventListener('click', function() { draftInput.value = '1'; form.noValidate = true; form.querySelectorAll('[required]').forEach(f=>{ f.dataset.wasRequired='1'; f.required=false; }); });
+    if (form) form.addEventListener('submit', function(e){ if (draftInput.value !== '1' && !validateStep(current)) { e.preventDefault(); } });
+    // reset draft flag on normal submit
+    if (submitBtn) submitBtn.addEventListener('click', function(){ draftInput.value = '0'; form.noValidate = false; });
 
+    // Province/city
+    const provSel = document.getElementById('provinceSelect');
+    const citySel = document.getElementById('citySelect');
+    const regions = window.ID_REGIONS || {};
+    function fillProvinces() {
+        if (!provSel) return;
+        const selected = provSel.dataset.selected || '';
+        provSel.innerHTML = '<option value="">Pilih provinsi</option>';
+        Object.keys(regions).forEach(p => {
+            const opt = document.createElement('option'); opt.value = p; opt.textContent = p; if (p === selected) opt.selected = true; provSel.appendChild(opt);
+        });
+        fillCities(selected, citySel?.dataset.selected || '');
+    }
+    function fillCities(province, selectedCity) {
+        if (!citySel) return;
+        citySel.innerHTML = '<option value="">Pilih kota/kabupaten</option>';
+        (regions[province] || []).forEach(c => {
+            const opt = document.createElement('option'); opt.value = c; opt.textContent = c; if (c === selectedCity) opt.selected = true; citySel.appendChild(opt);
+        });
+    }
+    if (provSel) { provSel.addEventListener('change', () => fillCities(provSel.value, '')); fillProvinces(); }
 
-    /* ==================================
-       JENIS USAHA (PERORANGAN / BADAN USAHA)
-    ================================== */
-
+    // Entity type
     const entityType = document.getElementById('entity-type');
-    const companyFields = document.querySelectorAll('.js-company-field');
-
     function updateEntityFields() {
-        if (!entityType) return;
-
-        const isCompany = entityType.value === 'Badan Usaha';
-        const isPerorangan = entityType.value === 'Perorangan';
-
-        companyFields.forEach(function (field) {
+        const isCompany = entityType?.value === 'Badan Usaha';
+        document.querySelectorAll('.js-company-field').forEach(field => {
             field.style.display = isCompany ? '' : 'none';
-
-            field.querySelectorAll('input, textarea, select').forEach(function (input) {
-                input.disabled = !isCompany;
-            });
+            field.querySelectorAll('input,textarea,select').forEach(i => { i.disabled = !isCompany; if(!isCompany && i.tagName !== 'SELECT') i.value = i.value; });
         });
-
-        if (isPerorangan) {
-            const companyName = document.querySelector('input[name="company_name"]');
-            const companyPhone = document.querySelector('input[name="company_phone"]');
-            const companyAddress = document.querySelector('textarea[name="company_address"]');
-
-            [companyName, companyPhone, companyAddress].forEach(function (input) {
-                if (input) input.value = '';
-            });
-        }
     }
+    if (entityType) { entityType.addEventListener('change', updateEntityFields); updateEntityFields(); }
 
-    if (entityType) {
-        entityType.addEventListener('change', updateEntityFields);
-        updateEntityFields();
+    // Ownership
+    const ownership = document.getElementById('ownership-type');
+    function updateOwnershipFields() {
+        const v = ownership?.value;
+        const own = document.getElementById('ownership-document');
+        const lease = document.getElementById('lease-document');
+        const ownReq = document.getElementById('ownership-required');
+        const leaseReq = document.getElementById('lease-required');
+        const ownHelp = document.getElementById('ownership-help');
+        const leaseHelp = document.getElementById('lease-help');
+        if (own) { const need = v === 'Milik Sendiri'; own.disabled = !need; own.required = need && own.dataset.hasExisting !== '1'; if(ownReq) ownReq.style.display = need ? 'inline':'none'; if(ownHelp) ownHelp.textContent = need ? (own.dataset.hasExisting==='1'?'Dokumen sudah tersimpan. Unggah baru untuk mengganti.':'Wajib jika venue milik sendiri.') : 'Tidak diperlukan untuk venue sewa.'; }
+        if (lease) { const need = v === 'Sewa'; lease.disabled = !need; lease.required = need && lease.dataset.hasExisting !== '1'; if(leaseReq) leaseReq.style.display = need ? 'inline':'none'; if(leaseHelp) leaseHelp.textContent = need ? (lease.dataset.hasExisting==='1'?'Dokumen sudah tersimpan. Unggah baru untuk mengganti.':'Wajib jika venue sewa.') : 'Tidak diperlukan untuk venue milik sendiri.'; }
     }
+    if (ownership) { ownership.addEventListener('change', updateOwnershipFields); updateOwnershipFields(); }
 
-
-    /* ==================================
-       SURAT KUASA / PENUNJUKAN
-    ================================== */
-
+    // Authorization
     const relationship = document.getElementById('applicant-relationship');
-    const authorization = document.getElementById('authorization-document');
-    const authorizationField = document.getElementById('authorization-field');
-    const authorizationRequired = document.getElementById('authorization-required');
-    const authorizationHelp = document.getElementById('authorization-help');
-
     function updateAuthorizationField() {
-
-        if (!relationship || !authorization) return;
-
-        const needsAuthorization = [
-            'manager',
-            'representative'
-        ].includes(relationship.value);
-
-        const hasExisting = authorization.dataset.hasExisting === '1';
-
-        authorization.disabled = !needsAuthorization;
-        authorization.required = needsAuthorization && !hasExisting;
-
-        if (authorizationField) {
-            authorizationField.style.opacity = needsAuthorization ? '1' : '0.75';
-        }
-
-        if (authorizationRequired) {
-            authorizationRequired.style.display = needsAuthorization ? 'inline' : 'none';
-        }
-
-        if (authorizationHelp) {
-            authorizationHelp.textContent = !needsAuthorization
-                ? 'Dokumen ini tidak diperlukan jika pemohon merupakan pemilik usaha.'
-                : hasExisting
-                    ? 'Surat kuasa atau penunjukan sebelumnya sudah tersimpan. Unggah dokumen baru jika ingin menggantinya atau menambahkan dokumen.'
-                    : 'Wajib untuk pengelola atau perwakilan usaha. PDF, JPG, atau PNG. Maksimal 5 MB.';
-        }
+        const auth = document.getElementById('authorization-document');
+        const req = document.getElementById('authorization-required');
+        const help = document.getElementById('authorization-help');
+        const needs = ['manager','representative'].includes(relationship?.value);
+        if (auth) { auth.disabled = !needs; auth.required = needs && auth.dataset.hasExisting !== '1'; }
+        if (req) req.style.display = needs ? 'inline' : 'none';
+        if (help) help.textContent = needs ? (auth?.dataset.hasExisting==='1'?'Dokumen sudah tersimpan. Unggah baru untuk mengganti.':'Wajib untuk pengelola atau perwakilan usaha.') : 'Tidak diperlukan jika pemohon adalah pemilik usaha.';
     }
+    if (relationship) { relationship.addEventListener('change', updateAuthorizationField); updateAuthorizationField(); }
 
-    if (relationship) {
-        relationship.addEventListener('change', updateAuthorizationField);
-        updateAuthorizationField();
-    }
-
-
-    /* ==================================
-       DINAMIS TAMBAH FASILITAS
-    ================================== */
-
+    // Facilities
     const facilityList = document.getElementById('facility-list');
-    const addFacilityButton = document.getElementById('add-facility');
-
-    window.removeFacility = function (button) {
-
+    window.removeFacility = function(btn) {
         if (!facilityList) return;
-
         const rows = facilityList.querySelectorAll('.va-facility-row');
-
-        if (rows.length <= 1) {
-            alert('Minimal harus ada satu fasilitas.');
-            return;
-        }
-
-        button.closest('.va-facility-row').remove();
+        if (rows.length <= 1) return;
+        btn.closest('.va-facility-row').remove();
     };
+    document.getElementById('add-facility')?.addEventListener('click', function() {
+        const row = document.createElement('div'); row.className='va-facility-row';
+        row.innerHTML = '<input type="text" name="facilities[]" maxlength="80" placeholder="Nama fasilitas"><button type="button" class="va-remove-facility" onclick="removeFacility(this)"><i class="fa-solid fa-trash"></i></button>';
+        facilityList.appendChild(row); row.querySelector('input').focus();
+    });
 
-    if (addFacilityButton && facilityList) {
-
-        addFacilityButton.addEventListener('click', function () {
-
-            const row = document.createElement('div');
-            row.className = 'va-facility-row';
-
-            const input = document.createElement('input');
-            input.type = 'text';
-            input.name = 'facilities[]';
-            input.placeholder = 'Masukkan nama fasilitas';
-            input.maxLength = 80;
-            input.required = true;
-
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.className = 'va-remove-facility';
-            button.title = 'Hapus fasilitas';
-            button.innerHTML = '<i class="fa-solid fa-trash"></i>';
-            button.addEventListener('click', function () {
-                window.removeFacility(button);
-            });
-
-            row.appendChild(input);
-            row.appendChild(button);
-
-            facilityList.appendChild(row);
-            input.focus();
-        });
-    }
-
-
-    /* ==================================
-       PREVIEW DOKUMEN DAN FOTO
-    ================================== */
-
-    document.querySelectorAll('.js-scan-input').forEach(function (input) {
-
-        const preview = document.createElement('div');
-        preview.className = 'va-scan-preview';
-
-        input.insertAdjacentElement('afterend', preview);
-
-        input.addEventListener('change', function () {
-
+    // File preview
+    document.querySelectorAll('.js-scan-input').forEach(input => {
+        const preview = document.createElement('div'); preview.className='va-scan-preview'; input.insertAdjacentElement('afterend', preview);
+        input.addEventListener('change', function() {
             preview.innerHTML = '';
-
-            Array.from(input.files).forEach(function (file) {
-
-                const item = document.createElement('div');
-                item.className = 'va-scan-item';
-
-                if (file.type.startsWith('image/')) {
-
-                    const image = document.createElement('img');
-                    const objectUrl = URL.createObjectURL(file);
-
-                    image.src = objectUrl;
-                    image.alt = file.name;
-
-                    image.onload = function () {
-                        URL.revokeObjectURL(objectUrl);
-                    };
-
-                    image.onerror = function () {
-                        URL.revokeObjectURL(objectUrl);
-                    };
-
-                    item.appendChild(image);
-
-                } else {
-
-                    const icon = document.createElement('div');
-                    icon.className = 'va-file-icon';
-                    icon.innerHTML = '<i class="fa-solid fa-file-pdf"></i>';
-
-                    item.appendChild(icon);
-                }
-
-                const filename = document.createElement('div');
-                filename.className = 'va-scan-name';
-                filename.textContent = file.name;
-
-                const size = document.createElement('small');
-                size.textContent = (file.size / 1024 / 1024).toFixed(2) + ' MB';
-
-                item.appendChild(filename);
-                item.appendChild(size);
-
-                preview.appendChild(item);
+            Array.from(input.files || []).forEach(file => {
+                const item = document.createElement('div'); item.className='va-scan-item';
+                if (file.type.startsWith('image/')) { const img=document.createElement('img'); const url=URL.createObjectURL(file); img.src=url; img.onload=()=>URL.revokeObjectURL(url); item.appendChild(img); }
+                else { const ic=document.createElement('div'); ic.className='va-file-icon'; ic.innerHTML='<i class="fa-solid fa-file-pdf"></i>'; item.appendChild(ic); }
+                const name=document.createElement('div'); name.className='va-scan-name'; name.textContent=file.name;
+                const size=document.createElement('small'); size.textContent=(file.size/1024/1024).toFixed(2)+' MB';
+                item.append(name,size); preview.appendChild(item);
             });
         });
     });
 
-});
+    function val(name) { const el = form?.querySelector(`[name="${name}"]`); return el ? el.value : ''; }
+    function checked(name) { return Array.from(form?.querySelectorAll(`[name="${name}"]:checked`)||[]).map(e=>e.value).join(', '); }
+    function buildSummary() {
+        const s = document.getElementById('vaSummary'); if(!s) return;
+        s.innerHTML = `
+            <div><strong>Pemohon:</strong> ${val('applicant_phone') || '-'} / ${val('applicant_relationship') || '-'}</div>
+            <div><strong>Usaha:</strong> ${val('entity_type') || '-'} ${val('company_name') ? '- '+val('company_name'):''}</div>
+            <div><strong>Venue:</strong> ${val('venue_name') || '-'}</div>
+            <div><strong>Lokasi:</strong> ${val('address') || '-'}, ${val('city') || '-'}, ${val('province') || '-'}</div>
+            <div><strong>Kontak Venue:</strong> ${val('contact_phone') || '-'}</div>
+            <div><strong>Jam Operasional:</strong> ${val('opening_time') || '-'} - ${val('closing_time') || '-'} (${checked('operating_days[]') || '-'})</div>
+            <div><strong>Olahraga:</strong> ${checked('sports[]') || '-'}</div>
+            <div><strong>Kepemilikan:</strong> ${val('ownership_type') || '-'}</div>`;
+    }
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', vaInit); else vaInit();
 </script>
-@endpush
-
 @endsection

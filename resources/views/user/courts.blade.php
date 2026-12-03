@@ -21,21 +21,26 @@
 .cf-search{flex:1 1 280px;display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #dcece1;border-radius:14px;padding:10px 14px;box-shadow:0 6px 18px rgba(13,81,55,.04)}
 .cf-search i{color:#168653}
 .cf-search input{border:0;outline:0;width:100%;font:inherit;background:transparent;color:#1b3d2d}
-.cf-icon-btn{display:inline-flex;align-items:center;gap:8px;padding:11px 14px;border-radius:12px;border:1px solid #dcece1;background:#fff;color:#2f5740;font:inherit;font-weight:700;cursor:pointer;box-shadow:0 6px 18px rgba(13,81,55,.04);position:relative}
-.cf-icon-btn:hover{border-color:#168653;color:#168653}
-.cf-icon-btn.active{background:#168653;color:#fff;border-color:#168653}
-.cf-icon-btn .cf-count{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:#ef4444;color:#fff;font-size:10px;font-weight:800;display:grid;place-items:center;line-height:1}
-.cf-panel{display:none;margin-bottom:16px;padding:18px;background:#fff;border:1px solid #dcece1;border-radius:16px;box-shadow:0 8px 22px rgba(13,81,55,.05)}
-.cf-panel.open{display:block}
-.cf-panel h4{margin:0 0 14px;font-size:14px;color:#143e26;display:flex;align-items:center;gap:8px}
-.cf-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
-.cf-grid label{display:block;font-size:12px;font-weight:700;color:#4a6055;margin-bottom:6px}
-.cf-grid input,.cf-grid select{width:100%;box-sizing:border-box;border:1px solid #d7e2da;border-radius:10px;padding:10px 11px;font:inherit;background:#fff}
-.cf-panel-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
+.cf-icon-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;border-radius:12px;border:1px solid #dcece1;background:#fff;color:#2f5740;cursor:pointer;box-shadow:0 6px 18px rgba(13,81,55,.04)}
+.cf-icon-btn:hover,.cf-icon-btn.active{border-color:#168653;color:#168653}
+.cf-icon-btn .cf-count{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:#ef4444;color:#fff;font-size:10px;font-weight:800;display:grid;place-items:center}
 .cf-chip-row{display:flex;flex-wrap:wrap;gap:8px;margin:-2px 0 14px}
 .cf-chip{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;background:#e9f9f1;color:#156b45;font-size:11px;font-weight:700}
-@media(max-width:900px){.cf-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:560px){.cf-grid{grid-template-columns:1fr}.cf-icon-btn span.cf-label{display:none}}
+.cf-modal{display:none;position:fixed;inset:0;z-index:12000}
+.cf-modal.open{display:block}
+.cf-backdrop{position:absolute;inset:0;background:rgba(15,23,42,.45);backdrop-filter:blur(2px)}
+.cf-dialog{position:relative;width:min(680px,calc(100vw - 24px));margin:40px auto;background:#fff;border-radius:20px;box-shadow:0 24px 60px rgba(0,0,0,.18);overflow:hidden;max-height:calc(100vh - 80px);display:flex;flex-direction:column}
+.cf-head{display:flex;align-items:center;justify-content:space-between;padding:18px 20px;border-bottom:1px solid #e8f0eb}
+.cf-head h3{margin:0;font-size:18px;color:#143e26}
+.cf-close{width:36px;height:36px;border-radius:10px;border:1px solid #dce5df;background:#fff;cursor:pointer;color:#4b5f54}
+.cf-body{padding:20px;overflow:auto;display:grid;gap:16px}
+.cf-section{border:1px solid #e8f0eb;border-radius:14px;padding:14px}
+.cf-section h4{margin:0 0 12px;font-size:13px;color:#143e26;display:flex;align-items:center;gap:8px}
+.cf-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.cf-field label{display:block;font-size:12px;font-weight:700;color:#4a6055;margin-bottom:6px}
+.cf-field input,.cf-field select{width:100%;border:1px solid #d7e2da;border-radius:10px;padding:11px 12px;font:inherit;background:#fff}
+.cf-foot{display:flex;gap:10px;justify-content:flex-end;padding:16px 20px;border-top:1px solid #e8f0eb;background:#fbfdfc}
+@media(max-width:640px){.cf-grid{grid-template-columns:1fr}.cf-dialog{margin:16px auto;width:calc(100vw - 16px);max-height:calc(100vh - 32px)}}
 </style>
 
 <form method="GET" id="courtFilterForm">
@@ -45,17 +50,9 @@
             <input type="text" name="q" value="{{ request('q') }}" placeholder="{{ __('Cari nama lapangan, venue, atau lokasi...') }}">
         </div>
 
-        <button type="button" class="cf-icon-btn {{ $activeFilterCount > 0 ? 'active' : '' }}" id="cfFilterToggle" aria-expanded="false" aria-controls="cfFilterPanel">
+        <button type="button" class="cf-icon-btn {{ $activeFilterCount > 0 ? 'active' : '' }}" id="cfOpenFilter" aria-label="Buka filter">
             <i class="fa-solid fa-sliders"></i>
-            <span class="cf-label">Filter</span>
-            @if($activeFilterCount > 0)
-                <span class="cf-count">{{ $activeFilterCount }}</span>
-            @endif
-        </button>
-
-        <button type="button" class="cf-icon-btn {{ request('sort') ? 'active' : '' }}" id="cfSortToggle" aria-expanded="false" aria-controls="cfSortPanel">
-            <i class="fa-solid fa-arrow-up-wide-short"></i>
-            <span class="cf-label">Urutkan</span>
+            @if($activeFilterCount > 0)<span class="cf-count">{{ $activeFilterCount }}</span>@endif
         </button>
 
         <button class="u-btn" type="submit" style="padding:11px 16px">
@@ -70,69 +67,72 @@
             @if(request('min_price') || request('max_price')) <span class="cf-chip">Harga: Rp {{ number_format((int) request('min_price', 0),0,',','.') }} - {{ request('max_price') ? 'Rp '.number_format((int) request('max_price'),0,',','.') : '∞' }}</span> @endif
             @if(request('date')) <span class="cf-chip"><i class="fa-regular fa-calendar"></i> {{ request('date') }}</span> @endif
             @if(request('start_time')) <span class="cf-chip"><i class="fa-regular fa-clock"></i> {{ request('start_time') }} ({{ request('duration', 1) }} jam)</span> @endif
+            @if(request('sort') && request('sort') !== 'newest') <span class="cf-chip"><i class="fa-solid fa-arrow-up-wide-short"></i> {{ request('sort') }}</span> @endif
             <a href="{{ route('user.courts') }}" style="font-size:12px;color:#b23b3b;font-weight:700;text-decoration:none;align-self:center">Reset semua</a>
         </div>
     @endif
 
-    <div class="cf-panel" id="cfFilterPanel">
-        <h4><i class="fa-solid fa-sliders" style="color:#168653"></i> Filter Lapangan</h4>
-        <div class="cf-grid">
-            <div>
-                <label>Olahraga</label>
-                <select name="jenis">
-                    <option value="">{{ __('Semua olahraga') }}</option>
-                    <option value="Futsal" @selected(request('jenis') === 'Futsal')>Futsal</option>
-                    <option value="Badminton" @selected(request('jenis') === 'Badminton')>Badminton</option>
-                </select>
+    <div class="cf-modal" id="cfModal" aria-hidden="true">
+        <div class="cf-backdrop" data-cf-close></div>
+        <div class="cf-dialog" role="dialog" aria-modal="true" aria-label="Filter lapangan">
+            <div class="cf-head">
+                <h3><i class="fa-solid fa-sliders" style="color:#168653"></i> Filter & Urutkan Lapangan</h3>
+                <button type="button" class="cf-close" data-cf-close aria-label="Tutup"><i class="fa-solid fa-xmark"></i></button>
             </div>
-            <div>
-                <label>Harga minimum</label>
-                <input type="number" name="min_price" min="0" value="{{ request('min_price') }}" placeholder="Rp 0">
+            <div class="cf-body">
+                <div class="cf-section">
+                    <h4><i class="fa-solid fa-filter" style="color:#168653"></i> Filter</h4>
+                    <div class="cf-grid">
+                        <div class="cf-field">
+                            <label>Olahraga</label>
+                            <select name="jenis">
+                                <option value="">{{ __('Semua olahraga') }}</option>
+                                <option value="Futsal" @selected(request('jenis') === 'Futsal')>Futsal</option>
+                                <option value="Badminton" @selected(request('jenis') === 'Badminton')>Badminton</option>
+                            </select>
+                        </div>
+                        <div class="cf-field">
+                            <label>Urutkan</label>
+                            <select name="sort">
+                                <option value="newest" @selected(($sort ?? 'newest') === 'newest')>Terbaru</option>
+                                <option value="nearest" @selected(($sort ?? '') === 'nearest')>Terdekat</option>
+                                <option value="price_asc" @selected(($sort ?? '') === 'price_asc')>Harga termurah</option>
+                                <option value="price_desc" @selected(($sort ?? '') === 'price_desc')>Harga termahal</option>
+                                <option value="rating" @selected(($sort ?? '') === 'rating')>Rating tertinggi</option>
+                                <option value="popular" @selected(($sort ?? '') === 'popular')>Paling populer</option>
+                            </select>
+                        </div>
+                        <div class="cf-field">
+                            <label>Harga minimum</label>
+                            <input type="number" name="min_price" min="0" value="{{ request('min_price') }}" placeholder="Rp 0">
+                        </div>
+                        <div class="cf-field">
+                            <label>Harga maksimum</label>
+                            <input type="number" name="max_price" min="0" value="{{ request('max_price') }}" placeholder="Rp 500000">
+                        </div>
+                        <div class="cf-field">
+                            <label>Tanggal main</label>
+                            <input type="date" name="date" min="{{ now()->toDateString() }}" value="{{ request('date') }}">
+                        </div>
+                        <div class="cf-field">
+                            <label>Jam mulai</label>
+                            <input type="time" name="start_time" value="{{ request('start_time') }}">
+                        </div>
+                        <div class="cf-field">
+                            <label>Durasi</label>
+                            <select name="duration">
+                                @for($h = 1; $h <= 6; $h++)
+                                    <option value="{{ $h }}" @selected((int) request('duration', 1) === $h)>{{ $h }} jam</option>
+                                @endfor
+                            </select>
+                        </div>
+                    </div>
+                </div>
             </div>
-            <div>
-                <label>Harga maksimum</label>
-                <input type="number" name="max_price" min="0" value="{{ request('max_price') }}" placeholder="Rp 500000">
+            <div class="cf-foot">
+                <a href="{{ route('user.courts') }}" class="u-btn ghost" style="text-decoration:none">Reset</a>
+                <button type="submit" class="u-btn"><i class="fa-solid fa-check"></i> Terapkan</button>
             </div>
-            <div>
-                <label>Tanggal main</label>
-                <input type="date" name="date" min="{{ now()->toDateString() }}" value="{{ request('date') }}">
-            </div>
-            <div>
-                <label>Jam mulai</label>
-                <input type="time" name="start_time" value="{{ request('start_time') }}">
-            </div>
-            <div>
-                <label>Durasi</label>
-                <select name="duration">
-                    @for($h = 1; $h <= 6; $h++)
-                        <option value="{{ $h }}" @selected((int) request('duration', 1) === $h)>{{ $h }} jam</option>
-                    @endfor
-                </select>
-            </div>
-        </div>
-        <div class="cf-panel-actions">
-            <a href="{{ route('user.courts') }}" class="u-btn" style="background:#eef4ef;color:#2f5740;text-decoration:none">Reset</a>
-            <button type="submit" class="u-btn"><i class="fa-solid fa-check"></i> Terapkan Filter</button>
-        </div>
-    </div>
-
-    <div class="cf-panel" id="cfSortPanel">
-        <h4><i class="fa-solid fa-arrow-up-wide-short" style="color:#168653"></i> Urutkan</h4>
-        <div class="cf-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">
-            <div>
-                <label>Urutkan berdasarkan</label>
-                <select name="sort">
-                    <option value="newest" @selected($sort === 'newest')>Terbaru</option>
-                    <option value="nearest" @selected($sort === 'nearest')>Terdekat</option>
-                    <option value="price_asc" @selected($sort === 'price_asc')>Harga termurah</option>
-                    <option value="price_desc" @selected($sort === 'price_desc')>Harga termahal</option>
-                    <option value="rating" @selected($sort === 'rating')>Rating tertinggi</option>
-                    <option value="popular" @selected($sort === 'popular')>Paling populer</option>
-                </select>
-            </div>
-        </div>
-        <div class="cf-panel-actions">
-            <button type="submit" class="u-btn"><i class="fa-solid fa-check"></i> Terapkan</button>
         </div>
     </div>
 </form>
@@ -274,26 +274,13 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    function bindToggle(btnId, panelId, otherPanelId, otherBtnId) {
-        const btn = document.getElementById(btnId);
-        const panel = document.getElementById(panelId);
-        const other = otherPanelId ? document.getElementById(otherPanelId) : null;
-        const otherBtn = otherBtnId ? document.getElementById(otherBtnId) : null;
-        if (!btn || !panel) return;
-        btn.addEventListener('click', function () {
-            const open = panel.classList.toggle('open');
-            btn.setAttribute('aria-expanded', open ? 'true' : 'false');
-            if (open && other) { other.classList.remove('open'); if (otherBtn) otherBtn.setAttribute('aria-expanded', 'false'); }
-        });
-    }
-
-    bindToggle('cfFilterToggle', 'cfFilterPanel', 'cfSortPanel', 'cfSortToggle');
-    bindToggle('cfSortToggle', 'cfSortPanel', 'cfFilterPanel', 'cfFilterToggle');
-
-    @if($activeFilterCount > 0)
-        document.getElementById('cfFilterPanel')?.classList.add('open');
-        document.getElementById('cfFilterToggle')?.setAttribute('aria-expanded', 'true');
-    @endif
+    const modal = document.getElementById('cfModal');
+    const openBtn = document.getElementById('cfOpenFilter');
+    function openModal(){ modal?.classList.add('open'); modal?.setAttribute('aria-hidden','false'); document.body.style.overflow='hidden'; }
+    function closeModal(){ modal?.classList.remove('open'); modal?.setAttribute('aria-hidden','true'); document.body.style.overflow=''; }
+    openBtn?.addEventListener('click', openModal);
+    modal?.querySelectorAll('[data-cf-close]').forEach(el => el.addEventListener('click', closeModal));
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
 
     const btn = document.getElementById('use-location-btn');
     if (btn) {

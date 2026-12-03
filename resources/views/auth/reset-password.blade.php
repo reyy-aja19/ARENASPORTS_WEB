@@ -36,6 +36,16 @@
         <h1>Atur Password Baru</h1>
         <p>Buat password baru untuk akun ArenaSports kamu. Gunakan minimal 8 karakter.</p>
 
+        <div id="appOpenWrap" style="display:none;margin-bottom:18px;padding:14px;border-radius:14px;background:#e8f7ee;border:1px solid #cfead9;">
+            <div style="font-size:13px;color:#294235;line-height:1.6;margin-bottom:10px;">
+                <i class="fa-solid fa-mobile-screen-button" style="color:#168653;"></i>
+                Buka di aplikasi ArenaSports untuk mengatur ulang password langsung dari aplikasi.
+            </div>
+            <a id="openAppBtn" href="#" style="display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border-radius:10px;background:#168653;color:#fff;text-decoration:none;font:700 13px 'DM Sans',sans-serif;">
+                <i class="fa-solid fa-arrow-up-right-from-square"></i> Buka di Aplikasi
+            </a>
+        </div>
+
         @if ($errors->any())
             <div class="alert"><i class="fa-solid fa-circle-exclamation"></i> {{ $errors->first() }}</div>
         @endif
@@ -79,6 +89,19 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+  const token = @json($token);
+  const email = @json($email ?? request()->query('email'));
+  const appUrl = 'arenasports://reset-password?token=' + encodeURIComponent(token || '') + '&email=' + encodeURIComponent(email || '');
+  const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const wrap = document.getElementById('appOpenWrap');
+  const openBtn = document.getElementById('openAppBtn');
+  if (openBtn) openBtn.href = appUrl;
+  if (isMobile && token && email) {
+    if (wrap) wrap.style.display = 'block';
+    // Try opening the app automatically; if not installed, user stays on web form.
+    setTimeout(function () { window.location.href = appUrl; }, 350);
+  }
+
   const pwd = document.getElementById('password');
   const confirm = document.getElementById('password_confirmation');
   const pwdErr = document.getElementById('pwdError');

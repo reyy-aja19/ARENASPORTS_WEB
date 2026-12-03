@@ -854,6 +854,57 @@ class MidtransController extends Controller
                 );
             }
 
+            // Revalidasi konflik slot sebelum menerapkan perpanjangan.
+            $bookingDate = $booking->booking_date?->toDateString();
+            $extSlotItems = [];
+            $confCursor = strtotime(substr((string) $extension->previous_end_time, 0, 5));
+            $confEndTs = strtotime(substr((string) $extension->new_end_time, 0, 5));
+            while ($confCursor < $confEndTs) {
+                $s = date('H:i', $confCursor);
+                $e = date('H:i', $confCursor + 3600);
+                $extSlotItems[] = ['start_time' => $s, 'end_time' => $e];
+                $confCursor += 3600;
+            }
+
+            $existingBookings = Booking::with('slots:id,booking_id,start_time,end_time')
+                ->where('lapangan_id', $booking->lapangan_id)
+                ->whereDate('booking_date', $bookingDate)
+                ->where('id', '!=', $booking->id)
+                ->whereIn('status', ['Menunggu', 'DP', 'Lunas'])
+                ->get(['id', 'start_time', 'end_time']);
+            foreach ($extSlotItems as $slot) {
+                foreach ($existingBookings as $existingBooking) {
+                    $existingSlots = $existingBooking->slots && $existingBooking->slots->isNotEmpty()
+                        ? $existingBooking->slots->map(fn ($s) => [
+                            'start_time' => substr((string) $s->start_time, 0, 5),
+                            'end_time' => substr((string) $s->end_time, 0, 5),
+                        ])->all()
+                        : [[
+                            'start_time' => substr((string) $existingBooking->start_time, 0, 5),
+                            'end_time' => substr((string) $existingBooking->end_time, 0, 5),
+                        ]];
+                    foreach ($existingSlots as $es) {
+                        if ($es['start_time'] < $slot['end_time'] && $es['end_time'] > $slot['start_time']) {
+                            throw new RuntimeException('Jadwal perpanjangan bentrok. Jam ' . $slot['start_time'] . ' sudah dibooking.');
+                        }
+                    }
+                }
+
+                $pendingOverlap = BookingExtension::where('status', 'Menunggu')
+                    ->where('id', '!=', $extension->id)
+                    ->where('previous_end_time', '<', $slot['end_time'])
+                    ->where('new_end_time', '>', $slot['start_time'])
+                    ->whereHas('booking', function ($query) use ($booking, $bookingDate) {
+                        $query->where('lapangan_id', $booking->lapangan_id)
+                            ->whereDate('booking_date', $bookingDate)
+                            ->where('id', '!=', $booking->id)
+                            ->whereIn('status', ['Menunggu', 'DP', 'Lunas']);
+                    })->exists();
+                if ($pendingOverlap) {
+                    throw new RuntimeException('Jam ' . $slot['start_time'] . ' sedang menunggu pembayaran perpanjangan lain.');
+                }
+            }
+
             // Pastikan booking lama punya slot rows agar extension slot-aware konsisten.
             $booking->loadMissing(['slots', 'lapangan.venue']);
             if ($booking->slots->isEmpty()) {

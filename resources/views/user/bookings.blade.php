@@ -391,15 +391,18 @@
                                         Pengajuan perpanjangan menunggu pembayaran.
                                     </strong>
                                     <br>
-                                    Jadwal booking belum berubah. Selesaikan pembayaran terlebih dahulu.
-
-                                    <div style="margin-top:12px">
-                                        <a class="ticket-btn"
-                                           href="{{ route('user.booking-extensions.midtrans', $pendingExtension->id) }}">
-                                            <i class="fa-solid fa-credit-card"></i>
-                                            Lanjutkan pembayaran
-                                        </a>
-                                    </div>
+                                    @if(strtolower((string) $pendingExtension->payment_method) === 'tunai')
+                                        Metode <b>Tunai</b> dipilih. Jadwal booking belum berubah sampai admin venue mengonfirmasi pembayaran tunai. Pengajuan akan kedaluwarsa otomatis dalam 60 menit jika belum dikonfirmasi.
+                                    @else
+                                        Jadwal booking belum berubah. Selesaikan pembayaran Midtrans terlebih dahulu.
+                                        <div style="margin-top:12px">
+                                            <a class="ticket-btn"
+                                               href="{{ route('user.booking-extensions.midtrans', $pendingExtension->id) }}">
+                                                <i class="fa-solid fa-credit-card"></i>
+                                                Lanjutkan pembayaran
+                                            </a>
+                                        </div>
+                                    @endif
                                 </div>
                             @else
                                 @if($fieldPrice > 0)
@@ -427,6 +430,18 @@
                                             </select>
                                         </div>
 
+                                        <div>
+                                            <label for="extension-payment-{{ $booking->id }}">
+                                                Metode pembayaran
+                                            </label>
+                                            <select name="payment_method"
+                                                    id="extension-payment-{{ $booking->id }}"
+                                                    required>
+                                                <option value="Midtrans">Midtrans (otomatis)</option>
+                                                <option value="Tunai">Tunai (konfirmasi admin)</option>
+                                            </select>
+                                        </div>
+
                                         <div class="extension-estimate">
                                             <small>Estimasi biaya tambahan</small>
                                             <strong id="extension-price-{{ $booking->id }}">
@@ -445,7 +460,7 @@
                                     <p class="extension-note">
                                         Harga dihitung dari harga slot aktual (termasuk aturan weekday/weekend). 
                                         Sistem akan mengecek ketersediaan jam perpanjangan sebelum pengajuan dikirim. 
-                                        Perubahan jam selesai hanya dilakukan setelah pembayaran berhasil diverifikasi Midtrans.
+                                        Midtrans: jam berubah setelah pembayaran terverifikasi otomatis. Tunai: slot diblokir sementara (maks. 60 menit) dan jam berubah setelah admin venue mengonfirmasi pembayaran.
                                     </p>
                                 @else
                                     <div class="extension-pending">
@@ -722,7 +737,11 @@ document.addEventListener('DOMContentLoaded', function () {
 
         form.addEventListener('submit', function (e) {
             if (submitBtn && submitBtn.disabled) { e.preventDefault(); return; }
-            if (!confirm('Ajukan perpanjangan booking dan lanjutkan pembayaran Midtrans?')) {
+            const paymentMethod = form.querySelector('select[name="payment_method"]')?.value || 'Midtrans';
+            const msg = paymentMethod === 'Tunai'
+                ? 'Ajukan perpanjangan dengan pembayaran Tunai? Slot akan diblokir sementara maksimal 60 menit sampai admin mengonfirmasi pembayaran.'
+                : 'Ajukan perpanjangan booking dan lanjutkan pembayaran Midtrans?';
+            if (!confirm(msg)) {
                 e.preventDefault();
             }
         });

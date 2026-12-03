@@ -713,12 +713,15 @@ public function courtDetail(
 
         $data = $request->validate([
             'hours' => ['required', 'integer', 'min:1', 'max:8'],
+            'payment_method' => ['nullable', 'in:Midtrans,Tunai'],
         ]);
+        $paymentMethod = $data['payment_method'] ?? 'Midtrans';
 
         $extension = DB::transaction(function () use (
             $booking,
             $user,
-            $data
+            $data,
+            $paymentMethod
         ) {
             $lapangan = Lapangan::whereKey($booking->lapangan_id)
                 ->lockForUpdate()
@@ -831,16 +834,18 @@ public function courtDetail(
                 'previous_end_time' => $previousEnd,
                 'new_end_time' => $newEnd,
                 'amount' => $amount,
-                'payment_method' => 'Midtrans',
+                'payment_method' => $paymentMethod,
                 'status' => 'Menunggu',
-                'note' => 'Perpanjangan diajukan oleh pengguna.',
+                'note' => $paymentMethod === 'Tunai'
+                    ? 'Perpanjangan diajukan oleh pengguna (Tunai, menunggu konfirmasi admin).'
+                    : 'Perpanjangan diajukan oleh pengguna.',
             ]);
 
             Payment::create([
                 'booking_id' => $lockedBooking->id,
                 'booking_extension_id' => $extension->id,
                 'user_id' => $user->id,
-                'method' => 'Midtrans',
+                'method' => $paymentMethod,
                 'amount' => $amount,
                 'status' => 'Menunggu',
             ]);
@@ -848,11 +853,20 @@ public function courtDetail(
             return $extension;
         });
 
+        if ($paymentMethod === 'Tunai') {
+            return redirect()
+                ->route('user.bookings')
+                ->with(
+                    'success',
+                    'Pengajuan perpanjangan Tunai berhasil dibuat. Slot sementara diblokir menunggu konfirmasi pembayaran oleh admin venue.'
+                );
+        }
+
         return redirect()
             ->route('user.booking-extensions.midtrans', $extension->id)
             ->with(
                 'success',
-                'Pengajuan perpanjangan berhasil dibuat. Silakan lanjutkan pembayaran.'
+                'Pengajuan perpanjangan berhasil dibuat. Silakan lanjutkan pembayaran Midtrans.'
             );
     }
 
@@ -967,7 +981,7 @@ public function courtDetail(
     {
         $user = $this->optionalUser($request);
 
-        $matches = OpenMatch::with(['booking.lapangan.venue', 'booking.user', 'participants'])
+        $matches = OpenMatch::with(['booking.lapangan.venue', 'booking.user', 'directLapangan.venue', 'directVenue', 'participants'])
             ->whereIn('status', ['Open', 'Penuh'])
             ->whereDate('tanggal', '>=', today())
             ->orderBy('tanggal')
@@ -1025,6 +1039,8 @@ public function courtDetail(
         $openMatch->load([
             'booking.lapangan.venue',
             'booking.user',
+            'directLapangan.venue',
+            'directVenue',
             'participants',
         ]);
 
@@ -1038,7 +1054,7 @@ public function courtDetail(
             ($currentUserRole === 'venue_admin' && empty($openMatch->booking_id))
         );
         $isMatchMember = $currentUid > 0 && ($hostUid === $currentUid || $isParticipant);
-        $canAccessChat = $isMatchMember || $isCourtOwner || $currentUserRole === 'superadmin';
+        $canAccessChat = $isMatchMember;
         $canJoin = $openMatch->status === OpenMatch::STATUS_OPEN && ! $openMatch->has_ended && ! $openMatch->is_full;
 
         return view('user.open-match-detail', compact(
@@ -1076,19 +1092,6 @@ public function courtDetail(
         OpenMatch $openMatch,
         User $user
     ): void {
-        if ($user->role === 'superadmin') {
-            return;
-        }
-
-        $openMatch->loadMissing('booking.lapangan.venue');
-
-        $isCourtOwner = false;
-        if ($openMatch->booking?->lapangan) {
-            $court = $openMatch->booking->lapangan;
-            $isCourtOwner = ((int) $court->owner_admin_id === (int) $user->id)
-                || ((int) ($court->venue?->owner_admin_id ?? 0) === (int) $user->id);
-        }
-
         $hostId = (int) ($openMatch->booking?->user_id ?? 0);
 
         $isParticipant = DB::table('open_match_participants')
@@ -1096,13 +1099,10 @@ public function courtDetail(
             ->where('user_id', $user->id)
             ->exists();
 
-        // Jika match dibuat oleh admin tanpa booking, atau venue_admin adalah pembuat / pengelola
-        $isMatchAdmin = ($user->role === 'venue_admin' && ($isCourtOwner || empty($openMatch->booking_id)));
-
         abort_unless(
-            $hostId === (int) $user->id || $isParticipant || $isCourtOwner || $isMatchAdmin,
+            $hostId === (int) $user->id || $isParticipant,
             403,
-            'Obrolan hanya untuk pembuat pertandingan, pemain yang sudah bergabung, atau pengelola venue.'
+            'Obrolan hanya untuk pemain yang sudah bergabung di Open Match ini.'
         );
     }
 

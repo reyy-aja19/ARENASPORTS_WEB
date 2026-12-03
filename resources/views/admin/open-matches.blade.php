@@ -50,6 +50,37 @@
         <p style="margin:0 0 12px;color:#64748b;font-size:12px;">Menampilkan open match aktif. Match selesai/dibatalkan disembunyikan agar daftar tetap rapi, tetapi masih bisa dibuka lewat tab Arsip.</p>
     @endif
 
+    <form method="GET" action="{{ route('admin.openmatches') }}" class="surface compact-form" style="margin-bottom:12px;padding:14px">
+        <input type="hidden" name="filter" value="{{ $filter ?? 'aktif' }}">
+        <div class="grid-4" style="align-items:end">
+            <div class="form-group" style="margin:0">
+                <label>Filter Venue</label>
+                <select class="select-ui" name="venue_id" onchange="this.form.submit()">
+                    <option value="">Semua venue yang dikelola</option>
+                    @foreach(($venues ?? collect()) as $venue)
+                        <option value="{{ $venue->id }}" {{ (int) ($venueFilter ?? 0) === (int) $venue->id ? 'selected' : '' }}>{{ $venue->name }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="form-group" style="margin:0">
+                <label>Filter Lapangan</label>
+                <select class="select-ui" name="lapangan_id" onchange="this.form.submit()">
+                    <option value="">Semua lapangan</option>
+                    @foreach(($courts ?? collect()) as $court)
+                        @if(empty($venueFilter) || (int) $court->venue_id === (int) $venueFilter)
+                            <option value="{{ $court->id }}" {{ (int) ($courtFilter ?? 0) === (int) $court->id ? 'selected' : '' }}>{{ $court->nama }}{{ $court->venue ? ' - ' . $court->venue->name : '' }}</option>
+                        @endif
+                    @endforeach
+                </select>
+            </div>
+            <div class="form-group" style="margin:0">
+                <label>&nbsp;</label>
+                <a href="{{ route('admin.openmatches', ['filter' => $filter ?? 'aktif']) }}" class="btn-ui btn-gray" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none">Reset Filter</a>
+            </div>
+        </div>
+        <small style="color:#64748b;display:block;margin-top:8px">Filter ini membantu memilih booking sesuai venue/lapangan yang Anda kelola.</small>
+    </form>
+
     <form id="openMatchForm" class="surface compact-form openmatch-form-mobile" action="{{ route('admin.openmatches.store') }}" method="POST">
         @csrf
         <h3>Buat Open Match Komunitas</h3>
@@ -85,13 +116,24 @@
                             data-start="{{ substr((string)$booking->start_time,0,5) }}"
                             data-end="{{ substr((string)$booking->end_time,0,5) }}"
                             data-lapangan="{{ $booking->lapangan?->nama }}"
-                            data-host="{{ $booking->user?->name }}">
-                            #{{ $booking->id }} - {{ $booking->user?->name }} - {{ $booking->lapangan?->nama }} - {{ optional($booking->booking_date)->format('d M Y') }} ({{ $slotLabel }})
+                            data-host="{{ $booking->user?->name }}"
+                            data-venue="{{ $booking->lapangan?->venue?->name }}">
+                            #{{ $booking->id }} - {{ $booking->lapangan?->venue?->name ? $booking->lapangan?->venue?->name . ' / ' : '' }}{{ $booking->lapangan?->nama }} - {{ $booking->user?->name }} - {{ optional($booking->booking_date)->format('d M Y') }} ({{ $slotLabel }})
                         </option>
                     @endforeach
                 </select>
-                <small style="color:#64748b;display:block;margin-top:6px;line-height:1.6">Pilih booking lapangan yang sudah Lunas/DP jika open match ini memakai jadwal booking tersebut. Host akan otomatis diambil dari pemilik booking. Kosongkan jika open match belum terkait booking tertentu.</small>
+                <small style="color:#64748b;display:block;margin-top:6px;line-height:1.6">Pilih booking (direkomendasikan) agar host/lokasi otomatis. Jika tanpa booking, isi Lapangan di bawah.</small>
                 <div id="openMatchBookingInfo" style="margin-top:8px;font-size:12px;color:#166534;display:none"></div>
+            </div>
+            <div class="form-group" style="grid-column:span 2;">
+                <label>Lapangan (jika tanpa booking)</label>
+                <select class="select-ui" name="lapangan_id" id="openMatchLapanganId">
+                    <option value="">— Pilih lapangan —</option>
+                    @foreach(($courts ?? collect()) as $court)
+                        <option value="{{ $court->id }}" {{ (int) old('lapangan_id') === (int) $court->id ? 'selected' : '' }}>{{ $court->venue?->name ? $court->venue->name . ' / ' : '' }}{{ $court->nama }}</option>
+                    @endforeach
+                </select>
+                <small style="color:#64748b;display:block;margin-top:6px;line-height:1.6">Wajib dipilih jika tidak menggunakan booking terkait.</small>
             </div>
         </div>
         <div class="form-group"><label>Deskripsi Tambahan</label><textarea class="textarea-ui" name="deskripsi" placeholder="Ketikkan detail lawan, level, aturan main, atau kebutuhan tambahan."></textarea></div>
@@ -117,7 +159,7 @@
                 <div class="openmatch-meta mobile-meta">
                     <span><i class="fa-regular fa-calendar"></i> {{ optional($match->tanggal)->format('d/m/Y') }}</span>
                     <span><i class="fa-regular fa-clock"></i> {{ $match->start_time ?? '-' }} - {{ $match->end_time ?? '-' }}</span>
-                    <span><i class="fa-solid fa-location-dot"></i> {{ $match->booking?->lapangan?->nama ?? 'Belum terkait booking' }}</span>
+                    <span><i class="fa-solid fa-location-dot"></i> {{ $match->resolved_lapangan?->nama ?? 'Belum terkait lapangan' }}{{ $match->venue?->name ? ' — ' . $match->venue->name : '' }}</span>
                 </div>
                 <div class="openmatch-progress">
                     <div class="openmatch-progress-text"><strong>{{ $match->jumlah_bergabung }}/{{ $match->jumlah_pemain }}</strong><span>slot {{ $match->capacity_label }}</span></div>
@@ -147,7 +189,8 @@
                             <div class="form-group"><label>Slot Terisi</label><input class="input-ui" type="number" name="jumlah_bergabung" min="0" max="99" value="{{ $match->jumlah_bergabung }}"></div>
                             <div class="form-group"><label>Biaya/Slot</label><input class="input-ui" type="number" name="biaya_per_pemain" min="0" max="10000000" value="{{ $match->biaya_per_pemain }}"></div>
                             <div class="form-group"><label>Level</label><input class="input-ui" name="level" maxlength="50" value="{{ $match->level }}"></div>
-                            <div class="form-group" style="grid-column:span 2;"><label>Booking Lapangan Terkait (Opsional)</label><select class="select-ui" name="booking_id"><option value="">Tanpa booking terkait</option>@foreach($bookings as $booking)@php $slotLabel = $booking->slots && $booking->slots->count() ? $booking->slots->pluck('start_time')->map(fn($t)=>substr((string)$t,0,5))->implode(', ') : substr((string)$booking->start_time,0,5).'-'.substr((string)$booking->end_time,0,5); @endphp<option value="{{ $booking->id }}" {{ $match->booking_id == $booking->id ? 'selected' : '' }}>#{{ $booking->id }} - {{ $booking->user?->name }} - {{ $booking->lapangan?->nama }} - {{ optional($booking->booking_date)->format('d M Y') }} ({{ $slotLabel }})</option>@endforeach</select><small style="color:#64748b;display:block;margin-top:4px">Host otomatis dari pemilik booking jika dipilih.</small></div>
+                            <div class="form-group" style="grid-column:span 2;"><label>Booking Lapangan Terkait (Opsional)</label><select class="select-ui" name="booking_id"><option value="">Tanpa booking terkait</option>@foreach($bookings as $booking)@php $slotLabel = $booking->slots && $booking->slots->count() ? $booking->slots->pluck('start_time')->map(fn($t)=>substr((string)$t,0,5))->implode(', ') : substr((string)$booking->start_time,0,5).'-'.substr((string)$booking->end_time,0,5); @endphp<option value="{{ $booking->id }}" {{ $match->booking_id == $booking->id ? 'selected' : '' }}>#{{ $booking->id }} - {{ $booking->lapangan?->venue?->name ? $booking->lapangan?->venue?->name . ' / ' : '' }}{{ $booking->lapangan?->nama }} - {{ $booking->user?->name }} - {{ optional($booking->booking_date)->format('d M Y') }} ({{ $slotLabel }})</option>@endforeach</select><small style="color:#64748b;display:block;margin-top:4px">Host otomatis dari pemilik booking jika dipilih.</small></div>
+                            <div class="form-group" style="grid-column:span 2;"><label>Lapangan (jika tanpa booking)</label><select class="select-ui" name="lapangan_id"><option value="">— Pilih lapangan —</option>@foreach(($courts ?? collect()) as $court)<option value="{{ $court->id }}" {{ (int) ($match->lapangan_id ?? $match->booking?->lapangan_id) === (int) $court->id ? 'selected' : '' }}>{{ $court->venue?->name ? $court->venue->name . ' / ' : '' }}{{ $court->nama }}</option>@endforeach</select></div>
                         </div>
                         <div class="form-group"><label>Deskripsi</label><textarea class="textarea-ui" name="deskripsi">{{ $match->deskripsi }}</textarea></div>
                         <div class="btn-row wrap"><button class="btn-ui btn-green" type="submit">Simpan</button></div>

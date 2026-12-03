@@ -1,0 +1,12 @@
+﻿[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.example.penyewaan_lapangan",
+      "sha256_cert_fingerprints": [
+        "E3:7D:B5:5C:D1:57:F0:D8:1C:15:46:2A:FD:4B:73:8C:09:4E:F8:4B:28:A6:13:0B:3C:4A:D7:2C:E5:D2:75:ED"
+      ]
+    }
+  }
+]

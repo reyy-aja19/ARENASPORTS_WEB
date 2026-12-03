@@ -2,9 +2,9 @@
 
 @section('content')
 @php
-    $venueName = $openMatch->booking?->lapangan?->venue?->name ?? 'Venue';
-    $fieldName = $openMatch->booking?->lapangan?->nama ?? 'Lapangan';
-    $venueAddress = $openMatch->booking?->lapangan?->venue?->address ?: ($openMatch->booking?->lapangan?->lokasi ?? 'Lokasi belum tersedia');
+    $venueName = $openMatch->venue?->name ?? 'Venue';
+    $fieldName = $openMatch->resolved_lapangan?->nama ?? 'Lapangan';
+    $venueAddress = $openMatch->venue_address ?: 'Lokasi belum tersedia';
     $host = $openMatch->booking?->user;
     $percent = $openMatch->jumlah_pemain > 0 ? min(100, round(($openMatch->jumlah_bergabung / $openMatch->jumlah_pemain) * 100)) : 0;
     $sortedParticipants = $openMatch->participants->sortBy(fn ($p) => strcasecmp((string) ($p->pivot?->role ?? ''), 'Host') === 0 ? 0 : 1);

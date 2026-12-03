@@ -53,14 +53,26 @@
         .status{margin:8px 0 2px;text-align:center;font-size:11px;font-weight:700;letter-spacing:.5px}
         .thanks{margin-top:2px;text-align:center;font-size:11px;font-weight:700}
         .note{text-align:center;font-size:9px;color:#374151;line-height:1.5;margin-top:4px}
-        .actions{max-width:320px;margin:14px auto 0;display:flex;gap:8px;justify-content:center}
+        .actions{max-width:760px;margin:14px auto 0;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;font-family:Arial,sans-serif}
         .btn{border:0;border-radius:8px;padding:10px 14px;font-weight:700;cursor:pointer;font-family:Arial,sans-serif;font-size:12px}
         .btn-print{background:#087847;color:#fff}
+        .btn-pdf{background:#0f766e;color:#fff}
         .btn-close{background:#e5e7eb;color:#111827}
-        @media print{body{padding:0;background:#fff}.receipt{max-width:none;border:0;width:80mm;margin:0;padding:4mm}.actions{display:none!important}@page{size:80mm auto;margin:0}}
+        .btn-size{background:#fff;border:1px solid #cbd5e1;color:#334155}
+        .btn-size.active{background:#087847;color:#fff;border-color:#087847}
+        body.size-58 .receipt{max-width:220px;padding:12px 8px}
+        body.size-58 .brand{font-size:15px}
+        body.size-58 .row,body.size-58 .muted,body.size-58 .note{font-size:9px}
+        body.size-58 .total{font-size:11px}
+        body.size-a4 .receipt{max-width:720px;padding:28px;font-family:Arial,sans-serif}
+        body.size-a4 .row,body.size-a4 .muted,body.size-a4 .note,body.size-a4 .subtitle{font-size:13px}
+        body.size-a4 .brand{font-size:28px}
+        body.size-a4 .total{font-size:18px}
+        @media print{body{padding:0;background:#fff}.receipt{max-width:none;border:0;margin:0}.actions{display:none!important}body.size-58 .receipt{width:58mm;padding:3mm}body.size-80 .receipt{width:80mm;padding:4mm}body.size-a4 .receipt{width:auto;max-width:none;padding:10mm;font-family:Arial,sans-serif}}
+        @page{margin:0}
     </style>
 </head>
-<body>
+<body class="size-80">
 <main class="receipt">
     <div class="center">
         <p class="brand">ARENASPORTS</p>
@@ -101,8 +113,28 @@
 </main>
 
 <div class="actions">
-    <button class="btn btn-print" onclick="window.print()">Cetak Struk</button>
-    <button class="btn btn-close" onclick="window.close()">Tutup</button>
+    <button class="btn btn-size" type="button" data-size="58" onclick="setReceiptSize('58')">58mm</button>
+    <button class="btn btn-size active" type="button" data-size="80" onclick="setReceiptSize('80')">80mm</button>
+    <button class="btn btn-size" type="button" data-size="a4" onclick="setReceiptSize('a4')">A4</button>
+    <button class="btn btn-print" type="button" onclick="window.print()">Cetak Struk</button>
+    <button class="btn btn-pdf" type="button" onclick="setReceiptSize('a4'); window.print()">Download PDF</button>
+    <button class="btn btn-close" type="button" onclick="window.close()">Tutup</button>
 </div>
+<script>
+function setReceiptSize(size) {
+    document.body.classList.remove('size-58','size-80','size-a4');
+    document.body.classList.add('size-' + size);
+    document.querySelectorAll('.btn-size').forEach(function(btn){
+        btn.classList.toggle('active', btn.dataset.size === String(size));
+    });
+    const styleId = 'receipt-page-size';
+    let style = document.getElementById(styleId);
+    if (!style) { style = document.createElement('style'); style.id = styleId; document.head.appendChild(style); }
+    const pageSize = size === '58' ? '58mm auto' : (size === 'a4' ? 'A4' : '80mm auto');
+    const margin = size === 'a4' ? '10mm' : '0';
+    style.textContent = '@media print { @page { size: ' + pageSize + '; margin: ' + margin + '; } }';
+}
+setReceiptSize('80');
+</script>
 </body>
 </html>

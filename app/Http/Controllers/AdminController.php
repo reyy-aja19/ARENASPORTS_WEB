@@ -97,8 +97,10 @@ class AdminController extends Controller
         return $query;
     }
 
-    private function ensureCourtAccess(Request $request, Lapangan $lapangan): void
+    private function ensureCourtAccess(Request $request, ?Lapangan $lapangan): void
     {
+        abort_if(!$lapangan, 404, 'Lapangan tidak ditemukan.');
+
         $lapangan->loadMissing('venue');
         $isOwner = (int) $lapangan->owner_admin_id === (int) $request->session()->get('admin_user_id')
             || (int) ($lapangan->venue?->owner_admin_id ?? 0) === (int) $request->session()->get('admin_user_id');
@@ -916,7 +918,7 @@ class AdminController extends Controller
         $totalPrice = (int) ($quote['total'] ?? 0);
         $isPaid = $data['payment_status'] === 'Lunas';
 
-        DB::transaction(function () use ($data, $court, $totalPrice, $isPaid, $slotItems, $quote) {
+        $booking = DB::transaction(function () use ($data, $court, $totalPrice, $isPaid, $slotItems, $quote) {
             $booking = Booking::create([
                 'user_id' => $data['user_id'],
                 'lapangan_id' => $court->id,
@@ -948,7 +950,7 @@ class AdminController extends Controller
                 }
             }
 
-            Payment::create([
+            $payment = Payment::create([
                 'booking_id' => $booking->id,
                 'user_id' => $booking->user_id,
                 'method' => $data['payment_method'],
@@ -957,7 +959,31 @@ class AdminController extends Controller
                 'paid_at' => $isPaid ? now() : null,
                 'transaction_id' => $isPaid ? 'MANUAL-' . strtoupper(\Illuminate\Support\Str::random(8)) : null,
             ]);
+
+            if ($isPaid) {
+                $user = User::whereKey($booking->user_id)->lockForUpdate()->first();
+                if ($user) {
+                    $user->increment('points', 10);
+                }
+                $payment->reward_points_awarded = true;
+                $payment->save();
+            }
+
+            return $booking;
         });
+
+        $booking->loadMissing('user', 'lapangan');
+        if ($booking->user) {
+            try {
+                $booking->user->notify(new ArenaUserNotification(
+                    $booking->status === 'Lunas' ? 'Booking Manual Berhasil' : 'Booking Manual Dibuat',
+                    'Booking #' . $booking->id . ' untuk ' . ($booking->lapangan?->nama ?? 'lapangan') . ' pada ' . optional($booking->booking_date)->format('d M Y') . ' ' . substr((string) $booking->start_time, 0, 5) . '-' . substr((string) $booking->end_time, 0, 5) . ' telah dibuat oleh admin.' . ($booking->status === 'Lunas' ? ' Status pembayaran: Lunas.' : ''),
+                    route('user.bookings', [], false)
+                ));
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
 
         return back()->with('success', 'Booking manual berhasil ditambahkan.');
     }
@@ -991,9 +1017,14 @@ class AdminController extends Controller
         $courtIds = $this->ownedCourtsQuery($request)->select('id');
         $filter = $request->query('filter', 'aktif');
 
-        $baseQuery = OpenMatch::with(['booking.user', 'booking.lapangan.venue', 'participants']);
+        $adminId = (int) $request->session()->get('admin_user_id');
+        $baseQuery = OpenMatch::with(['booking.user', 'booking.lapangan.venue', 'directLapangan.venue', 'directVenue', 'participants', 'creatorAdmin']);
         if (!$this->isSuperadmin($request)) {
-            $baseQuery->whereHas('booking.lapangan', fn ($q) => $q->whereIn('id', $courtIds));
+            $baseQuery->where(function ($q) use ($courtIds, $adminId) {
+                $q->whereHas('booking.lapangan', fn ($b) => $b->whereIn('id', $courtIds))
+                  ->orWhereIn('lapangan_id', $courtIds)
+                  ->orWhere('created_by_admin_id', $adminId);
+            });
         }
 
         $allMatches = (clone $baseQuery)->latest('tanggal')->latest('start_time')->get();
@@ -1018,19 +1049,34 @@ class AdminController extends Controller
             default => $allMatches->filter(fn ($m) => ! $isCancelled($m) && ! $isFinished($m))->values(),
         };
 
-        $bookings = Booking::with(['user', 'lapangan.venue', 'slots'])
-            ->whereIn('lapangan_id', $courtIds)
-            ->whereIn('status', ['Lunas', 'DP'])
-            ->latest()
-            ->get();
+        $venueFilter = $request->integer('venue_id');
+        $courtFilter = $request->integer('lapangan_id');
 
-        return view('admin.open-matches', $this->layoutData($request, compact('matches', 'bookings', 'filter', 'counts')));
+        $courts = $this->ownedCourtsQuery($request)->with('venue')->orderBy('nama')->get();
+        $venues = $courts->pluck('venue')->filter()->unique('id')->sortBy('name')->values();
+
+        $bookingsQuery = Booking::with(['user', 'lapangan.venue', 'slots'])
+            ->whereIn('lapangan_id', $courtIds)
+            ->whereIn('status', ['Lunas', 'DP']);
+        if ($venueFilter) {
+            $bookingsQuery->whereHas('lapangan', fn ($q) => $q->where('venue_id', $venueFilter));
+        }
+        if ($courtFilter) {
+            $bookingsQuery->where('lapangan_id', $courtFilter);
+        }
+        $bookings = $bookingsQuery->latest()->get();
+
+        return view('admin.open-matches', $this->layoutData($request, compact(
+            'matches', 'bookings', 'filter', 'counts', 'venues', 'courts', 'venueFilter', 'courtFilter'
+        )));
     }
 
     public function openMatchStore(Request $request): RedirectResponse
     {
         $data = $request->validate([
             'booking_id' => ['nullable', 'exists:bookings,id'],
+            'venue_id' => ['nullable', 'exists:venues,id'],
+            'lapangan_id' => ['nullable', 'exists:lapangan,id'],
             'title' => ['required', 'string', 'max:255'],
             'jenis' => ['required', 'string', 'max:100'],
             'registration_type' => ['nullable', 'in:Individu,Kelompok'],
@@ -1047,14 +1093,25 @@ class AdminController extends Controller
         ]);
 
         if (!empty($data['booking_id'])) {
-            $booking = Booking::with('slots')->findOrFail($data['booking_id']);
+            $booking = Booking::with(['slots', 'lapangan.venue'])->findOrFail($data['booking_id']);
             $this->ensureBookingAccess($request, $booking);
             $data['tanggal'] = $booking->booking_date?->toDateString() ?? $data['tanggal'];
             $data['start_time'] = substr((string) $booking->start_time, 0, 5);
             $data['end_time'] = substr((string) $booking->end_time, 0, 5);
+            $data['lapangan_id'] = $booking->lapangan_id;
+            $data['venue_id'] = $booking->lapangan?->venue_id;
+        } else {
+            $lapangan = $this->ownedCourtsQuery($request)->with('venue')->find($data['lapangan_id'] ?? null);
+            if (!$lapangan) {
+                return back()->withInput()->withErrors(['lapangan_id' => 'Pilih booking atau pilih lapangan yang Anda kelola agar lokasi open match terdaftar.']);
+            }
+            $data['lapangan_id'] = $lapangan->id;
+            $data['venue_id'] = $lapangan->venue_id ?: ($data['venue_id'] ?? null);
         }
+
         $data['jumlah_bergabung'] = $data['jumlah_bergabung'] ?? 0;
         $data['registration_type'] = $data['registration_type'] ?? 'Individu';
+        $data['created_by_admin_id'] = $request->session()->get('admin_user_id');
         $match = OpenMatch::create($data);
 
         if (! empty($data['booking_id'])) {
@@ -1088,6 +1145,8 @@ class AdminController extends Controller
     {
         $data = $request->validate([
             'booking_id' => ['nullable', 'exists:bookings,id'],
+            'venue_id' => ['nullable', 'exists:venues,id'],
+            'lapangan_id' => ['nullable', 'exists:lapangan,id'],
             'title' => ['required', 'string', 'max:255'],
             'jenis' => ['required', 'string', 'max:100'],
             'registration_type' => ['nullable', 'in:Individu,Kelompok'],
@@ -1103,15 +1162,29 @@ class AdminController extends Controller
             'status' => ['required', 'in:Open,Penuh,Selesai,Dibatalkan'],
         ]);
 
-        abort_unless($this->isSuperadmin($request) || (int) $openMatch->booking?->lapangan?->owner_admin_id === (int) $request->session()->get('admin_user_id'), 403);
+        $adminId = (int) $request->session()->get('admin_user_id');
+        $openMatch->loadMissing(['booking.lapangan.venue', 'directLapangan.venue']);
+        $ownerId = (int) ($openMatch->booking?->lapangan?->owner_admin_id ?? $openMatch->directLapangan?->owner_admin_id ?? $openMatch->booking?->lapangan?->venue?->owner_admin_id ?? $openMatch->directLapangan?->venue?->owner_admin_id ?? 0);
+        abort_unless($this->isSuperadmin($request) || $ownerId === $adminId, 403);
+
         $wasCancelled = $openMatch->status === 'Dibatalkan';
         if (!empty($data['booking_id'])) {
-            $booking = Booking::with('slots')->findOrFail($data['booking_id']);
+            $booking = Booking::with(['slots', 'lapangan.venue'])->findOrFail($data['booking_id']);
             $this->ensureBookingAccess($request, $booking);
             $data['tanggal'] = $booking->booking_date?->toDateString() ?? $data['tanggal'];
             $data['start_time'] = substr((string) $booking->start_time, 0, 5);
             $data['end_time'] = substr((string) $booking->end_time, 0, 5);
+            $data['lapangan_id'] = $booking->lapangan_id;
+            $data['venue_id'] = $booking->lapangan?->venue_id;
+        } else {
+            $lapangan = $this->ownedCourtsQuery($request)->with('venue')->find($data['lapangan_id'] ?? null);
+            if (!$lapangan) {
+                return back()->withInput()->withErrors(['lapangan_id' => 'Pilih booking atau pilih lapangan yang Anda kelola agar lokasi open match terdaftar.']);
+            }
+            $data['lapangan_id'] = $lapangan->id;
+            $data['venue_id'] = $lapangan->venue_id ?: ($data['venue_id'] ?? null);
         }
+
         $data['jumlah_bergabung'] = $data['jumlah_bergabung'] ?? 0;
         $data['registration_type'] = $data['registration_type'] ?? $openMatch->registration_type ?? 'Individu';
         $openMatch->update($data);
@@ -1127,9 +1200,25 @@ class AdminController extends Controller
         return back()->with('success', 'Open match berhasil diperbarui.');
     }
 
+    private function ensureOpenMatchAccess(Request $request, OpenMatch $openMatch): void
+    {
+        if ($this->isSuperadmin($request)) return;
+        $adminId = (int) $request->session()->get('admin_user_id');
+        $openMatch->loadMissing(['booking.lapangan.venue', 'directLapangan.venue']);
+        $ownerId = (int) (
+            $openMatch->booking?->lapangan?->owner_admin_id
+            ?? $openMatch->directLapangan?->owner_admin_id
+            ?? $openMatch->booking?->lapangan?->venue?->owner_admin_id
+            ?? $openMatch->directLapangan?->venue?->owner_admin_id
+            ?? 0
+        );
+        $isCreator = (int) ($openMatch->created_by_admin_id ?? 0) === $adminId;
+        abort_unless($ownerId === $adminId || $isCreator, 403);
+    }
+
     public function openMatchToggle(Request $request, OpenMatch $openMatch): RedirectResponse
     {
-        abort_unless($this->isSuperadmin($request) || (int) $openMatch->booking?->lapangan?->owner_admin_id === (int) $request->session()->get('admin_user_id'), 403);
+        $this->ensureOpenMatchAccess($request, $openMatch);
         $next = match ($openMatch->status) {
             'Open' => 'Penuh',
             'Penuh' => 'Selesai',
@@ -1143,7 +1232,7 @@ class AdminController extends Controller
 
     public function openMatchDelete(Request $request, OpenMatch $openMatch): RedirectResponse
     {
-        abort_unless($this->isSuperadmin($request) || (int) $openMatch->booking?->lapangan?->owner_admin_id === (int) $request->session()->get('admin_user_id'), 403);
+        $this->ensureOpenMatchAccess($request, $openMatch);
         $openMatch->loadMissing('booking.user');
         $openMatch->booking?->user?->notify(new ArenaUserNotification(
             'Open Match Dibatalkan',
@@ -1162,17 +1251,21 @@ class AdminController extends Controller
 
     public function reviewReply(Request $request, Review $review): RedirectResponse
     {
+        $review->loadMissing(['lapangan.venue', 'user']);
         $this->ensureCourtAccess($request, $review->lapangan);
-        $data = $request->validate(['reply_message' => ['required', 'string']]);
+        $data = $request->validate(['reply_message' => ['required', 'string', 'max:1000']]);
         $review->update($data);
 
-        // Notifikasi ke user yang memberikan ulasan
         if ($review->user) {
-            $review->user->notify(new ArenaUserNotification(
-                'Ulasan Anda Dibalas Pengelola',
-                'Pengelola venue membalas ulasan Anda untuk lapangan ' . ($review->lapangan?->nama ?? 'Lapangan') . ': "' . \Illuminate\Support\Str::limit($data['reply_message'], 60) . '"',
-                route('user.courts.show', $review->lapangan_id, false)
-            ));
+            try {
+                $review->user->notify(new ArenaUserNotification(
+                    'Ulasan Anda Dibalas Pengelola',
+                    'Pengelola venue membalas ulasan Anda untuk lapangan ' . ($review->lapangan?->nama ?? 'Lapangan') . ': "' . \Illuminate\Support\Str::limit($data['reply_message'], 60) . '"',
+                    route('user.courts.show', $review->lapangan_id, false)
+                ));
+            } catch (\Throwable $e) {
+                report($e);
+            }
         }
 
         return back()->with('success', 'Balasan review berhasil disimpan.');
@@ -1396,23 +1489,23 @@ class AdminController extends Controller
         abort_unless($payment->booking, 404);
         $this->ensureBookingAccess($request, $payment->booking);
 
-        if (strtolower((string) $payment->method) !== 'cash') {
+        $method = strtolower((string) $payment->method);
+        if (!in_array($method, ['cash', 'tunai'], true)) {
             return back()->with(
                 'error',
                 'Pembayaran online tidak dapat dikonfirmasi secara manual. Status Midtrans diperbarui melalui notifikasi resmi.'
             );
         }
 
-        // Tetap masuk transaksi untuk memperbaiki pembayaran lama yang sudah
-        // Lunas tetapi penanda pemberian poinnya belum tersimpan.
-
         if (in_array(strtolower((string) $payment->status), [
             'gagal', 'failed', 'deny', 'cancel', 'expire', 'expired'
         ], true)) {
-            return back()->with('error', 'Pembayaran Cash yang sudah gagal tidak dapat dikonfirmasi.');
+            return back()->with('error', 'Pembayaran tunai yang sudah gagal tidak dapat dikonfirmasi.');
         }
 
-        $paymentChanged = DB::transaction(function () use ($payment): bool {
+        $isExtension = !empty($payment->booking_extension_id);
+
+        $result = DB::transaction(function () use ($payment, $isExtension, $request): array {
             $lockedPayment = Payment::whereKey($payment->id)
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -1421,13 +1514,121 @@ class AdminController extends Controller
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            if (strtolower((string) $lockedPayment->method) !== 'cash') {
-                throw new \RuntimeException('Metode pembayaran bukan Cash.');
+            $method = strtolower((string) $lockedPayment->method);
+            if (!in_array($method, ['cash', 'tunai'], true)) {
+                throw new \RuntimeException('Metode pembayaran bukan tunai.');
             }
 
             $isAlreadyPaid = in_array(strtolower((string) $lockedPayment->status), [
                 'lunas', 'settlement', 'capture', 'success', 'paid'
             ], true);
+
+            if ($isExtension) {
+                $extension = BookingExtension::whereKey($lockedPayment->booking_extension_id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                if ($isAlreadyPaid && $extension->status === 'Lunas' && $extension->processed_at) {
+                    return ['changed' => false, 'type' => 'extension'];
+                }
+
+                if ($extension->status !== 'Menunggu' && !($isAlreadyPaid && $extension->status === 'Lunas')) {
+                    throw new \RuntimeException('Status perpanjangan tidak lagi menunggu konfirmasi.');
+                }
+
+                if ($booking->status !== 'Lunas') {
+                    throw new \RuntimeException('Booking awal harus berstatus Lunas sebelum perpanjangan dikonfirmasi.');
+                }
+
+                $prevEnd = substr((string) $extension->previous_end_time, 0, 8);
+                $bookingEnd = substr((string) $booking->end_time, 0, 8);
+                if ($bookingEnd !== $prevEnd) {
+                    throw new \RuntimeException('Waktu akhir booking sudah berubah. Perpanjangan ini perlu diperiksa ulang.');
+                }
+
+                $bookingDate = $booking->booking_date?->toDateString();
+                $slotItems = [];
+                $cursor = strtotime(substr((string) $extension->previous_end_time, 0, 5));
+                $endTs = strtotime(substr((string) $extension->new_end_time, 0, 5));
+                while ($cursor < $endTs) {
+                    $s = date('H:i', $cursor);
+                    $e = date('H:i', $cursor + 3600);
+                    $slotItems[] = ['start_time' => $s, 'end_time' => $e];
+                    $cursor += 3600;
+                }
+
+                $conflict = $this->extensionSlotConflict((int) $booking->lapangan_id, $bookingDate, $slotItems, (int) $booking->id, (int) $extension->id);
+                if ($conflict) {
+                    throw new \RuntimeException($conflict);
+                }
+
+                $booking->loadMissing(['slots', 'lapangan.venue', 'user']);
+                $pricing = app(\App\Services\CourtPricingService::class);
+
+                if ($booking->slots->isEmpty()) {
+                    $origCursor = strtotime(substr((string) $booking->start_time, 0, 5));
+                    $origEndTs = strtotime(substr((string) $extension->previous_end_time, 0, 5));
+                    while ($origCursor < $origEndTs) {
+                        $s = date('H:i', $origCursor);
+                        $e = date('H:i', $origCursor + 3600);
+                        $slotPrice = (int) ($pricing->quote($booking->lapangan, $bookingDate, $s, 1)['items'][0]['price'] ?? 0);
+                        \App\Models\BookingSlot::create([
+                            'booking_id' => $booking->id,
+                            'start_time' => $s,
+                            'end_time' => $e,
+                            'price' => $slotPrice,
+                        ]);
+                        $origCursor += 3600;
+                    }
+                }
+
+                $extHours = max(1, (int) $extension->hours);
+                $remainingAmount = (int) $extension->amount;
+                foreach ($slotItems as $i => $slot) {
+                    $slotPrice = ($i === $extHours - 1)
+                        ? $remainingAmount
+                        : (int) floor(((int) $extension->amount) / $extHours);
+                    $remainingAmount -= $slotPrice;
+                    \App\Models\BookingSlot::create([
+                        'booking_id' => $booking->id,
+                        'start_time' => $slot['start_time'],
+                        'end_time' => $slot['end_time'],
+                        'price' => max(0, $slotPrice),
+                    ]);
+                }
+
+                $booking->end_time = $extension->new_end_time;
+                $booking->hours = (int) $booking->hours + (int) $extension->hours;
+                $booking->total_price = (float) $booking->total_price + (float) $extension->amount;
+                $booking->save();
+
+                $extension->status = 'Lunas';
+                $extension->processed_at = now();
+                $extension->admin_user_id = $extension->admin_user_id ?: $request->session()->get('admin_user_id');
+                $extension->save();
+
+                $lockedPayment->status = 'Lunas';
+                $lockedPayment->paid_at = $lockedPayment->paid_at ?? now();
+                $lockedPayment->transaction_id = $lockedPayment->transaction_id
+                    ?: 'CASH-EXT-' . str_pad((string) $lockedPayment->id, 8, '0', STR_PAD_LEFT);
+
+                if (!$lockedPayment->reward_points_awarded && (float) $extension->amount > 0 && $booking->user) {
+                    $lockedUser = User::whereKey($booking->user_id)->lockForUpdate()->first();
+                    if ($lockedUser) {
+                        $lockedUser->increment('points', 10);
+                    }
+                    $lockedPayment->reward_points_awarded = true;
+                }
+                $lockedPayment->save();
+
+                $booking->user?->notify(new ArenaUserNotification(
+                    'Perpanjangan Booking Dikonfirmasi',
+                    'Pembayaran tunai perpanjangan booking #' . $booking->id . ' telah dikonfirmasi. Jam selesai sekarang ' . $extension->new_end_time . '.',
+                    route('user.bookings', [], false)
+                ));
+
+                return ['changed' => true, 'type' => 'extension'];
+            }
 
             $booking->loadMissing('user');
             if (!$lockedPayment->reward_points_awarded && $booking->user) {
@@ -1438,34 +1639,31 @@ class AdminController extends Controller
             }
 
             if ($isAlreadyPaid) {
-                return false;
+                return ['changed' => false, 'type' => 'booking'];
             }
 
-            if (!in_array(strtolower((string) $lockedPayment->status), [
-                'lunas', 'settlement', 'capture', 'success', 'paid'
-            ], true)) {
-                $lockedPayment->status = 'Lunas';
-                $lockedPayment->paid_at = now();
-                $lockedPayment->transaction_id = $lockedPayment->transaction_id
-                    ?: 'CASH-' . str_pad((string) $lockedPayment->id, 8, '0', STR_PAD_LEFT);
-                $lockedPayment->save();
+            $lockedPayment->status = 'Lunas';
+            $lockedPayment->paid_at = now();
+            $lockedPayment->transaction_id = $lockedPayment->transaction_id
+                ?: 'CASH-' . str_pad((string) $lockedPayment->id, 8, '0', STR_PAD_LEFT);
+            $lockedPayment->save();
 
-                $booking->status = 'Lunas';
-                $booking->save();
-                $booking->user?->notify(new ArenaUserNotification(
-                    'Pembayaran Berhasil',
-                    'Pembayaran Cash untuk booking #' . $booking->id . ' telah dikonfirmasi oleh Admin Venue.',
-                    route('user.bookings', [], false)
-                ));
-                return true;
-            }
-            return false;
+            $booking->status = 'Lunas';
+            $booking->save();
+            $booking->user?->notify(new ArenaUserNotification(
+                'Pembayaran Berhasil',
+                'Pembayaran tunai untuk booking #' . $booking->id . ' telah dikonfirmasi oleh Admin Venue.',
+                route('user.bookings', [], false)
+            ));
+
+            return ['changed' => true, 'type' => 'booking'];
         }, 3);
 
-        return back()->with(
-            'success',
-            'Pembayaran Cash berhasil dikonfirmasi. Booking sekarang berstatus Lunas.'
-        );
+        $msg = ($result['type'] ?? '') === 'extension'
+            ? 'Pembayaran tunai perpanjangan berhasil dikonfirmasi dan jam booking telah diperbarui.'
+            : 'Pembayaran tunai berhasil dikonfirmasi. Booking sekarang berstatus Lunas.';
+
+        return back()->with('success', $msg);
     }
 
     public function paymentSync(Request $request, Payment $payment): RedirectResponse
@@ -1635,12 +1833,67 @@ class AdminController extends Controller
         return back()->with('success', 'Profil admin berhasil diperbarui.');
     }
 
+    private function extensionSlotConflict(int $lapanganId, string $bookingDate, array $slotItems, int $excludeBookingId, ?int $excludeExtensionId = null): ?string
+    {
+        $bookings = Booking::with('slots:id,booking_id,start_time,end_time')
+            ->where('lapangan_id', $lapanganId)
+            ->whereDate('booking_date', $bookingDate)
+            ->where('id', '!=', $excludeBookingId)
+            ->whereIn('status', ['Menunggu', 'DP', 'Lunas'])
+            ->get(['id', 'start_time', 'end_time']);
+
+        foreach ($slotItems as $slot) {
+            foreach ($bookings as $existingBooking) {
+                $existingSlots = $existingBooking->slots && $existingBooking->slots->isNotEmpty()
+                    ? $existingBooking->slots->map(fn ($s) => [
+                        'start_time' => substr((string) $s->start_time, 0, 5),
+                        'end_time' => substr((string) $s->end_time, 0, 5),
+                    ])->all()
+                    : [[
+                        'start_time' => substr((string) $existingBooking->start_time, 0, 5),
+                        'end_time' => substr((string) $existingBooking->end_time, 0, 5),
+                    ]];
+
+                foreach ($existingSlots as $es) {
+                    if ($es['start_time'] < $slot['end_time'] && $es['end_time'] > $slot['start_time']) {
+                        return 'Jadwal perpanjangan bentrok. Jam ' . $slot['start_time'] . ' sudah dibooking.';
+                    }
+                }
+            }
+
+            $pendingQuery = BookingExtension::where('status', 'Menunggu')
+                ->where('previous_end_time', '<', $slot['end_time'])
+                ->where('new_end_time', '>', $slot['start_time'])
+                ->whereHas('booking', function ($query) use ($lapanganId, $bookingDate, $excludeBookingId) {
+                    $query->where('lapangan_id', $lapanganId)
+                        ->whereDate('booking_date', $bookingDate)
+                        ->where('id', '!=', $excludeBookingId)
+                        ->whereIn('status', ['Menunggu', 'DP', 'Lunas']);
+                });
+            if ($excludeExtensionId) {
+                $pendingQuery->where('id', '!=', $excludeExtensionId);
+            }
+            if ($pendingQuery->exists()) {
+                return 'Jam ' . $slot['start_time'] . ' sedang menunggu pembayaran perpanjangan lain.';
+            }
+        }
+
+        return null;
+    }
+
     public function bookingExtensionManual(Request $request, Booking $booking): RedirectResponse
     {
         $this->ensureBookingAccess($request, $booking);
 
         if ($booking->status !== 'Lunas') {
             return back()->with('error', 'Perpanjangan manual hanya bisa dilakukan untuk booking yang sudah Lunas.');
+        }
+
+        $hasPendingExtension = BookingExtension::where('booking_id', $booking->id)
+            ->where('status', 'Menunggu')
+            ->exists();
+        if ($hasPendingExtension) {
+            return back()->with('error', 'Masih ada pengajuan perpanjangan yang menunggu pembayaran/konfirmasi untuk booking ini. Selesaikan atau batalkan dulu sebelum perpanjang manual.');
         }
 
         $data = $request->validate([

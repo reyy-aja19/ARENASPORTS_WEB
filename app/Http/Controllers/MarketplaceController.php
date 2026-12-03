@@ -129,10 +129,12 @@ class MarketplaceController extends Controller
             'lapangans' => function ($query) {
                 $query->operational();
             }
-        ])->where('status', 'Aktif');
+        ])->withAvg(['lapangans as avg_price' => function ($q) {
+            $q->operational();
+        }], 'harga')->where('status', 'Aktif');
 
         if ($request->filled('q')) {
-            $q = trim($request->q);
+            $q = trim((string) $request->q);
             $query->where(function ($sub) use ($q) {
                 $sub->where('name', 'like', "%{$q}%")
                     ->orWhere('company_name', 'like', "%{$q}%")
@@ -142,53 +144,61 @@ class MarketplaceController extends Controller
             });
         }
 
+        if ($request->filled('city')) {
+            $query->where('city', 'like', '%' . trim((string) $request->city) . '%');
+        }
+
+        if ($request->filled('sport')) {
+            $sport = trim((string) $request->sport);
+            $query->where(function ($sub) use ($sport) {
+                $sub->whereJsonContains('sports', $sport)
+                    ->orWhereHas('lapangans', fn ($l) => $l->operational()->where('jenis', $sport));
+            });
+        }
+
         $venues = $query->latest()->get();
 
         $sessLat = $request->session()->get('user_lat');
         $sessLng = $request->session()->get('user_lng');
+        $hasGps = is_numeric($sessLat) && is_numeric($sessLng);
 
-        if (
-            is_numeric($sessLat) &&
-            is_numeric($sessLng)
-        ) {
+        if ($hasGps) {
             $lat = (float) $sessLat;
             $lng = (float) $sessLng;
-
             if ($lat >= -90 && $lat <= 90 && $lng >= -180 && $lng <= 180) {
                 $venues = $venues->map(function ($venue) use ($lat, $lng) {
                     $venue->distance_km = null;
-
                     $vLat = $venue->latitude;
                     $vLng = $venue->longitude;
-
                     if (is_numeric($vLat) && is_numeric($vLng)) {
                         $vLat = (float) $vLat;
                         $vLng = (float) $vLng;
-
                         if ($vLat >= -90 && $vLat <= 90 && $vLng >= -180 && $vLng <= 180) {
                             $dLat = deg2rad($vLat - $lat);
                             $dLng = deg2rad($vLng - $lng);
-
                             $a = sin($dLat / 2) ** 2
-                                + cos(deg2rad($lat))
-                                * cos(deg2rad($vLat))
-                                * sin($dLng / 2) ** 2;
-
-                            $venue->distance_km = 6371 * 2 * atan2(
-                                sqrt($a),
-                                sqrt(max(0, 1 - $a))
-                            );
+                                + cos(deg2rad($lat)) * cos(deg2rad($vLat)) * sin($dLng / 2) ** 2;
+                            $venue->distance_km = 6371 * 2 * atan2(sqrt($a), sqrt(max(0, 1 - $a)));
                         }
                     }
-
                     return $venue;
-                })->sortBy(function ($venue) {
-                    return $venue->distance_km ?? INF;
-                })->values();
+                });
             }
         }
 
-        return view('user.venues', compact('user', 'venues'));
+        $sort = (string) $request->get('sort', $hasGps ? 'nearest' : 'newest');
+        $venues = match ($sort) {
+            'nearest' => $venues->sortBy(fn ($v) => $v->distance_km ?? INF)->values(),
+            'name_asc' => $venues->sortBy(fn ($v) => strtolower((string) ($v->name ?: $v->company_name)))->values(),
+            'courts_desc' => $venues->sortByDesc(fn ($v) => (int) ($v->lapangans_count ?? 0))->values(),
+            'price_asc' => $venues->sortBy(fn ($v) => (float) ($v->avg_price ?? INF))->values(),
+            default => $venues->sortByDesc(fn ($v) => $v->created_at?->timestamp ?? 0)->values(),
+        };
+
+        $availableCities = Venue::where('status', 'Aktif')->whereNotNull('city')->where('city', '!=', '')->distinct()->orderBy('city')->pluck('city');
+        $availableSports = collect(['Futsal', 'Badminton', 'Basket', 'Voli', 'Mini Soccer', 'Tenis']);
+
+        return view('user.venues', compact('user', 'venues', 'sort', 'availableCities', 'availableSports', 'hasGps'));
     }
 
     /**
@@ -381,7 +391,7 @@ class MarketplaceController extends Controller
 
         $activeApplication = $user->venueApplications()
             ->with(['documents', 'histories.actor'])
-            ->whereIn('status', ['pending', 'revision', 'Menunggu', 'Perlu Revisi'])
+            ->whereIn('status', ['pending', 'revision', 'Menunggu', 'Perlu Revisi', 'draft', 'Draft'])
             ->latest()
             ->first();
 
@@ -419,7 +429,9 @@ class MarketplaceController extends Controller
                 'pending',
                 'revision',
                 'Menunggu',
-                'Perlu Revisi'
+                'Perlu Revisi',
+                'draft',
+                'Draft'
             ])
             ->latest()
             ->first();
@@ -429,8 +441,9 @@ class MarketplaceController extends Controller
             ['revision', 'Perlu Revisi'],
             true
         );
+        $isDraft = $activeApplication && in_array($activeApplication->status, ['draft', 'Draft'], true);
 
-        if ($activeApplication && !$isRevision) {
+        if ($activeApplication && !$isRevision && !$isDraft) {
             return back()->with(
                 'error',
                 'Pengajuan masih menunggu pemeriksaan Superadmin.'
@@ -465,6 +478,75 @@ class MarketplaceController extends Controller
         $hasAuthorization = $hasDocument('Surat Kuasa/Penunjukan');
         $hasExterior = $hasDocument('Foto Tampak Depan');
         $hasInterior = $hasDocument('Foto Bagian Dalam');
+
+        // Simpan draft: validasi ringan, tidak kirim ke superadmin
+        if ($request->boolean('save_draft')) {
+            $draftData = $request->validate([
+                'applicant_phone' => 'nullable|string|max:30', 'applicant_relationship' => 'nullable|string|max:50',
+                'owner_address' => 'nullable|string|max:500', 'identity_number' => 'nullable|string|max:100',
+                'entity_type' => 'nullable|string|max:50', 'company_name' => 'nullable|string|max:255',
+                'business_type' => 'nullable|string|max:255', 'nib' => 'nullable|string|max:100',
+                'company_address' => 'nullable|string|max:500', 'company_phone' => 'nullable|string|max:30',
+                'company_description' => 'nullable|string|max:1000', 'venue_name' => 'nullable|string|max:255',
+                'address' => 'nullable|string|max:1000', 'contact_phone' => 'nullable|string|max:30',
+                'description' => 'nullable|string|max:2000', 'sports' => 'nullable|array', 'sports.*' => 'string|max:50',
+                'ownership_type' => 'nullable|string|max:50', 'google_maps_url' => 'nullable|url|max:2048',
+                'opening_time' => 'nullable|date_format:H:i', 'closing_time' => 'nullable|date_format:H:i',
+                'operating_days' => 'nullable|array', 'operating_days.*' => 'string|max:20',
+                'city' => 'nullable|string|max:100', 'province' => 'nullable|string|max:100',
+                'latitude' => 'nullable|numeric|between:-90,90', 'longitude' => 'nullable|numeric|between:-180,180',
+                'facilities' => 'nullable|array', 'facilities.*' => 'string|max:80', 'accepted_terms' => 'nullable',
+            ]);
+            $application = $activeApplication ?: new VenueApplication(['user_id' => $user->id]);
+            $entityType = $draftData['entity_type'] ?? $application->entity_type;
+            $application->fill([
+                'user_id' => $user->id,
+                'applicant_phone' => $draftData['applicant_phone'] ?? $application->applicant_phone,
+                'applicant_relationship' => $draftData['applicant_relationship'] ?? $application->applicant_relationship,
+                'owner_address' => $draftData['owner_address'] ?? $application->owner_address,
+                'identity_number' => $draftData['identity_number'] ?? $application->identity_number,
+                'entity_type' => $entityType, 'company_name' => $draftData['company_name'] ?? $application->company_name,
+                'business_type' => $entityType === 'Perorangan' ? 'Perorangan' : ($draftData['business_type'] ?? $application->business_type),
+                'nib' => $draftData['nib'] ?? $application->nib, 'company_address' => $draftData['company_address'] ?? $application->company_address,
+                'city' => $draftData['city'] ?? $application->city, 'province' => $draftData['province'] ?? $application->province,
+                'company_phone' => $draftData['company_phone'] ?? $application->company_phone, 'company_description' => $draftData['company_description'] ?? $application->company_description,
+                'venue_name' => $draftData['venue_name'] ?? $application->venue_name, 'address' => $draftData['address'] ?? $application->address,
+                'contact_phone' => $draftData['contact_phone'] ?? $application->contact_phone, 'description' => $draftData['description'] ?? $application->description,
+                'sports' => $draftData['sports'] ?? $application->sports, 'ownership_type' => $draftData['ownership_type'] ?? $application->ownership_type,
+                'google_maps_url' => $draftData['google_maps_url'] ?? $application->google_maps_url,
+                'opening_time' => $draftData['opening_time'] ?? $application->opening_time, 'closing_time' => $draftData['closing_time'] ?? $application->closing_time,
+                'operating_days' => !empty($draftData['operating_days']) ? array_values(array_unique($draftData['operating_days'])) : $application->operating_days,
+                'operating_hours' => ($draftData['opening_time'] ?? $application->opening_time) && ($draftData['closing_time'] ?? $application->closing_time)
+                    ? ($draftData['opening_time'] ?? $application->opening_time) . ' – ' . ($draftData['closing_time'] ?? $application->closing_time) : $application->operating_hours,
+                'latitude' => $draftData['latitude'] ?? $application->latitude, 'longitude' => $draftData['longitude'] ?? $application->longitude,
+                'facilities' => !empty($draftData['facilities']) ? array_values(array_unique($draftData['facilities'])) : $application->facilities,
+                'status' => 'draft',
+            ]);
+            $application->save();
+
+            $documentFields = [
+                'identity_document' => 'Identitas Pemohon',
+                'ownership_document' => 'Bukti Kepemilikan',
+                'lease_document' => 'Perjanjian Sewa',
+                'authorization_document' => 'Surat Kuasa/Penunjukan',
+                'business_license' => 'NIB atau Izin Usaha',
+            ];
+            foreach ($documentFields as $field => $label) {
+                if ($request->hasFile($field)) {
+                    $this->storeApplicationDocument($application, $label, $request->file($field));
+                }
+            }
+            foreach (['venue_exterior_photo' => 'Foto Tampak Depan', 'venue_interior_photo' => 'Foto Bagian Dalam'] as $field => $label) {
+                if ($request->hasFile($field)) {
+                    foreach ((array) $request->file($field) as $file) {
+                        if ($file) $this->storeApplicationDocument($application, $label, $file);
+                    }
+                }
+            }
+
+            $targetRoute = ($request->routeIs('admin.*') || $user->role === 'venue_admin') ? 'admin.venue-register' : 'user.venue-application';
+            return redirect()->route($targetRoute)->with('success', 'Draft pengajuan venue berhasil disimpan. Anda bisa melanjutkannya kapan saja.');
+        }
 
         $data = $request->validate([
             'applicant_phone' => 'required|string|max:30',

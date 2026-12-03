@@ -21,6 +21,7 @@ class Payment extends Model
         'snap_token',
         'status',
         'paid_at',
+        'reward_points_awarded',
     ];
 
     protected function casts(): array

@@ -24,6 +24,9 @@ class OpenMatch extends Model
 
     protected $fillable = [
         'booking_id',
+        'venue_id',
+        'lapangan_id',
+        'created_by_admin_id',
         'title',
         'jenis',
         'registration_type',
@@ -50,6 +53,21 @@ class OpenMatch extends Model
     public function booking()
     {
         return $this->belongsTo(Booking::class);
+    }
+
+    public function directVenue()
+    {
+        return $this->belongsTo(Venue::class, 'venue_id');
+    }
+
+    public function directLapangan()
+    {
+        return $this->belongsTo(Lapangan::class, 'lapangan_id');
+    }
+
+    public function creatorAdmin()
+    {
+        return $this->belongsTo(User::class, 'created_by_admin_id');
     }
 
     public function messages()
@@ -164,15 +182,22 @@ class OpenMatch extends Model
         return $total > 0 ? (int) ceil($total / $players) : 0;
     }
 
+    public function getResolvedLapanganAttribute()
+    {
+        return $this->directLapangan ?: $this->booking?->lapangan;
+    }
+
     public function getVenueAttribute()
     {
-        return $this->booking?->lapangan?->venue;
+        $lapangan = $this->resolved_lapangan;
+        return $lapangan?->venue ?: $this->directVenue ?: $this->booking?->lapangan?->venue;
     }
 
     public function getMapsUrlAttribute(): ?string
     {
         $venue = $this->venue;
-        $address = $venue?->address ?: $this->booking?->lapangan?->lokasi;
+        $lapangan = $this->resolved_lapangan;
+        $address = $venue?->address ?: $lapangan?->lokasi;
 
         if ($venue?->google_maps_url) {
             return $venue->google_maps_url;
@@ -191,7 +216,8 @@ class OpenMatch extends Model
     public function getMapsEmbedUrlAttribute(): ?string
     {
         $venue = $this->venue;
-        $address = $venue?->address ?: $this->booking?->lapangan?->lokasi;
+        $lapangan = $this->resolved_lapangan;
+        $address = $venue?->address ?: $lapangan?->lokasi;
 
         if ($venue && is_numeric($venue->latitude) && is_numeric($venue->longitude)) {
             return 'https://www.google.com/maps?q='
@@ -205,8 +231,8 @@ class OpenMatch extends Model
 
     public function getVenueAddressAttribute(): ?string
     {
-        return $this->booking?->lapangan?->venue?->address
-            ?: $this->booking?->lapangan?->lokasi;
+        $lapangan = $this->resolved_lapangan;
+        return $this->venue?->address ?: $lapangan?->lokasi;
     }
 
     public function getWhatsappNumberAttribute(): ?string

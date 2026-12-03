@@ -48,13 +48,14 @@
                         <td class="payment-amount">Rp {{ number_format($payment->amount, 0, ',', '.') }}</td>
                         <td>@if($isPaid)<span class="payment-pill paid"><i class="fa-solid fa-check"></i> Lunas</span>@elseif($isPending)<span class="payment-pill pending"><i class="fa-regular fa-clock"></i> Menunggu</span>@else<span class="payment-pill other">{{ $payment->status }}</span>@endif</td>
                         <td class="payment-action">
-                            @if(strtolower((string) $payment->method) === 'cash' && $paymentStatus === 'menunggu')
+                            @php($isCashLike = in_array(strtolower((string) $payment->method), ['cash', 'tunai'], true))
+                            @if($isCashLike && $paymentStatus === 'menunggu')
                                 <form method="POST" action="{{ route('admin.payments.verify', $payment) }}" onsubmit="return confirm('Konfirmasi bahwa uang tunai sudah diterima?')">@csrf<button type="submit" class="btn-ui btn-green"><i class="fa-solid fa-check"></i> Konfirmasi</button></form>
-                            @elseif(strtolower((string) $payment->method) === 'cash' && $isPaid)
+                            @elseif($isCashLike && $isPaid)
                                 <a class="btn-ui btn-green" href="{{ route('admin.payments.receipt', $payment) }}" target="_blank" rel="noopener"><i class="fa-solid fa-print"></i> Cetak Struk</a>
-                            @elseif(strtolower((string) $payment->method) !== 'cash' && $isPaid)
+                            @elseif(!$isCashLike && $isPaid)
                                 <a class="btn-ui btn-green" href="{{ route('admin.payments.receipt', $payment) }}" target="_blank" rel="noopener"><i class="fa-solid fa-print"></i> Cetak Struk</a>
-                            @elseif(strtolower((string) $payment->method) !== 'cash')
+                            @elseif(!$isCashLike)
                                 <form method="POST" action="{{ route('admin.payments.sync', $payment) }}">@csrf<button type="submit" class="btn-ui btn-gray"><i class="fa-solid fa-rotate"></i> Cek status</button></form>
                             @else<span class="muted">—</span>@endif
                         </td>
