@@ -20,6 +20,7 @@ use App\Services\MediaStorage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\View\View;
 
 class AdminController extends Controller
@@ -934,18 +935,20 @@ class AdminController extends Controller
             foreach ($quote['items'] ?? [] as $item) {
                 \App\Models\BookingSlot::create([
                     'booking_id' => $booking->id,
+                    'slot_date'  => $data['booking_date'],
                     'start_time' => $item['start_time'],
-                    'end_time' => $item['end_time'],
-                    'price' => (int) ($item['price'] ?? 0),
+                    'end_time'   => $item['end_time'],
+                    'price'      => (int) ($item['price'] ?? 0),
                 ]);
             }
             if (empty($quote['items'])) {
                 foreach ($slotItems as $slot) {
                     \App\Models\BookingSlot::create([
                         'booking_id' => $booking->id,
+                        'slot_date'  => $data['booking_date'],
                         'start_time' => $slot['start_time'],
-                        'end_time' => $slot['end_time'],
-                        'price' => (int) floor($totalPrice / max(1, count($slotItems))),
+                        'end_time'   => $slot['end_time'],
+                        'price'      => (int) floor($totalPrice / max(1, count($slotItems))),
                     ]);
                 }
             }
@@ -1261,7 +1264,7 @@ class AdminController extends Controller
                 $review->user->notify(new ArenaUserNotification(
                     'Ulasan Anda Dibalas Pengelola',
                     'Pengelola venue membalas ulasan Anda untuk lapangan ' . ($review->lapangan?->nama ?? 'Lapangan') . ': "' . \Illuminate\Support\Str::limit($data['reply_message'], 60) . '"',
-                    route('user.courts.show', $review->lapangan_id, false)
+                    route('user.dashboard', [], false)
                 ));
             } catch (\Throwable $e) {
                 report($e);
@@ -1574,9 +1577,10 @@ class AdminController extends Controller
                         $slotPrice = (int) ($pricing->quote($booking->lapangan, $bookingDate, $s, 1)['items'][0]['price'] ?? 0);
                         \App\Models\BookingSlot::create([
                             'booking_id' => $booking->id,
+                            'slot_date'  => $bookingDate,
                             'start_time' => $s,
-                            'end_time' => $e,
-                            'price' => $slotPrice,
+                            'end_time'   => $e,
+                            'price'      => $slotPrice,
                         ]);
                         $origCursor += 3600;
                     }
@@ -1591,9 +1595,10 @@ class AdminController extends Controller
                     $remainingAmount -= $slotPrice;
                     \App\Models\BookingSlot::create([
                         'booking_id' => $booking->id,
+                        'slot_date'  => $bookingDate,
                         'start_time' => $slot['start_time'],
-                        'end_time' => $slot['end_time'],
-                        'price' => max(0, $slotPrice),
+                        'end_time'   => $slot['end_time'],
+                        'price'      => max(0, $slotPrice),
                     ]);
                 }
 
@@ -1689,7 +1694,7 @@ class AdminController extends Controller
                     : 'Status Midtrans diperiksa: ' . $payment->status . '. Jika pengguna sudah bayar DANA/QRIS, tunggu beberapa saat lalu cek lagi.'
             );
         } catch (\Throwable $e) {
-            \Log::warning('Admin payment sync failed', [
+            Log::warning('Admin payment sync failed', [
                 'payment_id' => $payment->id,
                 'error' => $e->getMessage(),
             ]);
@@ -1990,9 +1995,10 @@ class AdminController extends Controller
                     $slotPrice = (int) ($pricing->quote($lapangan, $bookingDate, $s, 1)['items'][0]['price'] ?? 0);
                     \App\Models\BookingSlot::create([
                         'booking_id' => $booking->id,
+                        'slot_date'  => $bookingDate,
                         'start_time' => $s,
-                        'end_time' => $e,
-                        'price' => $slotPrice,
+                        'end_time'   => $e,
+                        'price'      => $slotPrice,
                     ]);
                     $origCursor += 3600;
                 }
@@ -2004,9 +2010,10 @@ class AdminController extends Controller
                     : (int) ($pricing->quote($lapangan, $bookingDate, $slot['start_time'], 1)['items'][0]['price'] ?? 0);
                 \App\Models\BookingSlot::create([
                     'booking_id' => $booking->id,
+                    'slot_date'  => $bookingDate,
                     'start_time' => $slot['start_time'],
-                    'end_time' => $slot['end_time'],
-                    'price' => $slotPrice,
+                    'end_time'   => $slot['end_time'],
+                    'price'      => $slotPrice,
                 ]);
             }
 
