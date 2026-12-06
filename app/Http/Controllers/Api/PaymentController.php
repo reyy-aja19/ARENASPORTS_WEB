@@ -254,10 +254,17 @@ class PaymentController extends BaseApiController
     {
         $booking = $payment->booking;
 
+        // Pembayaran perpanjangan hanya lunas bila payment/extension-nya sendiri
+        // lunas. Booking induk memang sudah "Lunas" (syarat perpanjangan), jadi
+        // statusnya tidak boleh diikutkan di sini.
+        $isPaid = $payment->booking_extension_id
+            ? $this->paymentIsPaid($payment)
+            : $this->paymentIsPaid($payment, $booking);
+
         return [
             'payment' => $this->paymentPayload($payment),
             'booking' => $booking ? $this->bookingPayload($booking) : null,
-            'is_paid' => $this->paymentIsPaid($payment, $booking),
+            'is_paid' => $isPaid,
         ];
     }
 

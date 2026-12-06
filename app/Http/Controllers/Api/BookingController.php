@@ -355,6 +355,8 @@ class BookingController extends BaseApiController
                 'hours' => (int) $extension->hours,
                 'amount' => (int) $extension->amount,
                 'status' => $extension->status,
+                'previous_end_time' => substr((string) $extension->previous_end_time, 0, 5),
+                'new_end_time' => substr((string) $extension->new_end_time, 0, 5),
             ],
             'requires_payment' => true,
         ], 'Pengajuan perpanjangan berhasil dibuat. Silakan lanjutkan pembayaran.', 201);
