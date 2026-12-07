@@ -12,7 +12,7 @@
     $venueFacilities = collect($venue->facilities ?? [])->filter()->values();
     $ratedCourts = $courts->filter(fn ($court) => !is_null($court->reviews_avg_rating));
     $venueRating = $ratedCourts->isNotEmpty() ? round((float) $ratedCourts->avg('reviews_avg_rating'), 1) : null;
-    $mapsUrl = $venue->google_maps_url;
+    $mapsUrl = $venue->usable_google_maps_url;
     if (!$mapsUrl && $venue->latitude && $venue->longitude) {
         $mapsUrl = 'https://www.google.com/maps/dir/?api=1&destination=' . $venue->latitude . ',' . $venue->longitude;
     } elseif (!$mapsUrl && $venue->address) {

@@ -338,12 +338,56 @@ class PaymentController extends BaseApiController
                 return;
             }
 
-            if ($extension->status !== 'Menunggu' || $booking->status !== 'Lunas') {
-                return;
+            if ($extension->status !== 'Menunggu') {
+                throw new RuntimeException('Status perpanjangan tidak lagi menunggu pembayaran.');
+            }
+
+            if ($booking->status !== 'Lunas') {
+                throw new RuntimeException('Booking awal tidak dalam status Lunas.');
             }
 
             if (substr((string) $booking->end_time, 0, 8) !== substr((string) $extension->previous_end_time, 0, 8)) {
                 throw new RuntimeException('Waktu akhir booking sudah berubah.');
+            }
+
+            $booking->loadMissing(['slots', 'lapangan.venue']);
+            if ($booking->slots->isEmpty()) {
+                $origStart = substr((string) $booking->start_time, 0, 5);
+                $origEnd = substr((string) $extension->previous_end_time, 0, 5);
+                $cursor = strtotime($origStart);
+                $origEndTs = strtotime($origEnd);
+                $pricing = app(\App\Services\CourtPricingService::class);
+                $bookingDate = $booking->booking_date?->toDateString();
+                while ($cursor < $origEndTs) {
+                    $s = date('H:i', $cursor);
+                    $e = date('H:i', $cursor + 3600);
+                    $slotPrice = (int) ($pricing->quote($booking->lapangan, $bookingDate, $s, 1)['items'][0]['price'] ?? 0);
+                    \App\Models\BookingSlot::create([
+                        'booking_id' => $booking->id,
+                        'start_time' => $s,
+                        'end_time' => $e,
+                        'price' => $slotPrice,
+                    ]);
+                    $cursor += 3600;
+                }
+            }
+
+            $extCursor = strtotime(substr((string) $extension->previous_end_time, 0, 5));
+            $extEndTs = strtotime(substr((string) $extension->new_end_time, 0, 5));
+            $extHours = max(1, (int) $extension->hours);
+            $remainingAmount = (int) $extension->amount;
+            for ($i = 0; $i < $extHours && $extCursor < $extEndTs; $i++) {
+                $s = date('H:i', $extCursor);
+                $e = date('H:i', $extCursor + 3600);
+                $slotPrice = ($i === $extHours - 1) ? $remainingAmount : (int) floor(((int) $extension->amount) / $extHours);
+                $remainingAmount -= $slotPrice;
+                \App\Models\BookingSlot::create([
+                    'booking_id' => $booking->id,
+                    'start_time' => $s,
+                    'end_time' => $e,
+                    'price' => max(0, $slotPrice),
+                ]);
+                $extCursor += 3600;
             }
 
             $booking->end_time = $extension->new_end_time;
@@ -363,7 +407,9 @@ class PaymentController extends BaseApiController
             if (! $locked->reward_points_awarded && (float) $extension->amount > 0) {
                 $user = User::whereKey($booking->user_id)->lockForUpdate()->first();
                 if ($user) {
-                    $user->increment('points', 10);
+                    $booking->loadMissing('lapangan');
+                    $venueId = $booking->lapangan?->venue_id ? (int) $booking->lapangan->venue_id : null;
+                    app(\App\Services\PointService::class)->awardBookingPoints($user, $venueId);
                 }
                 $locked->reward_points_awarded = true;
             }

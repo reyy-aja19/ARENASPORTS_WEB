@@ -36,13 +36,15 @@
                 @forelse($paymentRows as $i => $payment)
                     @php
                         $paymentStatus = strtolower((string) $payment->status);
-                        $isPaid = in_array($paymentStatus, ['lunas','settlement','capture','success','paid'], true);
+                        $isFree = $paymentStatus === 'gratis' || ((float) $payment->amount <= 0 && in_array($paymentStatus, ['lunas','paid','success'], true));
+                        $isPaid = $isFree || in_array($paymentStatus, ['lunas','settlement','capture','success','paid'], true);
                         $isPending = in_array($paymentStatus, ['menunggu','pending'], true);
+                        $isExtension = !empty($payment->booking_extension_id);
                     @endphp
                     <tr>
                         <td>{{ $i + 1 }}</td>
-                        <td><div class="payment-user">{{ $payment->user?->name ?? 'Pengguna' }}</div><div class="payment-sub">ID #{{ $payment->id }}</div></td>
-                        <td><div class="payment-user">{{ $payment->booking?->lapangan?->nama ?? '-' }}</div></td>
+                        <td><div class="payment-user">{{ $payment->user?->name ?? 'Pengguna' }}</div><div class="payment-sub">ID #{{ $payment->id }}@if($isExtension) · Perpanjangan @endif</div></td>
+                        <td><div class="payment-user">{{ $payment->booking?->lapangan?->nama ?? '-' }}</div>@if($isExtension)<div class="payment-sub">Booking #{{ $payment->booking_id }}</div>@endif</td>
                         <td><div>{{ optional($payment->booking?->booking_date)->format('d M Y') ?? '-' }}</div><div class="payment-sub">{{ $payment->booking?->start_time ?? '' }}</div></td>
                         <td>{{ strtoupper((string) $payment->method) }}</td>
                         <td class="payment-amount">Rp {{ number_format($payment->amount, 0, ',', '.') }}</td>

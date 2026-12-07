@@ -1258,6 +1258,10 @@ public function courtDetail(
                 ->whereDoesntHave('openMatch')
                 ->orderBy('booking_date')
                 ->get()
+                ->filter(fn (Booking $booking) => Carbon::parse(
+                    $booking->booking_date?->toDateString().' '.substr((string) $booking->start_time, 0, 5)
+                )->isFuture())
+                ->values()
             : collect();
 
         $filters = ['q' => $q, 'sport' => $sport, 'date' => $date, 'status' => $status];

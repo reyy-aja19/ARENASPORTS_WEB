@@ -199,8 +199,9 @@ class OpenMatch extends Model
         $lapangan = $this->resolved_lapangan;
         $address = $venue?->address ?: $lapangan?->lokasi;
 
-        if ($venue?->google_maps_url) {
-            return $venue->google_maps_url;
+        $venueMapUrl = $venue?->usable_google_maps_url;
+        if ($venueMapUrl) {
+            return $venueMapUrl;
         }
 
         if ($venue && is_numeric($venue->latitude) && is_numeric($venue->longitude)) {

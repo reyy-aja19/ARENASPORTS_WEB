@@ -16,8 +16,8 @@
     $facilityItems = $facilityItems->filter(fn ($item) => trim((string) $item) !== '')->unique()->values();
     $mapsUrl = null;
     $courtVenue = $lapangan->venue;
-    if ($courtVenue && $courtVenue->google_maps_url) {
-        $mapsUrl = $courtVenue->google_maps_url;
+    if ($courtVenue && $courtVenue->usable_google_maps_url) {
+        $mapsUrl = $courtVenue->usable_google_maps_url;
     } elseif ($courtVenue && $courtVenue->latitude && $courtVenue->longitude) {
         $mapsUrl = 'https://www.google.com/maps/dir/?api=1&destination=' . $courtVenue->latitude . ',' . $courtVenue->longitude;
     } elseif ($courtVenue && $courtVenue->address) {

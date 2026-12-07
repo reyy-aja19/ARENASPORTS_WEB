@@ -405,7 +405,7 @@ class MidtransController extends Controller
             return $payment;
         }
 
-        $this->refreshPaymentFromMidtrans($payment);
+        $this->refreshPaymentFromMidtrans($payment, true);
         $payment->refresh();
 
         return $payment;
@@ -418,9 +418,18 @@ class MidtransController extends Controller
     {
         $this->authorizePayment($request, $payment);
 
-        // Jangan aktifkan perpanjangan dari polling/return client.
-        // Webhook Midtrans adalah sumber konfirmasi final.
         $payment->refresh();
+        if (strtolower((string) $payment->method) === 'midtrans' && ! $this->paymentIsPaid($payment)) {
+            try {
+                $this->refreshPaymentFromMidtrans($payment);
+            } catch (Throwable $e) {
+                Log::warning('Gagal sinkronisasi status Midtrans saat polling.', [
+                    'payment_id' => $payment->id,
+                    'message' => $e->getMessage(),
+                ]);
+            }
+            $payment->refresh();
+        }
         $payment->loadMissing('booking');
 
         return response()->json([
@@ -445,12 +454,22 @@ class MidtransController extends Controller
         $this->authorizePayment($request, $payment);
 
         $payment->refresh();
+        if (strtolower((string) $payment->method) === 'midtrans' && ! $this->paymentIsPaid($payment)) {
+            try {
+                $this->refreshPaymentFromMidtrans($payment);
+            } catch (Throwable $e) {
+                Log::warning('Gagal sinkronisasi status Midtrans saat return.', [
+                    'payment_id' => $payment->id,
+                    'message' => $e->getMessage(),
+                ]);
+            }
+            $payment->refresh();
+        }
+
         if ($this->paymentIsPaid($payment)) {
             return $this->redirectToReceipt($payment, 'Pembayaran berhasil diterima.');
         }
 
-        // Untuk pengembalian dari Midtrans: jangan aktifkan perpanjangan di sini.
-        // Status final diproses oleh webhook notifikasi Midtrans (atau sinkronisasi admin).
         if (str_starts_with(strtolower((string) $payment->status), 'menunggu')) {
             return redirect()
                 ->route('user.bookings')
@@ -1328,11 +1347,14 @@ class MidtransController extends Controller
     /**
      * Ambil status terbaru dari Midtrans lalu sinkronkan ke database.
      */
-    private function refreshPaymentFromMidtrans(Payment $payment): void
+    private function refreshPaymentFromMidtrans(Payment $payment, bool $throwOnError = false): void
     {
         $serverKey = (string) config('services.midtrans.server_key');
 
         if ($serverKey === '') {
+            if ($throwOnError) {
+                throw new RuntimeException('Midtrans belum dikonfigurasi.');
+            }
             return;
         }
 
@@ -1352,6 +1374,10 @@ class MidtransController extends Controller
                 'payment_id' => $payment->id,
                 'message' => $e->getMessage(),
             ]);
+
+            if ($throwOnError) {
+                throw $e;
+            }
 
             return;
         }

@@ -180,8 +180,9 @@ class Event extends Model
 
     public function getMapsUrlAttribute(): ?string
     {
-        if ($this->venue?->google_maps_url) {
-            return $this->venue->google_maps_url;
+        $venueMapUrl = $this->venue?->usable_google_maps_url;
+        if ($venueMapUrl) {
+            return $venueMapUrl;
         }
 
         if ($this->venue && is_numeric($this->venue->latitude) && is_numeric($this->venue->longitude)) {

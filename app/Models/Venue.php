@@ -123,6 +123,30 @@ class Venue extends Model
         return implode(', ', $days);
     }
 
+    public function getUsableGoogleMapsUrlAttribute(): ?string
+    {
+        return self::sanitizeMapUrl($this->google_maps_url);
+    }
+
+    public static function sanitizeMapUrl(?string $url): ?string
+    {
+        $url = trim((string) $url);
+        if ($url === '') {
+            return null;
+        }
+
+        if (!preg_match('/^https?:\/\//i', $url)) {
+            return null;
+        }
+
+        // Tolak placeholder short-link yang menghasilkan "Dynamic Link Not Found".
+        if (preg_match('/maps\.app\.goo\.gl\/example/i', $url)) {
+            return null;
+        }
+
+        return $url;
+    }
+
     /**
      * Foto utama + galeri, dipakai oleh slider di halaman detail venue.
      */
