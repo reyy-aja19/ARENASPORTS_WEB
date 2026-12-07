@@ -110,13 +110,13 @@
                     <span class="menu-icon"><i class="fa-solid fa-store"></i></span>
                     <span class="label">Profil Venue</span>
                 </a>
+                <a class="sidebar-link {{ request()->routeIs('admin.media-check*') ? 'active' : '' }}"
+                   href="{{ route('admin.media-check') }}">
+                    <span class="menu-icon"><i class="fa-solid fa-cloud"></i></span>
+                    <span class="label">Cek Cloudinary</span>
+                </a>
             @endif
-            <a class="sidebar-link {{ request()->routeIs('admin.media-check*') ? 'active' : '' }}"
-               href="{{ route('admin.media-check') }}">
-                <span class="menu-icon"><i class="fa-solid fa-cloud"></i></span>
-                <span class="label">Cek Cloudinary</span>
-            </a>
-            @if($isAdmin)
+                @if($isAdmin)
     <a class="sidebar-link {{ request()->routeIs('admin.bookings*') ? 'active' : '' }}"
        href="{{ route('admin.bookings') }}">
         <span class="menu-icon">

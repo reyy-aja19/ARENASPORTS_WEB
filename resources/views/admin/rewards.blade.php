@@ -11,7 +11,7 @@
     $rewardCount = collect($rewards);
     $redemptionCount = collect($redemptions);
     $activeRewardCount = $rewardCount->where('status', 'Aktif')->count();
-    $pendingRedemptionCount = $redemptionCount->where('status', '!=', 'Diverifikasi')->count();
+    $pendingRedemptionCount = $redemptionCount->whereIn('status', ['Menunggu Verifikasi', 'Menunggu Pengambilan', 'Berhasil'])->count();
 @endphp
 <div class="reward-page">
 <section class="reward-hero"><div><h2><i class="fa-solid fa-gift"></i> Poin & Voucher</h2><p>Kelola hadiah, kebutuhan poin, venue, dan verifikasi penukaran pengguna.</p></div><div class="reward-kpis"><span><i class="fa-solid fa-ticket"></i> {{ $rewardCount->count() }} reward</span><span><i class="fa-solid fa-circle-check"></i> {{ $activeRewardCount }} aktif</span><span><i class="fa-solid fa-hourglass-half"></i> {{ $pendingRedemptionCount }} menunggu verifikasi</span></div></section>
@@ -32,7 +32,7 @@
     </div>
 @endif
 
-<section class="reward-section"><div class="reward-section-title"><div><h3><i class="fa-solid fa-plus-circle" style="color:#07834f"></i> Tambah Reward Baru</h3><p>Buat voucher atau hadiah yang dapat ditukar menggunakan poin.</p></div></div><form class="compact-form reward-create" action="{{ route('admin.rewards.store') }}" method="POST" enctype="multipart/form-data">
+<section class="reward-section"><div class="reward-section-title"><div><h3><i class="fa-solid fa-plus-circle" style="color:#07834f"></i> Tambah Reward Baru</h3><p>Buat hadiah fisik, voucher diskon, atau voucher jam bermain.</p></div></div><form class="compact-form reward-create" action="{{ route('admin.rewards.store') }}" method="POST" enctype="multipart/form-data">
     @csrf
     <div class="grid-4">
         <div class="form-group">
@@ -40,12 +40,37 @@
             <input class="input-ui" name="title" value="{{ old('title') }}" required maxlength="255">
         </div>
         <div class="form-group">
+            <label>Jenis Reward</label>
+            <select class="select-ui" name="type" id="reward-type-create" required>
+                <option value="physical" @selected(old('type','physical')==='physical')>Barang Fisik</option>
+                <option value="discount_voucher" @selected(old('type')==='discount_voucher')>Voucher Diskon</option>
+                <option value="playtime_voucher" @selected(old('type')==='playtime_voucher')>Voucher Gratis Jam Bermain</option>
+            </select>
+        </div>
+        <div class="form-group">
             <label>Poin</label>
             <input class="input-ui" type="number" name="points_required" value="{{ old('points_required') }}" required min="0" step="1">
         </div>
         <div class="form-group">
-            <label>Badge</label>
-            <input class="input-ui" name="badge" value="{{ old('badge') }}" maxlength="50" placeholder="Contoh: voucher">
+            <label>Stok / Kuota</label>
+            <input class="input-ui" type="number" name="stock" value="{{ old('stock') }}" min="0" step="1" placeholder="Kosongkan = unlimited">
+        </div>
+    </div>
+    <div class="grid-4">
+        <div class="form-group">
+            <label>Diskon (%)</label>
+            <input class="input-ui" type="number" name="discount_percent" value="{{ old('discount_percent') }}" min="1" max="100" placeholder="Contoh: 50">
+            <small class="muted">Wajib untuk Voucher Diskon.</small>
+        </div>
+        <div class="form-group">
+            <label>Gratis Jam (jam)</label>
+            <input class="input-ui" type="number" name="free_hours" value="{{ old('free_hours') }}" min="1" max="24" placeholder="Contoh: 1">
+            <small class="muted">Wajib untuk Voucher Jam Bermain.</small>
+        </div>
+        <div class="form-group">
+            <label>Masa Berlaku (hari)</label>
+            <input class="input-ui" type="number" name="valid_days" value="{{ old('valid_days') }}" min="1" max="365" placeholder="Contoh: 30">
+            <small class="muted">Kosongkan jika tidak ada batas.</small>
         </div>
         <div class="form-group">
             <label>Status</label>
@@ -64,7 +89,7 @@
                     <option value="{{ $venue->id }}" @selected((string) old('venue_id') === (string) $venue->id)>{{ $venue->name }}</option>
                 @endforeach
             </select>
-            <small class="muted">Kosongkan jika reward ini berlaku umum. Jika dipilih, user akan melihat reward ini berlaku di venue tersebut.</small>
+            <small class="muted">Reward venue hanya bisa ditukar dengan poin venue tersebut.</small>
         </div>
         <div class="form-group">
             <label>Gambar Reward</label>
@@ -72,9 +97,19 @@
             <small class="muted">Format: JPG, PNG, WEBP, atau SVG (Maks. 5 MB).</small>
         </div>
     </div>
+    <div class="grid-2-form">
+        <div class="form-group">
+            <label>Deskripsi</label>
+            <textarea class="textarea-ui" name="description" placeholder="Jelaskan manfaat reward.">{{ old('description') }}</textarea>
+        </div>
+        <div class="form-group">
+            <label>Syarat & Ketentuan</label>
+            <textarea class="textarea-ui" name="terms" placeholder="Contoh: hanya berlaku untuk booking weekday, tidak bisa digabung promo lain.">{{ old('terms') }}</textarea>
+        </div>
+    </div>
     <div class="form-group">
-        <label>Deskripsi</label>
-        <textarea class="textarea-ui" name="description" placeholder="Jelaskan manfaat reward, syarat penggunaan, atau cara penukaran.">{{ old('description') }}</textarea>
+        <label>Badge (opsional)</label>
+        <input class="input-ui" name="badge" value="{{ old('badge') }}" maxlength="50" placeholder="Contoh: populer / limited">
     </div>
     <div class="form-group preview-shell"><label>Preview Gambar</label><img id="reward-create-preview" class="preview-img" style="display:none; max-height:180px; object-fit:contain;" alt="Preview Reward"></div>
     <div style="display:flex; justify-content:flex-end;"><button class="btn-ui btn-green" type="submit">Tambah Reward</button></div>
@@ -90,7 +125,14 @@
                 <div class="reward-banner">{{ $reward->badge ?: 'Reward' }}</div>
             @endif
             <div class="reward-name">{{ $reward->title }}</div>
-            <div class="reward-info"><strong style="color:#087847">{{ number_format($reward->points_required) }} Poin</strong><br>Status: <span class="reward-status">{{ $reward->status }}</span><br>Berlaku: {{ $reward->venue?->name ?? 'Global / Semua venue' }}<br>Pemilik: {{ $reward->owner?->name ?? 'ArenaSports' }}</div>
+            <div class="reward-info">
+                <strong style="color:#087847">{{ number_format($reward->points_required) }} Poin</strong><br>
+                Jenis: {{ $reward->type_label }} @if($reward->benefit_label !== 'Hadiah fisik') ({{ $reward->benefit_label }}) @endif<br>
+                Stok: {{ is_null($reward->stock) ? 'Unlimited' : number_format($reward->stock) }}<br>
+                Status: <span class="reward-status">{{ $reward->status }}</span><br>
+                Berlaku: {{ $reward->venue?->name ?? 'Global / Semua venue' }}<br>
+                Pemilik: {{ $reward->owner?->name ?? 'ArenaSports' }}
+            </div>
             <div class="reward-actions">
                 @if($manageable)
                     <a class="btn-ui btn-green" href="{{ route('admin.rewards.edit', $reward) }}">Edit</a>
@@ -122,9 +164,15 @@
                     @if($item->verified_at)
                         <div class="muted" style="font-size:11px;">Diverifikasi: {{ $item->verified_at->format('d M Y H:i') }}</div>
                     @endif
+                    @if($item->expires_at)
+                        <div class="muted" style="font-size:11px;">Exp: {{ $item->expires_at->format('d M Y H:i') }}</div>
+                    @endif
                 </td>
                 <td>{{ $item->user?->name }}</td>
-                <td>{{ $item->reward?->title }}</td>
+                <td>
+                    {{ $item->reward?->title }}
+                    <div class="muted" style="font-size:11px;">{{ number_format((int) ($item->points_spent ?? $item->reward?->points_required ?? 0)) }} poin · {{ $item->reward?->type_label ?? 'Reward' }}</div>
+                </td>
                 <td>{{ $item->venue?->name ?? $item->reward?->venue?->name ?? 'Global' }}</td>
                 <td>
                     @if($item->qr_code)
@@ -143,15 +191,31 @@
                         -
                     @endif
                 </td>
-                <td><span class="reward-status {{ $item->status === 'Diverifikasi' ? '' : 'pending' }}">{{ $item->status }}</span></td>
                 <td>
-                    @if($canVerify && $item->status !== 'Diverifikasi')
-                        <form method="POST" action="{{ route('admin.redemptions.verify', $item) }}" onsubmit="return confirm('Verifikasi penukaran reward ini?')">
-                            @csrf
-                            <button class="btn-ui btn-green" type="submit">Verifikasi</button>
-                        </form>
-                    @elseif($item->status === 'Diverifikasi')
-                        <span class="muted" style="font-size:12px;">Sudah diverifikasi</span>
+                    <span class="reward-status {{ in_array($item->status, ['Terverifikasi','Terpakai','Diverifikasi']) ? '' : 'pending' }}">{{ $item->status }}</span>
+                    @if($item->used_at)<div class="muted" style="font-size:11px;">Dipakai: {{ $item->used_at->format('d M Y H:i') }}</div>@endif
+                    @if($item->used_on_booking_id)<div class="muted" style="font-size:11px;">Booking: #{{ $item->used_on_booking_id }}</div>@endif
+                    @if($item->used_on_booking_extension_id)<div class="muted" style="font-size:11px;">Perpanjangan: #{{ $item->used_on_booking_extension_id }}</div>@endif
+                    @if(!is_null($item->discount_amount))<div class="muted" style="font-size:11px;">Diskon/Nilai: Rp {{ number_format((float)$item->discount_amount,0,',','.') }}</div>@endif
+                </td>
+                <td>
+                    @if($canVerify && in_array($item->status, ['Menunggu Verifikasi','Menunggu Pengambilan','Berhasil']))
+                        <div style="display:flex;gap:6px;flex-wrap:wrap">
+                            <form method="POST" action="{{ route('admin.redemptions.verify', $item) }}" onsubmit="return confirm('Verifikasi penukaran reward ini?')">
+                                @csrf
+                                <button class="btn-ui btn-green" type="submit">Verifikasi</button>
+                            </form>
+                            <form method="POST" action="{{ route('admin.redemptions.reject', $item) }}" onsubmit="return confirm('Tolak penukaran reward ini?')">
+                                @csrf
+                                <button class="btn-ui btn-red" type="submit">Tolak</button>
+                            </form>
+                        </div>
+                    @elseif(($item->status ?? '') === 'Aktif' && ($item->reward?->is_voucher))
+                        <span class="muted" style="font-size:12px;">Voucher aktif (otomatis)</span>
+                    @elseif(in_array($item->status, ['Terverifikasi','Diverifikasi','Terpakai']))
+                        <span class="muted" style="font-size:12px;">Selesai</span>
+                    @elseif(($item->status ?? '') === 'Ditolak')
+                        <span class="muted" style="font-size:12px;">Ditolak</span>
                     @else
                         <span class="muted" style="font-size:12px;">-</span>
                     @endif
@@ -159,6 +223,34 @@
             </tr>
             @empty
             <tr><td colspan="8"><div class="reward-empty">Belum ada riwayat penukaran.</div></td></tr>
+            @endforelse
+        </tbody>
+    </table>
+</div></section>
+
+@php
+    $usedRedemptions = collect($redemptions)->filter(fn($i) => $i->used_at || in_array($i->status, ['Terpakai']))->values();
+@endphp
+<section class="reward-section"><div class="reward-section-title"><div><h3><i class="fa-solid fa-ticket" style="color:#07834f"></i> Penggunaan Voucher</h3><p>Voucher digital yang sudah dipakai pada booking/perpanjangan.</p></div><span class="muted" style="font-size:12px">{{ $usedRedemptions->count() }} penggunaan</span></div><div class="reward-table">
+    <table>
+        <thead><tr><th>Tanggal Pakai</th><th>User</th><th>Voucher</th><th>Kode</th><th>Dipakai Pada</th><th>Nilai</th><th>Status</th></tr></thead>
+        <tbody>
+            @forelse($usedRedemptions as $item)
+            <tr>
+                <td>{{ optional($item->used_at)->format('d M Y H:i') ?? '-' }}</td>
+                <td>{{ $item->user?->name ?? '-' }}</td>
+                <td>{{ $item->reward?->title ?? '-' }}<div class="muted" style="font-size:11px">{{ $item->reward?->type_label ?? '' }}</div></td>
+                <td style="font-size:11px;color:#475569;word-break:break-all">{{ $item->qr_code ?? '-' }}</td>
+                <td>
+                    @if($item->used_on_booking_id) Booking #{{ $item->used_on_booking_id }} @endif
+                    @if($item->used_on_booking_extension_id) <div class="muted" style="font-size:11px">Perpanjangan #{{ $item->used_on_booking_extension_id }}</div> @endif
+                    @if(!$item->used_on_booking_id && !$item->used_on_booking_extension_id) - @endif
+                </td>
+                <td>{{ !is_null($item->discount_amount) ? 'Rp '.number_format((float)$item->discount_amount,0,',','.') : '-' }}</td>
+                <td><span class="reward-status {{ in_array($item->status, ['Terpakai','Terverifikasi']) ? '' : 'pending' }}">{{ $item->status }}</span></td>
+            </tr>
+            @empty
+            <tr><td colspan="7"><div class="reward-empty">Belum ada voucher yang digunakan.</div></td></tr>
             @endforelse
         </tbody>
     </table>

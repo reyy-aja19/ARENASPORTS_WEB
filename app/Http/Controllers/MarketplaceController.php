@@ -129,7 +129,9 @@ class MarketplaceController extends Controller
             'lapangans' => function ($query) {
                 $query->operational();
             }
-        ])->withAvg(['lapangans as avg_price' => function ($q) {
+        ])->withMin(['lapangans as min_price' => function ($q) {
+            $q->operational();
+        }], 'harga')->withAvg(['lapangans as avg_price' => function ($q) {
             $q->operational();
         }], 'harga')->where('status', 'Aktif');
 
@@ -157,6 +159,26 @@ class MarketplaceController extends Controller
         }
 
         $venues = $query->latest()->get();
+
+        // Rating agregat dari review lapangan (hanya review visible). Tanpa data palsu.
+        $venueIds = $venues->pluck('id')->all();
+        $ratings = collect();
+        if (!empty($venueIds)) {
+            $ratings = \App\Models\Review::query()
+                ->selectRaw('lapangan.venue_id, AVG(reviews.rating) as avg_rating, COUNT(reviews.id) as review_count')
+                ->join('lapangan', 'lapangan.id', '=', 'reviews.lapangan_id')
+                ->whereIn('lapangan.venue_id', $venueIds)
+                ->where('reviews.is_visible', true)
+                ->groupBy('lapangan.venue_id')
+                ->get()
+                ->keyBy('venue_id');
+        }
+        $venues = $venues->map(function ($venue) use ($ratings) {
+            $r = $ratings->get($venue->id);
+            $venue->avg_rating = $r ? round((float) $r->avg_rating, 1) : null;
+            $venue->review_count = $r ? (int) $r->review_count : 0;
+            return $venue;
+        });
 
         $sessLat = $request->session()->get('user_lat');
         $sessLng = $request->session()->get('user_lng');
@@ -754,7 +776,9 @@ class MarketplaceController extends Controller
         $user->notify(new ArenaUserNotification(
             'Pengajuan Admin Venue Dikirim',
             'Pengajuan venue berhasil dikirim dan sedang menunggu pemeriksaan Superadmin.',
-            route($targetRoute, [], false)
+            route($targetRoute, [], false),
+            'info',
+            true
         ));
 
         User::where('role', 'superadmin')
@@ -764,7 +788,9 @@ class MarketplaceController extends Controller
                 $superadmin->notify(new ArenaUserNotification(
                     'Pengajuan Venue Baru',
                     'Ada pengajuan Admin Venue baru yang perlu diperiksa.',
-                    route('admin.venue-applications', [], false)
+                    route('admin.venue-applications', [], false),
+                    'info',
+                    true
                 ));
             });
 
@@ -948,7 +974,7 @@ class MarketplaceController extends Controller
                 'to_status' => 'approved',
                 'note' => $data['admin_note'] ?? 'Pengajuan disetujui.',
             ]);
-            $user->notify(new ArenaUserNotification('Pengajuan Venue Disetujui', 'Pengajuan venue kamu telah disetujui. Akses Admin Venue sekarang aktif.', '/admin/dashboard'));
+            $user->notify(new ArenaUserNotification('Pengajuan Venue Disetujui', 'Pengajuan venue kamu telah disetujui. Akses Admin Venue sekarang aktif.', '/admin/dashboard', 'info', true));
         }, 3);
 
         return back()->with('success', 'Pengajuan disetujui. Venue telah diaktifkan dan akun pemilik memiliki akses Admin Venue.');
@@ -966,7 +992,7 @@ class MarketplaceController extends Controller
             $old = $locked->status;
             $locked->update(['status' => 'revision', 'admin_note' => $data['admin_note'], 'reviewed_by' => $request->session()->get('admin_user_id'), 'reviewed_at' => now()]);
             $locked->histories()->create(['actor_id' => $request->session()->get('admin_user_id'), 'from_status' => $old, 'to_status' => 'revision', 'note' => $data['admin_note']]);
-            $locked->user?->notify(new ArenaUserNotification('Pengajuan Venue Perlu Revisi', $data['admin_note'], route('user.venue-application', [], false)));
+            $locked->user?->notify(new ArenaUserNotification('Pengajuan Venue Perlu Revisi', $data['admin_note'], route('user.venue-application', [], false), 'info', true));
         }, 3);
         return back()->with('success', 'Permintaan revisi berhasil dikirim kepada pemohon.');
     }
@@ -983,7 +1009,7 @@ class MarketplaceController extends Controller
             $old = $locked->status;
             $locked->update(['status' => 'rejected', 'admin_note' => $data['admin_note'], 'reviewed_by' => $request->session()->get('admin_user_id'), 'reviewed_at' => now()]);
             $locked->histories()->create(['actor_id' => $request->session()->get('admin_user_id'), 'from_status' => $old, 'to_status' => 'rejected', 'note' => $data['admin_note']]);
-            $locked->user?->notify(new ArenaUserNotification('Pengajuan Venue Ditolak', $data['admin_note'], route('user.venue-application', [], false)));
+            $locked->user?->notify(new ArenaUserNotification('Pengajuan Venue Ditolak', $data['admin_note'], route('user.venue-application', [], false), 'info', true));
         }, 3);
         return back()->with('success', 'Pengajuan ditolak dan alasan telah dikirim kepada pemohon.');
     }
@@ -1363,7 +1389,9 @@ class MarketplaceController extends Controller
                 'Permintaan penarikan dana venue ' . ($withdrawal->venue?->name ?? '') .
                     ' sebesar Rp ' . number_format((int) $withdrawal->amount, 0, ',', '.') .
                     ' kini berstatus ' . $status . '.',
-                route('admin.venue-finance', [], false)
+                route('admin.venue-finance', [], false),
+                'info',
+                true
             ));
         }
 

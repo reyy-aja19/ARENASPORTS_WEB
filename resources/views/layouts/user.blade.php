@@ -60,7 +60,7 @@
 
         <a class="{{ request()->routeIs('user.openmatches*') ? 'active' : '' }}"
            href="{{ route('user.openmatches') }}">
-            {{ __('Open Match') }}
+            {{ __('Open Match & Event') }}
         </a>
 
         @if($user ?? false)

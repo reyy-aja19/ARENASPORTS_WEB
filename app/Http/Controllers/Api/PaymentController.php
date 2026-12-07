@@ -310,7 +310,9 @@ class PaymentController extends BaseApiController
             $user->notify(new ArenaUserNotification(
                 'Pembayaran Berhasil',
                 'Pembayaran booking #'.$booking->id.' berhasil. Anda mendapatkan 10 poin.',
-                route('user.bookings', [], false)
+                route('user.bookings', [], false),
+                    'info',
+                    true
             ));
         }, 3);
     }
@@ -375,7 +377,9 @@ class PaymentController extends BaseApiController
                     'Perpanjangan Booking Berhasil',
                     'Perpanjangan booking #'.$booking->id.' berhasil dibayar. Jam selesai sekarang '
                         .substr((string) $extension->new_end_time, 0, 5).'.',
-                    route('user.bookings', [], false)
+                    route('user.bookings', [], false),
+                        'info',
+                        true
                 ));
             }
         }, 3);
@@ -409,7 +413,9 @@ class PaymentController extends BaseApiController
                         'Pembayaran Perpanjangan Gagal',
                         'Pembayaran perpanjangan booking #'.$extension->booking_id
                             .' gagal atau kedaluwarsa. Booking awal tetap berlaku.',
-                        route('user.bookings', [], false)
+                        route('user.bookings', [], false),
+                            'info',
+                            true
                     ));
                 }
 
@@ -422,7 +428,7 @@ class PaymentController extends BaseApiController
                 return;
             }
 
-            if ($locked->status === 'Gagal' && $booking->status === 'Dibatalkan') {
+            if (in_array($locked->status, ['Gagal', 'Expired'], true) && in_array($booking->status, ['Dibatalkan', 'Expired'], true)) {
                 return;
             }
 
@@ -442,7 +448,9 @@ class PaymentController extends BaseApiController
                 $user->notify(new ArenaUserNotification(
                     'Pembayaran '.$label,
                     'Pembayaran booking #'.$booking->id.' '.strtolower($label).'.',
-                    route('user.payments', [], false)
+                    route('user.payments', [], false),
+                        'info',
+                        true
                 ));
             }
         }, 3);
@@ -465,3 +473,5 @@ class PaymentController extends BaseApiController
         return (int) round(((float) $amount) * 100);
     }
 }
+
+

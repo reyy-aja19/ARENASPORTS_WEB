@@ -11,8 +11,8 @@
 @section('content')
 @php
     $paymentRows = collect($payments);
-    $paidRows = $paymentRows->filter(fn ($p) => in_array(strtolower((string) $p->status), ['lunas','settlement','capture','success','paid'], true));
-    $pendingRows = $paymentRows->filter(fn ($p) => in_array(strtolower((string) $p->status), ['menunggu','pending'], true));
+    $paidRows = $paymentRows->filter(fn ($p) => in_array(strtolower((string) $p->status), ['lunas','settlement','capture','success','paid','gratis'], true));
+    $pendingRows = $paymentRows->filter(fn ($p) => in_array(strtolower((string) $p->status), ['menunggu','pending','menunggu pembayaran','menunggu konfirmasi'], true));
     $totalPaid = $paidRows->sum(fn ($p) => (float) $p->amount);
 @endphp
 <div class="payment-page">
@@ -46,7 +46,7 @@
                         <td><div>{{ optional($payment->booking?->booking_date)->format('d M Y') ?? '-' }}</div><div class="payment-sub">{{ $payment->booking?->start_time ?? '' }}</div></td>
                         <td>{{ strtoupper((string) $payment->method) }}</td>
                         <td class="payment-amount">Rp {{ number_format($payment->amount, 0, ',', '.') }}</td>
-                        <td>@if($isPaid)<span class="payment-pill paid"><i class="fa-solid fa-check"></i> Lunas</span>@elseif($isPending)<span class="payment-pill pending"><i class="fa-regular fa-clock"></i> Menunggu</span>@else<span class="payment-pill other">{{ $payment->status }}</span>@endif</td>
+                        <td>@if($isFree)<span class="payment-pill paid" style="background:#ecfeff;color:#0f766e"><i class="fa-solid fa-gift"></i> Gratis</span>@elseif($isPaid)<span class="payment-pill paid"><i class="fa-solid fa-check"></i> Lunas</span>@elseif($isPending)<span class="payment-pill pending"><i class="fa-regular fa-clock"></i> {{ $payment->status }}</span>@elseif(in_array($paymentStatus,['kedaluwarsa','expired']))<span class="payment-pill other" style="background:#fff7ed;color:#b45309">{{ $payment->status }}</span>@else<span class="payment-pill other">{{ $payment->status }}</span>@endif</td>
                         <td class="payment-action">
                             @php($isCashLike = in_array(strtolower((string) $payment->method), ['cash', 'tunai'], true))
                             @if($isCashLike && $paymentStatus === 'menunggu')

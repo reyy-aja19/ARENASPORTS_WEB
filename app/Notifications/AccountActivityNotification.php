@@ -16,14 +16,16 @@ class AccountActivityNotification extends Notification implements ShouldQueue
         private string $subject,
         private string $message,
         private string $method,
-        private string $time
+        private string $time,
+        private bool $sendMail = false
     ) {}
 
     public function via(object $notifiable): array
     {
         $channels = ['database', FcmChannel::class];
 
-        if (!empty($notifiable->email)) {
+        // Email hanya untuk aktivitas akun penting (hemat limit Brevo).
+        if ($this->sendMail && !empty($notifiable->email)) {
             $channels[] = 'mail';
         }
 

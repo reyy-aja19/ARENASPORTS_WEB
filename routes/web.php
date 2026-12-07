@@ -199,6 +199,9 @@ Route::prefix('user')->name('user.')->group(function () {
         ->whereNumber('openMatch')
         ->name('openmatches.detail');
 
+    Route::get('/events', [UserController::class, 'events'])
+        ->name('events');
+
     Route::get('/event/{event}', [UserController::class, 'eventDetail'])
         ->whereNumber('event')
         ->name('events.detail');
@@ -414,6 +417,8 @@ Route::middleware([CekLogin::class, 'role:user'])
 
         Route::get('/tukar-poin', [UserController::class, 'rewards'])
             ->name('rewards');
+        Route::get('/reward-saya', [UserController::class, 'rewardWallet'])
+            ->name('rewards.wallet');
 
         Route::post('/tukar-poin/{reward}', [
             UserController::class,
@@ -579,6 +584,7 @@ Route::middleware([CekLogin::class, 'role:superadmin,venue_admin'])
         ])->name('rewards.delete');
 
         Route::post('/redemptions/{redemption}/verify', [AdminController::class, 'redemptionVerify'])->name('redemptions.verify');
+        Route::post('/redemptions/{redemption}/reject', [AdminController::class, 'redemptionReject'])->name('redemptions.reject');
 
         Route::middleware('role:superadmin')->group(function () {
 

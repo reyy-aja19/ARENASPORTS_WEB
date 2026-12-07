@@ -16,7 +16,8 @@ class ArenaUserNotification extends Notification implements ShouldQueue
         public string $title,
         public string $message,
         public string $url = '/user',
-        public string $type = 'info'
+        public string $type = 'info',
+        public bool $sendMail = false
     ) {
     }
 
@@ -24,7 +25,8 @@ class ArenaUserNotification extends Notification implements ShouldQueue
     {
         $channels = ['database', FcmChannel::class];
 
-        if (!empty($notifiable->email)) {
+        // Email hanya untuk notifikasi penting (hemat limit Brevo).
+        if ($this->sendMail && !empty($notifiable->email)) {
             $channels[] = 'mail';
         }
 

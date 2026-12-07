@@ -178,6 +178,13 @@
                             <i class="fa-regular fa-eye"></i>
                         </button>
                     </div>
+                    <div id="passwordHint" style="margin-top:8px;font-size:12px;color:#64748b;display:none;align-items:center;gap:7px;">
+                        <i class="fa-solid fa-circle-info"></i>
+                        <span>Password minimal 8 karakter.</span>
+                    </div>
+                    <div id="passwordError" style="display:none;margin-top:8px;font-size:12px;color:#dc2626;">
+                        <i class="fa-solid fa-circle-exclamation"></i> Password minimal 8 karakter.
+                    </div>
                     
                     <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; margin-top:10px;">
                         <label for="remember" style="display:inline-flex; align-items:center; gap:8px; font-size:14px; color:#073e2b; font-weight:600; cursor:pointer; user-select:none;">
@@ -219,15 +226,14 @@
                 <span>{{ __('atau lanjutkan dengan') }}</span>
             </div>
 
-            {{-- Login WhatsApp --}}
-            <a class="u-google-login" href="{{ route('phone.login') }}">
-                <i class="fa-brands fa-whatsapp"></i>
-                {{ __('Masuk dengan nomor WhatsApp') }}
-            </a>
-
             {{-- Login Google --}}
-            <a class="u-google-login" href="{{ route('auth.google.redirect') }}">
-                <i class="fa-brands fa-google"></i>
+            <a class="u-google-login" href="{{ route('auth.google.redirect') }}" style="gap:10px;">
+                <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" style="display:block;flex:0 0 18px;">
+                    <path fill="#EA4335" d="M24 9.5c3.54 0 6.72 1.22 9.22 3.6l6.9-6.9C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l8.04 6.24C12.5 13.02 17.77 9.5 24 9.5z"/>
+                    <path fill="#4285F4" d="M46.5 24.5c0-1.64-.15-3.22-.43-4.74H24v9h12.64c-.55 2.96-2.2 5.48-4.7 7.18l7.2 5.59C43.36 37.64 46.5 31.6 46.5 24.5z"/>
+                    <path fill="#FBBC05" d="M10.6 28.54A14.5 14.5 0 0 1 9.5 24c0-1.58.27-3.1.76-4.54l-8.04-6.24A23.93 23.93 0 0 0 0 24c0 3.87.93 7.53 2.56 10.78l8.04-6.24z"/>
+                    <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.9-5.78l-7.2-5.59c-2 1.34-4.56 2.12-8.7 2.12-6.23 0-11.5-3.52-13.4-8.46l-8.04 6.24C6.51 42.62 14.62 48 24 48z"/>
+                </svg>
                 {{ __('Masuk dengan Google') }}
             </a>
 
@@ -257,15 +263,20 @@
     function validatePassword() {
         if (!passwordInput) return true;
         const value = passwordInput.value || '';
-        const tooShort = value.length > 0 && value.length < 8;
+        const hasValue = value.length > 0;
+        const tooShort = hasValue && value.length < 8;
+        if (passwordHint) {
+            passwordHint.style.display = hasValue ? 'flex' : 'none';
+            passwordHint.style.color = tooShort ? '#dc2626' : '#64748b';
+        }
         if (passwordError) passwordError.style.display = tooShort ? 'block' : 'none';
-        if (passwordHint) passwordHint.style.color = tooShort ? '#dc2626' : '#64748b';
         passwordInput.style.borderColor = tooShort ? '#dc2626' : '';
         return !tooShort;
     }
 
     passwordInput?.addEventListener('input', validatePassword);
     passwordInput?.addEventListener('blur', validatePassword);
+    validatePassword();
     loginForm?.addEventListener('submit', function (e) {
         if ((passwordInput?.value || '').length < 8) {
             e.preventDefault();

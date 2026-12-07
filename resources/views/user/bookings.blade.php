@@ -415,6 +415,29 @@
                                           data-end-time="{{ substr((string) $booking->end_time, 0, 5) }}">
                                         @csrf
 
+                                        @php
+                                            $bookingVenueId = (int) ($booking->lapangan?->venue_id ?? 0);
+                                            $eligiblePlaytimeVouchers = ($playtimeVouchers ?? collect())->filter(function ($v) use ($bookingVenueId) {
+                                                $voucherVenueId = (int) ($v->venue_id ?? $v->reward?->venue_id ?? 0);
+                                                return $voucherVenueId === 0 || $voucherVenueId === $bookingVenueId;
+                                            })->values();
+                                        @endphp
+                                        @if($eligiblePlaytimeVouchers->count() > 0)
+                                        <div style="grid-column:1/-1">
+                                            <label for="extension-voucher-{{ $booking->id }}">Voucher Gratis Jam (opsional)</label>
+                                            <select name="playtime_voucher_id" id="extension-voucher-{{ $booking->id }}" class="extension-voucher-select" data-hours-target="extension-hours-{{ $booking->id }}" data-payment-target="extension-payment-{{ $booking->id }}">
+                                                <option value="">Tanpa voucher</option>
+                                                @foreach($eligiblePlaytimeVouchers as $voucher)
+                                                    @php $fh = max(1, (int) ($voucher->reward?->free_hours ?? 1)); @endphp
+                                                    <option value="{{ $voucher->id }}" data-free-hours="{{ $fh }}">
+                                                        {{ $voucher->reward?->title ?? 'Voucher' }} - Gratis {{ $fh }} jam ({{ $voucher->qr_code }})
+                                                    </option>
+                                                @endforeach
+                                            </select>
+                                            <small style="display:block;margin-top:6px;color:#6b7c72;font-size:12px">Jika voucher dipilih, tambahan jam harus sesuai voucher dan biaya menjadi Rp0.</small>
+                                        </div>
+                                        @endif
+
                                         <div>
                                             <label for="extension-hours-{{ $booking->id }}">
                                                 Tambahan durasi
@@ -438,8 +461,9 @@
                                                     id="extension-payment-{{ $booking->id }}"
                                                     required>
                                                 <option value="Midtrans">Midtrans (otomatis)</option>
-                                                <option value="Tunai">Tunai (konfirmasi admin)</option>
+                                                <option value="Tunai">Tunai (bayar ke pengelola, konfirmasi admin)</option>
                                             </select>
+                                            <small id="extension-payment-note-{{ $booking->id }}" style="display:none;margin-top:6px;color:#6b7c72;font-size:12px">Voucher gratis dipilih: pembayaran otomatis Rp0.</small>
                                         </div>
 
                                         <div class="extension-estimate">
@@ -749,6 +773,44 @@ document.addEventListener('DOMContentLoaded', function () {
         select.addEventListener('change', render);
         load();
     });
+});
+</script>
+<script>
+document.addEventListener('change', function(e){
+  if(!e.target.classList.contains('extension-voucher-select')) return;
+  const opt = e.target.options[e.target.selectedIndex];
+  const hours = opt?.dataset?.freeHours;
+  const hoursSel = document.getElementById(e.target.dataset.hoursTarget);
+  const paySel = document.getElementById(e.target.dataset.paymentTarget);
+  const noteEl = document.getElementById((e.target.dataset.paymentTarget || '').replace('extension-payment-','extension-payment-note-'));
+  if(hours && hoursSel){
+    hoursSel.value = hours;
+    [...hoursSel.options].forEach(o => { o.disabled = o.value !== String(hours); });
+  } else if(hoursSel) {
+    [...hoursSel.options].forEach(o => { o.disabled = false; });
+  }
+  if(paySel){
+    if(e.target.value){
+      // Voucher dipilih: kirim value Voucher secara internal, tapi UI pembayaran disembunyikan.
+      let hiddenVoucherOpt = paySel.querySelector('option[value="Voucher"]');
+      if(!hiddenVoucherOpt){ hiddenVoucherOpt = document.createElement('option'); hiddenVoucherOpt.value='Voucher'; hiddenVoucherOpt.text='Voucher (gratis)'; paySel.appendChild(hiddenVoucherOpt); }
+      paySel.value = 'Voucher';
+      paySel.disabled = true;
+      if(noteEl) noteEl.style.display = 'block';
+    } else {
+      paySel.disabled = false;
+      if(paySel.value === 'Voucher'){ paySel.value = 'Midtrans'; }
+      const hiddenVoucherOpt = paySel.querySelector('option[value="Voucher"]');
+      if(hiddenVoucherOpt) hiddenVoucherOpt.remove();
+      if(noteEl) noteEl.style.display = 'none';
+    }
+  }
+});
+// before submit, ensure disabled select value is submitted
+document.addEventListener('submit', function(e){
+  const form = e.target;
+  if(!form.classList || !form.classList.contains('extension-form')) return;
+  form.querySelectorAll('select[disabled]').forEach(s => { s.disabled = false; });
 });
 </script>
 @endsection

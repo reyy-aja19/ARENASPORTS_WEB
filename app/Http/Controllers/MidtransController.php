@@ -141,7 +141,7 @@ class MidtransController extends Controller
 
                 $locked->method = 'Midtrans';
                 $locked->amount = $amount;
-                $locked->status = 'Menunggu';
+                $locked->status = 'Menunggu Pembayaran';
                 $locked->midtrans_order_id = $orderId;
                 $locked->snap_token = $snap->token;
                 $locked->save();
@@ -299,7 +299,7 @@ class MidtransController extends Controller
 
                 $locked->method = 'Midtrans';
                 $locked->amount = $amount;
-                $locked->status = 'Menunggu';
+                $locked->status = 'Menunggu Pembayaran';
                 $locked->midtrans_order_id = $orderId;
                 $locked->snap_token = $snap->token;
                 $locked->save();
@@ -418,11 +418,9 @@ class MidtransController extends Controller
     {
         $this->authorizePayment($request, $payment);
 
-        if (! $this->paymentIsPaid($payment)) {
-            $this->refreshPaymentFromMidtrans($payment);
-            $payment->refresh();
-        }
-
+        // Jangan aktifkan perpanjangan dari polling/return client.
+        // Webhook Midtrans adalah sumber konfirmasi final.
+        $payment->refresh();
         $payment->loadMissing('booking');
 
         return response()->json([
@@ -446,23 +444,19 @@ class MidtransController extends Controller
     ): RedirectResponse {
         $this->authorizePayment($request, $payment);
 
-        if ($this->paymentIsPaid($payment)) {
-            return $this->redirectToReceipt($payment, 'Pembayaran berhasil diterima.');
-        }
-
-        $this->refreshPaymentFromMidtrans($payment);
         $payment->refresh();
-
         if ($this->paymentIsPaid($payment)) {
             return $this->redirectToReceipt($payment, 'Pembayaran berhasil diterima.');
         }
 
-        if (strtolower((string) $payment->status) === 'menunggu') {
+        // Untuk pengembalian dari Midtrans: jangan aktifkan perpanjangan di sini.
+        // Status final diproses oleh webhook notifikasi Midtrans (atau sinkronisasi admin).
+        if (str_starts_with(strtolower((string) $payment->status), 'menunggu')) {
             return redirect()
                 ->route('user.bookings')
                 ->with(
                     'success',
-                    'Pembayaran masih menunggu. Selesaikan pembayaran sebelum batas waktu.'
+                    'Pembayaran masih diproses/menunggu. Status akan diperbarui otomatis setelah notifikasi Midtrans diterima.'
                 );
         }
 
@@ -964,11 +958,13 @@ class MidtransController extends Controller
             $payment->status = 'Lunas';
             $payment->paid_at = $payment->paid_at ?? now();
 
-            // Berikan reward points untuk perpanjangan lunas (10 poin)
+            // Berikan reward points untuk perpanjangan lunas (10 poin) ke saldo venue terkait.
             if (!$payment->reward_points_awarded && (float) $extension->amount > 0) {
                 $user = User::whereKey($booking->user_id)->lockForUpdate()->first();
                 if ($user) {
-                    $user->increment('points', 10);
+                    $booking->loadMissing('lapangan');
+                    $venueId = $booking->lapangan?->venue_id ? (int) $booking->lapangan->venue_id : null;
+                    app(\App\Services\PointService::class)->awardBookingPoints($user, $venueId);
                 }
                 $payment->reward_points_awarded = true;
             }
@@ -982,7 +978,9 @@ class MidtransController extends Controller
                     'Perpanjangan booking #' . $booking->id
                         . ' berhasil dibayar. Jam selesai sekarang '
                         . $extension->new_end_time . '.',
-                    route('user.bookings', [], false)
+                    route('user.bookings', [], false),
+                        'info',
+                        true
                 ));
             }
 
@@ -1042,10 +1040,10 @@ class MidtransController extends Controller
                     ['deny', 'cancel', 'expire', 'failure'],
                     true
                 )) {
-                    $payment->status = 'Gagal';
+                    $payment->status = $transactionStatus === 'expire' ? 'Kedaluwarsa' : 'Gagal';
                     $payment->save();
 
-                    $extension->status = 'Gagal';
+                    $extension->status = $transactionStatus === 'expire' ? 'Kedaluwarsa' : 'Gagal';
                     $extension->save();
 
                     // Booking awal tetap Lunas.
@@ -1057,7 +1055,9 @@ class MidtransController extends Controller
                             'Pembayaran perpanjangan booking #'
                                 . $extension->booking_id
                                 . ' gagal atau kedaluwarsa. Booking awal tetap berlaku.',
-                            route('user.bookings', [], false)
+                            route('user.bookings', [], false),
+                                'info',
+                                true
                         ));
                     }
                 }
@@ -1100,16 +1100,16 @@ class MidtransController extends Controller
                 true
             )) {
                 if (
-                    $payment->status === 'Gagal'
-                    && $booking->status === 'Dibatalkan'
+                    in_array($payment->status, ['Gagal', 'Expired'], true)
+                    && in_array($booking->status, ['Dibatalkan', 'Expired'], true)
                 ) {
                     return;
                 }
 
-                $payment->status = 'Gagal';
+                $payment->status = $transactionStatus === 'expire' ? 'Expired' : 'Gagal';
                 $payment->save();
 
-                $booking->status = 'Dibatalkan';
+                $booking->status = $transactionStatus === 'expire' ? 'Expired' : 'Dibatalkan';
                 $booking->save();
 
                 $user = User::find($booking->user_id);
@@ -1127,7 +1127,9 @@ class MidtransController extends Controller
                         'Pembayaran ' . $label,
                         'Pembayaran booking #' . $booking->id
                             . ' ' . strtolower($label) . '.',
-                        route('user.bookings', [], false)
+                        route('user.bookings', [], false),
+                            'info',
+                            true
                     ));
                 }
             }
@@ -1186,9 +1188,11 @@ class MidtransController extends Controller
             $alreadyPaid = $payment->status === 'Lunas'
                 && $booking->status === 'Lunas';
 
-            // Poin hanya diberikan sekali.
+            // Poin hanya diberikan sekali, masuk ke saldo venue booking.
             if (!$payment->reward_points_awarded) {
-                $user->increment('points', 10);
+                $booking->loadMissing('lapangan');
+                $venueId = $booking->lapangan?->venue_id ? (int) $booking->lapangan->venue_id : null;
+                app(\App\Services\PointService::class)->awardBookingPoints($user, $venueId);
                 $payment->reward_points_awarded = true;
             }
 
@@ -1216,7 +1220,9 @@ class MidtransController extends Controller
                 'Pembayaran Berhasil',
                 'Pembayaran booking #' . $booking->id
                     . ' berhasil. Anda mendapatkan 10 poin.',
-                route('user.bookings', [], false)
+                route('user.bookings', [], false),
+                    'info',
+                    true
             ));
         }, 3);
     }
@@ -1464,3 +1470,4 @@ class MidtransController extends Controller
         return (int) round(((float) $amount) * 100);
     }
 }
+

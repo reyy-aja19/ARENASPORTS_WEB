@@ -635,7 +635,7 @@
             </div>
         </a>
 
-        <a href="{{ route('user.openmatches') }}" style="background:#fff; border:1px solid #dce8df; border-radius:16px; padding:18px; text-decoration:none; color:inherit; display:flex; align-items:center; gap:14px; transition:transform .2s, box-shadow .2s; box-shadow:0 4px 14px rgba(0,0,0,.03);" onmouseover="this.style.transform='translateY(-3px)'; this.style.boxShadow='0 10px 24px rgba(22,134,70,.1)';" onmouseout="this.style.transform='none'; this.style.boxShadow='0 4px 14px rgba(0,0,0,.03)';">
+        <a href="{{ route('user.openmatches') . '#event-resmi' }}" style="background:#fff; border:1px solid #dce8df; border-radius:16px; padding:18px; text-decoration:none; color:inherit; display:flex; align-items:center; gap:14px; transition:transform .2s, box-shadow .2s; box-shadow:0 4px 14px rgba(0,0,0,.03);" onmouseover="this.style.transform='translateY(-3px)'; this.style.boxShadow='0 10px 24px rgba(22,134,70,.1)';" onmouseout="this.style.transform='none'; this.style.boxShadow='0 4px 14px rgba(0,0,0,.03)';">
             <div style="width:44px; height:44px; border-radius:12px; background:#fae8ff; color:#a855f7; display:grid; place-items:center; font-size:18px; flex-shrink:0;">
                 <i class="fa-solid fa-trophy"></i>
             </div>
@@ -705,109 +705,15 @@
             </a>
         </div>
 
-        <div class="uh-cards">
-
+        <div class="uh-cards uh-venue-cards-home">
             @forelse($venues as $venue)
-
-                @php
-                    $sports = $venue->sports ?? [];
-
-                    if (is_string($sports)) {
-                        $decodedSports = json_decode($sports, true);
-                        $sports = is_array($decodedSports)
-                            ? $decodedSports
-                            : [$sports];
-                    }
-
-                    if (!is_array($sports)) {
-                        $sports = [];
-                    }
-
-                    $sports = array_filter($sports, fn($sport) => is_string($sport) && trim($sport) !== '');
-
-                    $venueDisplayName = $venue->name ?: ($venue->company_name ?: 'Venue ArenaSports');
-                @endphp
-
-                <article class="uh-card">
-
-                    {{-- FOTO VENUE --}}
-                    <div class="uh-card-img">
-
-                        @php
-                            $venuePhotoUrl = $venue->photo_url;
-                        @endphp
-                        @if($venuePhotoUrl)
-                            <img
-                                src="{{ $venuePhotoUrl }}"
-                                alt="Foto {{ $venueDisplayName }}"
-                                loading="lazy"
-                                data-fallback="{{ $venue->fallback_photo_url }}"
-                                onerror="if(this.dataset.fallback && this.getAttribute('src')!==this.dataset.fallback && !this.dataset.fallbackTried){this.dataset.fallbackTried='1';this.src=this.dataset.fallback;return;}this.onerror=null;const placeholder=document.createElement('div');placeholder.className='uh-photo-placeholder';placeholder.innerHTML='<i class=\\"fa-solid fa-building\\"></i>';this.replaceWith(placeholder);"
-                            >
-                        @else
-                            <div class="uh-photo-placeholder">
-                                <i class="fa-solid fa-building"></i>
-                            </div>
-                        @endif
-
-                        <span class="uh-photo-label">
-                            <i class="fa-solid fa-circle-check"></i>
-                            Venue ArenaSports
-                        </span>
-
-                    </div>
-
-                    {{-- INFORMASI VENUE --}}
-                    <div class="uh-card-body">
-
-                        <span class="uh-tag">
-                            @if(count($sports))
-                                {{ implode(', ', $sports) }}
-                            @else
-                                Venue olahraga
-                            @endif
-                        </span>
-
-                        <h3>{{ $venueDisplayName }}</h3>
-
-                        @if($venue->company_name && $venue->name !== $venue->company_name)
-                            <p class="uh-meta">
-                                <i class="fa-solid fa-building"></i>
-                                <span>{{ $venue->company_name }}</span>
-                            </p>
-                        @endif
-
-                        <p class="uh-meta">
-                            <i class="fa-solid fa-location-dot"></i>
-                            <span>{{ $venue->address ?: 'Alamat belum tersedia' }}</span>
-                        </p>
-
-                        <div class="uh-court-info">
-                            <i class="fa-solid fa-layer-group"></i>
-                            <span>
-                                {{ $venue->lapangans_count ?? 0 }}
-                                Lapangan terdaftar
-                            </span>
-                        </div>
-
-                        <a class="uh-btn" href="{{ route('user.venues.show', $venue) }}">
-                            Lihat Venue
-                            <i class="fa-solid fa-arrow-right"></i>
-                        </a>
-
-                    </div>
-
-                </article>
-
+                @include('user.partials.venue-card', ['venue' => $venue, 'variant' => 'compact'])
             @empty
-
                 <div class="uh-empty" style="grid-column:1/-1">
                     <i class="fa-solid fa-store" style="font-size:30px;color:#168b50;margin-bottom:10px"></i>
                     <p>Belum ada venue aktif yang tersedia.</p>
                 </div>
-
             @endforelse
-
         </div>
 
     </section>
@@ -823,7 +729,7 @@
                     </h2>
                     <p>Kompetisi olahraga resmi berhadiah dari mitra venue ArenaSports.</p>
                 </div>
-                <a class="uh-link" href="{{ route('user.openmatches') }}">
+                <a class="uh-link" href="{{ route('user.openmatches') }}#event-resmi">
                     Lihat semua event
                     <i class="fa-solid fa-arrow-right"></i>
                 </a>
@@ -852,7 +758,7 @@
                                 </p>
                             @endif
                         </div>
-                        <a href="{{ route('user.openmatches') }}" style="display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:9px 14px; border-radius:10px; background:#168653; color:#fff; font-size:12px; font-weight:700; text-decoration:none; text-align:center;">
+                        <a href="{{ route('user.events.detail', $ev) }}" style="display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:9px 14px; border-radius:10px; background:#168653; color:#fff; font-size:12px; font-weight:700; text-decoration:none; text-align:center;">
                             Detail &amp; Pendaftaran
                         </a>
                     </div>

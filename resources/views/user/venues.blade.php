@@ -185,78 +185,16 @@
     });
     </script>
 
-    <div class="u-cards">
+    <style>
+        .venue-cards-detailed{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+        @media(max-width:1100px){.venue-cards-detailed{grid-template-columns:repeat(2,minmax(0,1fr))}}
+        @media(max-width:640px){.venue-cards-detailed{grid-template-columns:1fr;gap:14px}}
+    </style>
+    <div class="u-cards venue-cards-detailed">
         @forelse($venues as $venue)
-            @php
-                $sports = $venue->sports ?? [];
-                if (!is_array($sports)) { $sports = []; }
-                $venuePhotoUrl = $venue->photo_url;
-            @endphp
-
-            <article class="u-card">
-                <div class="u-card-img">
-                    @if($venuePhotoUrl)
-                        <img
-                            src="{{ $venuePhotoUrl }}"
-                            data-fallback-src="{{ $venue->fallback_photo_url }}"
-                            alt="Foto {{ $venue->name }}"
-                            loading="lazy"
-                            decoding="async"
-                            onerror="if(!this.dataset.fallbackTried && this.dataset.fallbackSrc && this.getAttribute('src') !== this.dataset.fallbackSrc){this.dataset.fallbackTried='1';this.src=this.dataset.fallbackSrc;}else{this.onerror=null;const placeholder=document.createElement('div');placeholder.className='u-gallery-empty';placeholder.innerHTML='<i class=&quot;fa-solid fa-store&quot;></i>';this.replaceWith(placeholder);}"
-                        >
-                    @else
-                        <div class="u-gallery-empty"><i class="fa-solid fa-store"></i></div>
-                    @endif
-                    <span class="u-tag" style="position:absolute;top:10px;left:10px;background:#ffffffee;color:#087747;font-weight:800;font-size:11px;z-index:2">
-                        <i class="fa-solid fa-check-circle"></i> {{ __('Venue ArenaSports') }}
-                    </span>
-                </div>
-
-                <div class="u-card-body">
-                    <div class="u-row" style="flex-wrap:wrap;gap:6px">
-                        <span class="u-tag">{{ $venue->lapangans_count ?? 0 }} {{ __('Lapangan') }}</span>
-                        @if(isset($venue->distance_km) && $venue->distance_km !== null)
-                            <span class="u-tag" style="background:#e8f7ec;color:#146c43;border:1px solid #c3e6cb">
-                                <i class="fa-solid fa-route"></i> {{ number_format($venue->distance_km, 1) }} km
-                            </span>
-                        @endif
-                    </div>
-
-                    <h3 style="margin-top:12px">{{ $venue->name ?: $venue->company_name }}</h3>
-
-                    @if($venue->company_name && $venue->name !== $venue->company_name)
-                        <div class="u-meta" style="margin-top:4px">
-                            <i class="fa-solid fa-building"></i> {{ $venue->company_name }}
-                        </div>
-                    @endif
-
-                    <div class="u-meta" style="margin-top:8px">
-                        <i class="fa-solid fa-location-dot"></i>
-                        {{ $venue->address ?: __('Alamat belum tersedia') }}
-                    </div>
-
-                    @if(count($sports))
-                        <div class="venue-sports">
-                            @foreach($sports as $sport)
-                                <span class="venue-sport-tag"><i class="fa-solid fa-medal"></i> {{ $sport }}</span>
-                            @endforeach
-                        </div>
-                    @else
-                        <div class="u-meta" style="margin-top:10px"><i class="fa-solid fa-info-circle"></i> {{ __('Informasi olahraga belum tersedia.') }}</div>
-                    @endif
-
-                    <div class="venue-court-count">
-                        <i class="fa-solid fa-layer-group"></i>
-                        <span>{{ $venue->lapangans_count ?? 0 }} {{ __('Lapangan di venue ini') }}</span>
-                    </div>
-
-                    <a class="u-btn" style="display:block;text-align:center;text-decoration:none;margin-top:14px;" href="{{ route('user.venues.show', $venue) }}">
-                        {{ __('Lihat Venue') }} <i class="fa-solid fa-arrow-right"></i>
-                    </a>
-                </div>
-            </article>
+            @include('user.partials.venue-card', ['venue' => $venue, 'variant' => 'detailed'])
         @empty
-            <div class="venue-empty">
+            <div class="venue-empty" style="grid-column:1/-1">
                 <i class="fa-solid fa-store-slash"></i>
                 <h3>{{ __('Belum Ada Venue Aktif') }}</h3>
                 <p>{{ __('Saat ini belum ada venue yang tersedia. Silakan kunjungi kembali nanti.') }}</p>

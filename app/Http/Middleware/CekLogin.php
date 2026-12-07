@@ -9,6 +9,13 @@ class CekLogin
     public function handle(Request $request, Closure $next): Response
     {
         if (!$request->session()->get('admin_logged_in')) {
+            if ($request->expectsJson() || $request->ajax()) {
+                return response()->json([
+                    'ok' => false,
+                    'message' => 'Sesi berakhir. Silakan login kembali.',
+                ], 401);
+            }
+
             if ($request->routeIs('user.booking.store')) {
                 $lapangan = $request->route('lapangan');
                 $lapanganId = is_object($lapangan) ? $lapangan->getRouteKey() : $lapangan;

@@ -202,14 +202,23 @@
                     <label for="phone">{{ __('Nomor HP (opsional)') }}</label>
 
                     <input id="phone" type="tel" name="phone" value="{{ old('phone') }}" placeholder="Contoh: 081234567890" autocomplete="tel">
+                    <div style="margin-top:8px;font-size:12px;color:#64748b;display:flex;align-items:center;gap:7px;">
+                        <i class="fa-solid fa-circle-info"></i>
+                        <span>Opsional, tapi disarankan agar pengelola mudah menghubungi jika ada kendala booking.</span>
+                    </div>
                 </div>
 
                 {{-- Password --}}
                 <div class="u-field">
                     <label for="password">{{ __('Password') }}</label>
-                    <input id="password" type="password" name="password" placeholder="{{ __('Minimal 8 karakter') }}" required minlength="8" autocomplete="new-password">
-                    <div id="regPasswordHint" style="margin-top:8px;font-size:12px;color:#64748b"><i class="fa-solid fa-circle-info"></i> Gunakan minimal 8 karakter.</div>
-                    <div id="regPasswordError" style="display:none;margin-top:8px;font-size:12px;color:#dc2626"><i class="fa-solid fa-circle-exclamation"></i> Password minimal 8 karakter.</div>
+                    <input id="password" type="password" name="password" placeholder="{{ __('Buat password') }}" required minlength="8" autocomplete="new-password">
+                    <div id="regPasswordHint" style="margin-top:8px;font-size:12px;color:#64748b;display:none;align-items:center;gap:7px;">
+                        <i class="fa-solid fa-circle-info"></i>
+                        <span>Password minimal 8 karakter.</span>
+                    </div>
+                    <div id="regPasswordError" style="display:none;margin-top:8px;font-size:12px;color:#dc2626;">
+                        <i class="fa-solid fa-circle-exclamation"></i> Password minimal 8 karakter.
+                    </div>
                 </div>
 
                 {{-- Konfirmasi password --}}
@@ -241,9 +250,15 @@
             </div>
 
             <div class="u-register-options">
-                <a href="{{ route('phone.register') }}"><i class="fa-brands fa-whatsapp"></i> {{ __('Daftar dengan WhatsApp') }}</a>
-                <a href="{{ route('auth.google.redirect') }}"><i class="fa-brands fa-google"></i> {{ __('Daftar dengan Google') }}</a>
-
+                <a href="{{ route('auth.google.redirect') }}" style="gap:10px;">
+                    <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" style="display:block;flex:0 0 18px;">
+                        <path fill="#EA4335" d="M24 9.5c3.54 0 6.72 1.22 9.22 3.6l6.9-6.9C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l8.04 6.24C12.5 13.02 17.77 9.5 24 9.5z"/>
+                        <path fill="#4285F4" d="M46.5 24.5c0-1.64-.15-3.22-.43-4.74H24v9h12.64c-.55 2.96-2.2 5.48-4.7 7.18l7.2 5.59C43.36 37.64 46.5 31.6 46.5 24.5z"/>
+                        <path fill="#FBBC05" d="M10.6 28.54A14.5 14.5 0 0 1 9.5 24c0-1.58.27-3.1.76-4.54l-8.04-6.24A23.93 23.93 0 0 0 0 24c0 3.87.93 7.53 2.56 10.78l8.04-6.24z"/>
+                        <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.9-5.78l-7.2-5.59c-2 1.34-4.56 2.12-8.7 2.12-6.23 0-11.5-3.52-13.4-8.46l-8.04 6.24C6.51 42.62 14.62 48 24 48z"/>
+                    </svg>
+                    {{ __('Daftar dengan Google') }}
+                </a>
             </div>
 
             <p class="u-register-login">
@@ -273,9 +288,13 @@ document.addEventListener('DOMContentLoaded', function () {
   function validate() {
     const v = pwd?.value || '';
     const c = confirm?.value || '';
-    const short = v.length > 0 && v.length < 8;
+    const hasValue = v.length > 0;
+    const short = hasValue && v.length < 8;
+    if (pwdHint) {
+      pwdHint.style.display = hasValue ? 'flex' : 'none';
+      pwdHint.style.color = short ? '#dc2626' : '#64748b';
+    }
     if (pwdErr) pwdErr.style.display = short ? 'block' : 'none';
-    if (pwdHint) pwdHint.style.color = short ? '#dc2626' : '#64748b';
     if (pwd) pwd.style.borderColor = short ? '#dc2626' : '';
     const mismatch = c.length > 0 && v !== c;
     if (confirmErr) confirmErr.style.display = mismatch ? 'block' : 'none';
@@ -284,6 +303,7 @@ document.addEventListener('DOMContentLoaded', function () {
   }
   pwd?.addEventListener('input', validate);
   confirm?.addEventListener('input', validate);
+  validate();
   form?.addEventListener('submit', function(e){
     validate();
     if ((pwd?.value||'').length < 8 || (confirm?.value||'') !== (pwd?.value||'')) {

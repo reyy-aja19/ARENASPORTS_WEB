@@ -80,6 +80,16 @@ class User extends Authenticatable
         return $this->hasMany(Payment::class);
     }
 
+    public function pointBalances()
+    {
+        return $this->hasMany(UserPointBalance::class);
+    }
+
+    public function redemptions()
+    {
+        return $this->hasMany(Redemption::class);
+    }
+
     public function getProfilePhotoUrlAttribute(): ?string
     {
         $photo = trim((string) $this->profile_photo);

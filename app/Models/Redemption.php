@@ -12,9 +12,15 @@ class Redemption extends Model
     protected $fillable = [
         'user_id',
         'reward_id',
+        'points_spent',
         'owner_admin_id',
         'venue_id',
         'redeemed_at',
+        'expires_at',
+        'used_at',
+        'used_on_booking_id',
+        'used_on_booking_extension_id',
+        'discount_amount',
         'qr_code',
         'status',
         'verified_at',
@@ -25,7 +31,10 @@ class Redemption extends Model
     {
         return [
             'redeemed_at' => 'datetime',
+            'expires_at' => 'datetime',
+            'used_at' => 'datetime',
             'verified_at' => 'datetime',
+            'discount_amount' => 'decimal:2',
         ];
     }
 
@@ -52,5 +61,27 @@ class Redemption extends Model
     public function verifier()
     {
         return $this->belongsTo(User::class, 'verified_by');
+    }
+
+    public function usedOnBooking()
+    {
+        return $this->belongsTo(Booking::class, 'used_on_booking_id');
+    }
+
+    public function isExpired(): bool
+    {
+        return $this->expires_at !== null && $this->expires_at->isPast() && !in_array($this->status, ['Terverifikasi', 'Terpakai', 'Ditolak'], true);
+    }
+
+    public function canBeVerified(): bool
+    {
+        return in_array($this->status, ['Menunggu Verifikasi', 'Menunggu Pengambilan'], true) && !$this->isExpired();
+    }
+
+    public function canBeUsed(): bool
+    {
+        if ($this->isExpired()) return false;
+        if ($this->used_at) return false;
+        return in_array($this->status, ['Menunggu Verifikasi', 'Terverifikasi', 'Aktif'], true);
     }
 }

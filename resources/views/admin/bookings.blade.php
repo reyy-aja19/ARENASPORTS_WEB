@@ -302,10 +302,22 @@
                                             <label>Metode Pembayaran</label>
                                             <select class="select-ui"
                                                     name="payment_type"
+                                                    id="admin-extension-payment-{{ $booking->id }}"
+                                                    onchange="(function(sel){var reason=document.getElementById('admin-extension-reason-wrap-{{ $booking->id }}');var input=document.getElementById('admin-extension-reason-{{ $booking->id }}');var isFree=sel.value==='Gratis'; if(reason) reason.style.display=isFree?'block':'none'; if(input){ input.required=isFree; if(!isFree) input.value=''; } })(this)"
                                                     required>
-                                                <option value="Tunai">Tunai</option>
+                                                <option value="Tunai">Tunai (konfirmasi setelah uang diterima)</option>
                                                 <option value="Gratis">Gratis</option>
                                             </select>
+                                        </div>
+
+                                        <div class="form-group" id="admin-extension-reason-wrap-{{ $booking->id }}" style="grid-column:span 2; display:none;">
+                                            <label>Alasan Gratis <span style="color:#dc2626">*</span></label>
+                                            <input class="input-ui"
+                                                   type="text"
+                                                   name="reason"
+                                                   id="admin-extension-reason-{{ $booking->id }}"
+                                                   maxlength="1000"
+                                                   placeholder="Contoh: kompensasi, bonus pelanggan, kebijakan venue, kesalahan operasional">
                                         </div>
 
                                         <div class="form-group" style="grid-column:span 2;">
@@ -401,13 +413,14 @@
 
                                                     <td>
                                                         @if($extension->status === 'Lunas')
-                                                            <span style="color:#15803d;font-weight:700;">
-                                                                Lunas
-                                                            </span>
+                                                            <span style="color:#15803d;font-weight:700;">Lunas / Aktif</span>
                                                         @elseif($extension->status === 'Menunggu')
-                                                            <span style="color:#b45309;font-weight:700;">
-                                                                Menunggu
-                                                            </span>
+                                                            @php $extPayStatus = $extension->payment?->status ?? null; @endphp
+                                                            <span style="color:#b45309;font-weight:700;">{{ $extPayStatus === 'Menunggu Konfirmasi' ? 'Menunggu Konfirmasi Tunai' : 'Menunggu Pembayaran' }}</span>
+                                                        @elseif(in_array($extension->status, ['Kedaluwarsa','Expired']))
+                                                            <span style="color:#b45309;font-weight:700;">Kedaluwarsa</span>
+                                                        @elseif(in_array($extension->status, ['Gagal','Ditolak']))
+                                                            <span style="color:#dc2626;font-weight:700;">{{ $extension->status }}</span>
                                                         @else
                                                             {{ $extension->status }}
                                                         @endif

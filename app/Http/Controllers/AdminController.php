@@ -213,6 +213,11 @@ class AdminController extends Controller
 
     public function apiNotifications(Request $request)
     {
+        // Jika endpoint dibuka langsung di browser (bukan AJAX/fetch), arahkan ke halaman notifikasi.
+        if (! $request->expectsJson() && ! $request->ajax()) {
+            return redirect()->route('admin.notifications');
+        }
+
         $data = $this->layoutData($request);
         return response()->json([
             'totalCount' => $data['totalNotificationCount'],
@@ -842,7 +847,7 @@ class AdminController extends Controller
 
     public function bookings(Request $request): View
     {
-        $bookings = Booking::with(['user', 'lapangan.venue', 'payment', 'extensions', 'slots'])->whereIn('lapangan_id', $this->ownedCourtsQuery($request)->select('id'))->latest()->get();
+        $bookings = Booking::with(['user', 'lapangan.venue', 'payment', 'extensions.payment', 'slots'])->whereIn('lapangan_id', $this->ownedCourtsQuery($request)->select('id'))->latest()->get();
         $users = User::where('role', 'user')->where('status', 'Aktif')->orderBy('name')->get();
         $courts = $this->ownedCourtsQuery($request)->orderBy('nama')->get();
         return view('admin.bookings', $this->layoutData($request, compact('bookings', 'users', 'courts')));
@@ -966,7 +971,8 @@ class AdminController extends Controller
             if ($isPaid) {
                 $user = User::whereKey($booking->user_id)->lockForUpdate()->first();
                 if ($user) {
-                    $user->increment('points', 10);
+                    $venueId = $court->venue_id ? (int) $court->venue_id : null;
+                    app(\App\Services\PointService::class)->awardBookingPoints($user, $venueId);
                 }
                 $payment->reward_points_awarded = true;
                 $payment->save();
@@ -1335,14 +1341,21 @@ class AdminController extends Controller
     {
         $data = $request->validate([
             'title' => ['required', 'string', 'max:255'],
+            'type' => ['required', 'in:physical,discount_voucher,playtime_voucher'],
             'points_required' => ['required', 'integer', 'min:0'],
+            'stock' => ['nullable', 'integer', 'min:0'],
+            'discount_percent' => ['nullable', 'integer', 'min:1', 'max:100'],
+            'free_hours' => ['nullable', 'integer', 'min:1', 'max:24'],
+            'valid_days' => ['nullable', 'integer', 'min:1', 'max:365'],
             'badge' => ['nullable', 'string', 'max:50'],
             'description' => ['nullable', 'string', 'max:2000'],
+            'terms' => ['nullable', 'string', 'max:2000'],
             'status' => ['required', 'in:Aktif,Nonaktif'],
             'venue_id' => ['nullable', 'integer', 'exists:venues,id'],
             'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,svg', 'max:5120'],
         ], [
             'title.required' => 'Judul reward wajib diisi.',
+            'type.required' => 'Jenis reward wajib dipilih.',
             'points_required.required' => 'Poin reward wajib diisi.',
             'points_required.integer' => 'Poin reward harus berupa angka bulat.',
             'status.in' => 'Status reward harus Aktif atau Nonaktif.',
@@ -1360,8 +1373,27 @@ class AdminController extends Controller
             abort_unless($venue && ($isSuperadmin || (int) $venue->owner_admin_id === $adminId), 403, 'Anda tidak memiliki akses ke venue yang dipilih.');
         }
 
+        if ($data['type'] === 'discount_voucher' && empty($data['discount_percent'])) {
+            return back()->withInput()->withErrors(['discount_percent' => 'Persentase diskon wajib diisi untuk voucher diskon.']);
+        }
+        if ($data['type'] === 'playtime_voucher' && empty($data['free_hours'])) {
+            return back()->withInput()->withErrors(['free_hours' => 'Jumlah jam gratis wajib diisi untuk voucher jam bermain.']);
+        }
+        if ($data['type'] === 'physical') {
+            $data['discount_percent'] = null;
+            $data['free_hours'] = null;
+        }
+        if ($data['type'] === 'discount_voucher') {
+            $data['free_hours'] = null;
+        }
+        if ($data['type'] === 'playtime_voucher') {
+            $data['discount_percent'] = null;
+        }
+
         $data['owner_admin_id'] = $isSuperadmin ? ($venueId ? (Venue::find($venueId)?->owner_admin_id) : $adminId) : $adminId;
         $data['venue_id'] = $venueId ?: null;
+        $data['stock'] = ($data['stock'] ?? '') === '' ? null : $data['stock'];
+        $data['valid_days'] = ($data['valid_days'] ?? '') === '' ? null : $data['valid_days'];
 
         if ($request->hasFile('image')) {
             $data['image'] = $this->publicUpload($request, 'image', 'rewards');
@@ -1386,20 +1418,18 @@ class AdminController extends Controller
 
         $data = $request->validate([
             'title' => ['required', 'string', 'max:255'],
+            'type' => ['required', 'in:physical,discount_voucher,playtime_voucher'],
             'points_required' => ['required', 'integer', 'min:0'],
+            'stock' => ['nullable', 'integer', 'min:0'],
+            'discount_percent' => ['nullable', 'integer', 'min:1', 'max:100'],
+            'free_hours' => ['nullable', 'integer', 'min:1', 'max:24'],
+            'valid_days' => ['nullable', 'integer', 'min:1', 'max:365'],
             'badge' => ['nullable', 'string', 'max:50'],
             'description' => ['nullable', 'string', 'max:2000'],
+            'terms' => ['nullable', 'string', 'max:2000'],
             'status' => ['required', 'in:Aktif,Nonaktif'],
             'venue_id' => ['nullable', 'integer', 'exists:venues,id'],
             'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,svg', 'max:5120'],
-        ], [
-            'title.required' => 'Judul reward wajib diisi.',
-            'points_required.required' => 'Poin reward wajib diisi.',
-            'points_required.integer' => 'Poin reward harus berupa angka bulat.',
-            'status.in' => 'Status reward harus Aktif atau Nonaktif.',
-            'image.image' => 'File reward harus berupa gambar valid.',
-            'image.mimes' => 'Format gambar reward harus JPG, JPEG, PNG, WEBP, atau SVG.',
-            'image.max' => 'Ukuran gambar reward maksimal 5 MB.',
         ]);
 
         $isSuperadmin = $this->isSuperadmin($request);
@@ -1411,7 +1441,26 @@ class AdminController extends Controller
             abort_unless($venue && ($isSuperadmin || (int) $venue->owner_admin_id === $adminId), 403, 'Anda tidak memiliki akses ke venue yang dipilih.');
         }
 
+        if ($data['type'] === 'discount_voucher' && empty($data['discount_percent'])) {
+            return back()->withInput()->withErrors(['discount_percent' => 'Persentase diskon wajib diisi untuk voucher diskon.']);
+        }
+        if ($data['type'] === 'playtime_voucher' && empty($data['free_hours'])) {
+            return back()->withInput()->withErrors(['free_hours' => 'Jumlah jam gratis wajib diisi untuk voucher jam bermain.']);
+        }
+        if ($data['type'] === 'physical') {
+            $data['discount_percent'] = null;
+            $data['free_hours'] = null;
+        }
+        if ($data['type'] === 'discount_voucher') {
+            $data['free_hours'] = null;
+        }
+        if ($data['type'] === 'playtime_voucher') {
+            $data['discount_percent'] = null;
+        }
+
         $data['venue_id'] = $venueId ?: null;
+        $data['stock'] = ($data['stock'] ?? '') === '' ? null : $data['stock'];
+        $data['valid_days'] = ($data['valid_days'] ?? '') === '' ? null : $data['valid_days'];
         if (! $isSuperadmin) {
             $data['owner_admin_id'] = $adminId;
         }
@@ -1443,14 +1492,22 @@ class AdminController extends Controller
 
     public function redemptionVerify(Request $request, Redemption $redemption): RedirectResponse
     {
-        $redemption->loadMissing('reward');
+        $redemption->loadMissing('reward', 'user');
         $isSuperadmin = $this->isSuperadmin($request);
         $adminId = (int) $request->session()->get('admin_user_id');
         $ownerId = $redemption->owner_admin_id ?? $redemption->reward?->owner_admin_id;
         abort_unless($isSuperadmin || ($ownerId && (int) $ownerId === $adminId), 403);
 
+        if (in_array($redemption->status, ['Terverifikasi', 'Diverifikasi', 'Terpakai'], true)) {
+            return back()->with('error', 'Penukaran ini sudah diverifikasi/digunakan sebelumnya.');
+        }
+
+        if (in_array($redemption->status, ['Ditolak', 'Kedaluwarsa'], true) || $redemption->isExpired()) {
+            return back()->with('error', 'Penukaran ini tidak dapat diverifikasi karena sudah ditolak/kedaluwarsa.');
+        }
+
         $redemption->update([
-            'status' => 'Diverifikasi',
+            'status' => 'Terverifikasi',
             'verified_at' => now(),
             'verified_by' => $adminId,
         ]);
@@ -1464,6 +1521,38 @@ class AdminController extends Controller
         }
 
         return back()->with('success', 'Penukaran reward berhasil diverifikasi.');
+    }
+
+    public function redemptionReject(Request $request, Redemption $redemption): RedirectResponse
+    {
+        $redemption->loadMissing('reward', 'user');
+        $isSuperadmin = $this->isSuperadmin($request);
+        $adminId = (int) $request->session()->get('admin_user_id');
+        $ownerId = $redemption->owner_admin_id ?? $redemption->reward?->owner_admin_id;
+        abort_unless($isSuperadmin || ($ownerId && (int) $ownerId === $adminId), 403);
+
+        if (in_array($redemption->status, ['Terverifikasi', 'Diverifikasi', 'Terpakai'], true)) {
+            return back()->with('error', 'Penukaran yang sudah diverifikasi/dipakai tidak bisa ditolak.');
+        }
+        if (($redemption->status ?? '') === 'Ditolak') {
+            return back()->with('error', 'Penukaran ini sudah ditolak.');
+        }
+
+        $redemption->update([
+            'status' => 'Ditolak',
+            'verified_at' => now(),
+            'verified_by' => $adminId,
+        ]);
+
+        if ($redemption->user) {
+            $redemption->user->notify(new ArenaUserNotification(
+                'Penukaran Reward Ditolak',
+                'Penukaran reward ' . ($redemption->reward?->title ?? 'Reward') . ' ditolak oleh admin/venue. Hubungi pengelola untuk info lebih lanjut.',
+                route('user.rewards', [], false)
+            ));
+        }
+
+        return back()->with('success', 'Penukaran reward ditolak.');
     }
 
     public function payments(Request $request): View
@@ -1480,8 +1569,8 @@ class AdminController extends Controller
         $this->ensureBookingAccess($request, $payment->booking);
 
         abort_unless(in_array(strtolower((string) $payment->status), [
-            'lunas', 'settlement', 'capture', 'success', 'paid'
-        ], true), 403, 'Struk hanya tersedia setelah pembayaran lunas.');
+            'lunas', 'settlement', 'capture', 'success', 'paid', 'gratis'
+        ], true), 403, 'Struk hanya tersedia setelah pembayaran lunas/gratis.');
 
         return view('admin.payment-receipt', compact('payment'));
     }
@@ -1620,7 +1709,9 @@ class AdminController extends Controller
                 if (!$lockedPayment->reward_points_awarded && (float) $extension->amount > 0 && $booking->user) {
                     $lockedUser = User::whereKey($booking->user_id)->lockForUpdate()->first();
                     if ($lockedUser) {
-                        $lockedUser->increment('points', 10);
+                        $booking->loadMissing('lapangan');
+                        $venueId = $booking->lapangan?->venue_id ? (int) $booking->lapangan->venue_id : null;
+                        app(\App\Services\PointService::class)->awardBookingPoints($lockedUser, $venueId);
                     }
                     $lockedPayment->reward_points_awarded = true;
                 }
@@ -1629,16 +1720,19 @@ class AdminController extends Controller
                 $booking->user?->notify(new ArenaUserNotification(
                     'Perpanjangan Booking Dikonfirmasi',
                     'Pembayaran tunai perpanjangan booking #' . $booking->id . ' telah dikonfirmasi. Jam selesai sekarang ' . $extension->new_end_time . '.',
-                    route('user.bookings', [], false)
+                    route('user.bookings', [], false),
+                    'info',
+                    true
                 ));
 
                 return ['changed' => true, 'type' => 'extension'];
             }
 
-            $booking->loadMissing('user');
+            $booking->loadMissing('user', 'lapangan');
             if (!$lockedPayment->reward_points_awarded && $booking->user) {
                 $lockedUser = User::whereKey($booking->user_id)->lockForUpdate()->firstOrFail();
-                $lockedUser->increment('points', 10);
+                $venueId = $booking->lapangan?->venue_id ? (int) $booking->lapangan->venue_id : null;
+                app(\App\Services\PointService::class)->awardBookingPoints($lockedUser, $venueId);
                 $lockedPayment->reward_points_awarded = true;
                 $lockedPayment->save();
             }
@@ -1658,7 +1752,9 @@ class AdminController extends Controller
             $booking->user?->notify(new ArenaUserNotification(
                 'Pembayaran Berhasil',
                 'Pembayaran tunai untuk booking #' . $booking->id . ' telah dikonfirmasi oleh Admin Venue.',
-                route('user.bookings', [], false)
+                route('user.bookings', [], false),
+                'info',
+                true
             ));
 
             return ['changed' => true, 'type' => 'booking'];
@@ -1904,7 +2000,10 @@ class AdminController extends Controller
         $data = $request->validate([
             'hours'        => ['required', 'integer', 'min:1', 'max:8'],
             'payment_type' => ['required', 'in:Tunai,Gratis'],
+            'reason'       => ['nullable', 'required_if:payment_type,Gratis', 'string', 'max:1000'],
             'note'         => ['nullable', 'string', 'max:1000'],
+        ], [
+            'reason.required_if' => 'Alasan wajib diisi jika perpanjangan gratis.',
         ]);
 
         $previousEnd = substr((string) $booking->end_time, 0, 5);
@@ -1966,25 +2065,56 @@ class AdminController extends Controller
             }
         }
 
-        $extensionTotal = $pricing->quote($lapangan, $bookingDate, $previousEnd, (int) $data['hours'])['total'];
-        $amount = $data['payment_type'] === 'Gratis' ? 0 : $extensionTotal;
-        $status = 'Lunas';
+        $extensionTotal = (int) $pricing->quote($lapangan, $bookingDate, $previousEnd, (int) $data['hours'])['total'];
+        $isFree = $data['payment_type'] === 'Gratis';
+        $amount = $isFree ? 0 : $extensionTotal;
+        $reason = trim((string) ($data['reason'] ?? ''));
+        $note = trim((string) ($data['note'] ?? ''));
 
-        DB::transaction(function () use ($booking, $data, $previousEnd, $newEnd, $amount, $status, $request, $slotItems, $bookingDate, $pricing, $lapangan) {
+        DB::transaction(function () use ($booking, $data, $previousEnd, $newEnd, $amount, $request, $slotItems, $bookingDate, $pricing, $lapangan, $isFree, $reason, $note) {
+            $adminId = $request->session()->get('admin_user_id');
+            $baseNote = $note !== '' ? $note : ($isFree ? 'Perpanjangan gratis oleh admin.' : 'Perpanjangan tunai manual oleh admin (menunggu konfirmasi pembayaran).');
+            if ($isFree && $reason !== '') {
+                $baseNote .= ' Alasan gratis: ' . $reason;
+            }
+
             $extension = BookingExtension::create([
                 'booking_id'       => $booking->id,
                 'user_id'          => $booking->user_id,
-                'admin_user_id'    => $request->session()->get('admin_user_id'),
+                'admin_user_id'    => $adminId,
                 'hours'            => (int) $data['hours'],
                 'previous_end_time'=> $previousEnd,
                 'new_end_time'     => $newEnd,
                 'amount'           => $amount,
                 'payment_method'   => $data['payment_type'],
-                'status'           => $status,
-                'note'             => $data['note'] ?? 'Perpanjangan manual oleh admin.',
-                'processed_at'     => now(),
+                'status'           => $isFree ? 'Lunas' : 'Menunggu',
+                'note'             => $baseNote,
+                'processed_at'     => $isFree ? now() : null,
             ]);
 
+            if (!$isFree) {
+                // Tunai: jangan langsung lunas/aktif. Admin harus konfirmasi setelah uang diterima.
+                Payment::create([
+                    'booking_id'           => $booking->id,
+                    'booking_extension_id' => $extension->id,
+                    'user_id'              => $booking->user_id,
+                    'method'               => 'Tunai',
+                    'amount'               => $amount,
+                    'status'               => 'Menunggu Konfirmasi',
+                ]);
+
+                $userForNotif = User::find($booking->user_id);
+                if ($userForNotif) {
+                    $userForNotif->notify(new ArenaUserNotification(
+                        'Perpanjangan Menunggu Konfirmasi Tunai',
+                        'Perpanjangan booking #' . $booking->id . ' selama ' . $data['hours'] . ' jam dibuat admin dan menunggu konfirmasi pembayaran tunai.',
+                        route('user.bookings', [], false)
+                    ));
+                }
+                return;
+            }
+
+            // Gratis: admin menyetujui langsung, simpan audit (admin + alasan).
             $booking->loadMissing('slots');
             if ($booking->slots->isEmpty()) {
                 $origCursor = strtotime(substr((string) $booking->start_time, 0, 5));
@@ -2005,53 +2135,46 @@ class AdminController extends Controller
             }
 
             foreach ($slotItems as $slot) {
-                $slotPrice = $data['payment_type'] === 'Gratis'
-                    ? 0
-                    : (int) ($pricing->quote($lapangan, $bookingDate, $slot['start_time'], 1)['items'][0]['price'] ?? 0);
                 \App\Models\BookingSlot::create([
                     'booking_id' => $booking->id,
                     'slot_date'  => $bookingDate,
                     'start_time' => $slot['start_time'],
                     'end_time'   => $slot['end_time'],
-                    'price'      => $slotPrice,
+                    'price'      => 0,
                 ]);
             }
 
-            if ($amount > 0) {
-                Payment::create([
-                    'booking_id'           => $booking->id,
-                    'booking_extension_id' => $extension->id,
-                    'user_id'              => $booking->user_id,
-                    'method'               => $data['payment_type'],
-                    'amount'               => $amount,
-                    'status'               => 'Lunas',
-                    'paid_at'              => now(),
-                    'transaction_id'       => 'MANUAL-' . str_pad((string) $extension->id, 8, '0', STR_PAD_LEFT),
-                    'reward_points_awarded'=> true,
-                ]);
-
-                $user = User::whereKey($booking->user_id)->lockForUpdate()->first();
-                if ($user) {
-                    $user->increment('points', 10);
-                }
-            }
+            Payment::create([
+                'booking_id'           => $booking->id,
+                'booking_extension_id' => $extension->id,
+                'user_id'              => $booking->user_id,
+                'method'               => 'Gratis',
+                'amount'               => 0,
+                'status'               => 'Gratis',
+                'paid_at'              => now(),
+                'transaction_id'       => 'FREE-EXT-' . str_pad((string) $extension->id, 8, '0', STR_PAD_LEFT),
+                'reward_points_awarded'=> true,
+            ]);
 
             $booking->end_time = $newEnd;
             $booking->hours = (int) $booking->hours + (int) $data['hours'];
-            $booking->total_price = (float) $booking->total_price + (float) $amount;
             $booking->save();
 
             $userForNotif = User::find($booking->user_id);
             if ($userForNotif) {
                 $userForNotif->notify(new ArenaUserNotification(
-                    'Perpanjangan Booking Disetujui',
-                    'Booking #' . $booking->id . ' Anda telah diperpanjang ' . $data['hours'] . ' jam hingga ' . $newEnd . '.' . ($amount > 0 ? ' Anda mendapatkan 10 poin reward!' : ''),
+                    'Perpanjangan Booking Disetujui (Gratis)',
+                    'Booking #' . $booking->id . ' diperpanjang ' . $data['hours'] . ' jam hingga ' . $newEnd . '. Alasan: ' . ($reason !== '' ? $reason : '-'),
                     route('user.bookings', [], false)
                 ));
             }
         });
 
-        return back()->with('success', 'Perpanjangan booking berhasil diproses. Jam selesai diperbarui ke ' . $newEnd . '.');
+        if ($isFree) {
+            return back()->with('success', 'Perpanjangan gratis berhasil diproses. Jam selesai diperbarui ke ' . $newEnd . '.');
+        }
+
+        return back()->with('success', 'Permintaan perpanjangan tunai dibuat. Status menunggu konfirmasi. Konfirmasi setelah uang diterima agar jam aktif.');
     }
 
     public function logoutConfirm(Request $request): View

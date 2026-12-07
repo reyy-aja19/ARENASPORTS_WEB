@@ -86,11 +86,16 @@ class UserNotificationController extends Controller
 
     public function apiNotifications(Request $request)
     {
+        // Jika endpoint dibuka langsung di browser (bukan AJAX/fetch), arahkan ke halaman notifikasi.
+        if (! $request->expectsJson() && ! $request->ajax()) {
+            return redirect()->route('user.notifications');
+        }
+
         $userId = $request->session()->get('admin_user_id');
         $user = $userId ? User::find($userId) : null;
 
         if (!$user) {
-            return response()->json(['unreadCount' => 0, 'notifications' => []]);
+            return response()->json(['unreadCount' => 0, 'notifications' => []], 401);
         }
 
         $unreadCount = $user->unreadNotifications()->count();

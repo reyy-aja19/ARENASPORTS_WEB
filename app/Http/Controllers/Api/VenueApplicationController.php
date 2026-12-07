@@ -181,7 +181,9 @@ class VenueApplicationController extends BaseApiController
         $user->notify(new ArenaUserNotification(
             'Pengajuan Admin Venue Dikirim',
             'Pengajuan venue berhasil dikirim dan sedang menunggu pemeriksaan Superadmin.',
-            route('user.venue-application', [], false)
+            route('user.venue-application', [], false),
+            'info',
+            true
         ));
 
         User::where('role', 'superadmin')
@@ -191,7 +193,9 @@ class VenueApplicationController extends BaseApiController
                 $superadmin->notify(new ArenaUserNotification(
                     'Pengajuan Venue Baru',
                     'Ada pengajuan Admin Venue baru yang perlu diperiksa.',
-                    route('admin.venue-applications', [], false)
+                    route('admin.venue-applications', [], false),
+                    'info',
+                    true
                 ));
             });
 

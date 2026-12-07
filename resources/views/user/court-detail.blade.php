@@ -1,411 +1,557 @@
-
 @extends('layouts.user')
 
 @section('content')
-
-{{-- HEADER HALAMAN --}}
-<div class="u-section-head">
-    <div>
-        <h2>{{ $lapangan->nama }}</h2>
-        <p>{{ __('Detail venue sebelum melakukan pemesanan.') }}</p>
-    </div>
-
-    <a class="u-btn ghost"
-       href="{{ $lapangan->venue ? route('user.venues.show', $lapangan->venue) : route('user.venues') }}">
-        {{ __('Kembali ke venue') }}
-    </a>
-</div>
-
-{{-- PROSES FOTO LAPANGAN --}}
 @php
-    $courtPhotos = collect($lapangan->gallery_urls);
-    $avgRating = $lapangan->reviews_avg_rating ?? $lapangan->rating;
+    $courtPhotos = collect($lapangan->gallery_urls)->filter()->values();
+    $reviews = $lapangan->reviews ?? collect();
+    $avgRating = $reviews->count() > 0
+        ? round((float) $reviews->avg('rating'), 1)
+        : round((float) ($lapangan->reviews_avg_rating ?? $lapangan->rating ?? 0), 1);
+    $reviewCount = $reviews->count();
     $priceRules = $lapangan->priceRules->sortByDesc('priority')->values();
+    $facilityItems = collect($lapangan->court_facilities_list ?? []);
+    if ($facilityItems->isEmpty() && is_array($lapangan->fasilitas ?? null)) {
+        $facilityItems = collect($lapangan->fasilitas)->filter();
+    }
+    $facilityItems = $facilityItems->filter(fn ($item) => trim((string) $item) !== '')->unique()->values();
+    $mapsUrl = null;
+    if ($lapangan->venue && $lapangan->venue->google_maps_url) {
+        $mapsUrl = $lapangan->venue->google_maps_url;
+    } elseif ($lapangan->venue && $lapangan->venue->latitude && $lapangan->venue->longitude) {
+        $mapsUrl = 'https://www.google.com/maps?q=' . $lapangan->venue->latitude . ',' . $lapangan->venue->longitude;
+    }
+    $statusLabel = $lapangan->operational_status ?: 'Beroperasi';
+    $isBookable = (bool) $lapangan->is_bookable;
+    $isMaintenance = (bool) $lapangan->is_under_maintenance;
+    $facilityIcon = function (string $name): string {
+        $n = strtolower($name);
+        return match (true) {
+            str_contains($n, 'parkir') => 'fa-square-parking',
+            str_contains($n, 'toilet') || str_contains($n, 'wc') || str_contains($n, 'kamar mandi') => 'fa-restroom',
+            str_contains($n, 'ganti') || str_contains($n, 'locker') || str_contains($n, 'loker') => 'fa-person-booth',
+            str_contains($n, 'lampu') || str_contains($n, 'penerangan') || str_contains($n, 'lighting') => 'fa-lightbulb',
+            str_contains($n, 'wifi') => 'fa-wifi',
+            str_contains($n, 'mushola') || str_contains($n, 'musala') || str_contains($n, 'ibadah') => 'fa-mosque',
+            str_contains($n, 'kantin') || str_contains($n, 'cafe') || str_contains($n, 'kafe') || str_contains($n, 'minum') => 'fa-mug-hot',
+            str_contains($n, 'tribun') || str_contains($n, 'penonton') => 'fa-people-group',
+            str_contains($n, 'ac') || str_contains($n, 'pendingin') => 'fa-wind',
+            str_contains($n, 'shower') => 'fa-shower',
+            str_contains($n, 'bola') => 'fa-futbol',
+            default => 'fa-circle-check',
+        };
+    };
 @endphp
 
+<style>
+    .cdp{--g:#15803D;--gd:#166534;--ink:#173b2b;--muted:#6b7c72;--line:#e5ece7;--bg:#F8FAFC;max-width:1460px;margin:0 auto;padding:18px 24px 56px;color:var(--ink)}
+    .cdp *{box-sizing:border-box}
+    .cdp a{text-decoration:none}
+    .cdp-crumb{display:flex;align-items:center;gap:9px;color:#7f8d85;font-size:12px;margin:0 0 16px;flex-wrap:wrap}
+    .cdp-crumb a{color:var(--g);font-weight:700}
+    .cdp-crumb span{color:#5f6f67}
+    .cdp-hero{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:24px;align-items:start}
+    .cdp-gallery-card,.cdp-info-card,.cdp-panel,.cdp-summary,.cdp-review-card{background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 6px 18px rgba(22,53,36,.05)}
+    .cdp-gallery-card{overflow:hidden}
+    .cdp-main-photo{position:relative;aspect-ratio:4/3;background:linear-gradient(135deg,#dceee2,#bfd9c8);overflow:hidden}
+    .cdp-main-photo img{width:100%;height:100%;object-fit:cover;display:block;cursor:zoom-in}
+    .cdp-main-photo.empty{display:grid;place-items:center;color:var(--g);font-size:64px;cursor:default}
+    .cdp-main-badge{position:absolute;top:14px;left:14px;display:inline-flex;align-items:center;gap:7px;padding:8px 12px;border-radius:999px;background:rgba(255,255,255,.94);color:var(--gd);font-size:11px;font-weight:800;box-shadow:0 4px 12px rgba(0,0,0,.08)}
+    .cdp-main-badge.warn{color:#a16207}
+    .cdp-photo-nav{position:absolute;top:50%;transform:translateY(-50%);width:42px;height:42px;border:1px solid rgba(255,255,255,.8);border-radius:50%;background:rgba(255,255,255,.94);color:var(--gd);display:grid;place-items:center;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.12)}
+    .cdp-photo-nav.prev{left:14px}.cdp-photo-nav.next{right:14px}
+    .cdp-photo-count{position:absolute;right:14px;bottom:14px;padding:7px 10px;border-radius:999px;background:rgba(23,59,43,.72);color:#fff;font-size:11px;font-weight:700}
+    .cdp-thumbs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;padding:14px;border-top:1px solid var(--line);background:#fbfdfc}
+    .cdp-thumb{padding:0;border:2px solid transparent;border-radius:10px;overflow:hidden;aspect-ratio:1;background:#e7f1ea;cursor:pointer;opacity:.72;transition:.2s}
+    .cdp-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+    .cdp-thumb.active{border-color:var(--g);opacity:1}
+    .cdp-thumb:hover{opacity:1}
 
-{{-- KARTU DETAIL DAN BOOKING --}}
-<div class="u-cards"
-     style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">
+    .cdp-info-card{padding:24px}
+    .cdp-tags{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+    .cdp-tag{display:inline-flex;align-items:center;gap:6px;padding:7px 10px;border-radius:999px;background:#eef7f1;color:#2f6548;font-size:11px;font-weight:800}
+    .cdp-tag.status-ok{background:#ecfdf3;color:#166534}
+    .cdp-tag.status-warn{background:#fff8e8;color:#a16207}
+    .cdp-title{margin:0;color:#173b2b;font-size:clamp(28px,3.2vw,40px);line-height:1.1;font-weight:850;letter-spacing:-.03em}
+    .cdp-venue-link{display:inline-flex;align-items:center;gap:8px;margin-top:12px;color:var(--g);font-size:13px;font-weight:700}
+    .cdp-meta{display:flex;flex-wrap:wrap;gap:14px 18px;margin-top:14px;color:#6f7f76;font-size:12px}
+    .cdp-meta span{display:inline-flex;align-items:flex-start;gap:7px}
+    .cdp-meta i{color:var(--g);margin-top:2px}
+    .cdp-desc{margin:16px 0 0;color:#55685d;font-size:14px;line-height:1.75}
+    .cdp-divider{height:1px;background:#edf2ee;margin:18px 0}
+    .cdp-block-title{display:flex;align-items:center;gap:9px;margin:0 0 12px;color:#173b2b;font-size:14px;font-weight:800}
+    .cdp-block-title i{color:var(--g)}
+    .cdp-facilities{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .cdp-facility{display:flex;align-items:center;gap:10px;padding:11px 12px;border:1px solid #e8eeea;border-radius:12px;background:#fbfdfc;color:#355f46;font-size:12px;font-weight:700}
+    .cdp-facility i{width:28px;height:28px;display:grid;place-items:center;border-radius:8px;background:#eef7f1;color:var(--g);font-size:12px;flex:0 0 28px}
+    .cdp-price-box{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:16px 18px;border:1px solid #dceade;border-radius:14px;background:linear-gradient(180deg,#f7fbf8,#f2f8f4)}
+    .cdp-price-label{display:block;color:#6f7f76;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;margin-bottom:4px}
+    .cdp-price{color:var(--g);font-size:30px;font-weight:900;letter-spacing:-.03em;line-height:1}
+    .cdp-price small{font-size:13px;font-weight:700;color:#6f7f76;letter-spacing:0}
+    .cdp-price-note{color:#6f7f76;font-size:12px;line-height:1.6;max-width:280px}
+    .cdp-rules{margin-top:14px;display:grid;gap:8px}
+    .cdp-rule{display:flex;justify-content:space-between;gap:14px;align-items:flex-start;padding:12px 0;border-bottom:1px dashed #e6ece8}
+    .cdp-rule:last-child{border-bottom:0;padding-bottom:0}
+    .cdp-rule-name{color:#244434;font-size:13px;font-weight:700}
+    .cdp-rule-meta{margin-top:3px;color:#72827a;font-size:11px;line-height:1.6}
+    .cdp-rule-price{color:var(--gd);font-size:13px;font-weight:800;white-space:nowrap}
+    .cdp-warn{margin-top:16px;padding:12px 14px;border-radius:12px;background:#fff8e8;border:1px solid #f2e3b8;color:#8a5a12;font-size:12px;line-height:1.7}
 
-    {{-- ========================================= --}}
-    {{-- KARTU DETAIL LAPANGAN --}}
-    {{-- ========================================= --}}
-    <article class="u-card">
+    .cdp-booking-wrap{margin-top:28px}
+    .cdp-section-head{margin-bottom:16px}
+    .cdp-kicker{display:block;margin-bottom:5px;color:var(--g);font-size:10px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
+    .cdp-section-title{margin:0;color:#173b2b;font-size:24px;font-weight:850;letter-spacing:-.02em}
+    .cdp-section-sub{margin:6px 0 0;color:#74837a;font-size:13px;line-height:1.7}
+    .cdp-form{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:22px;align-items:start}
+    .cdp-panel{padding:22px}
+    .cdp-field{margin-bottom:18px}
+    .cdp-field:last-child{margin-bottom:0}
+    .cdp-label{display:block;margin-bottom:8px;color:#1f3f30;font-size:13px;font-weight:800}
+    .cdp-input,.cdp-select{width:100%;min-height:48px;padding:11px 14px;border:1px solid #d7e4dc;border-radius:12px;background:#fff;color:#183b2b;font:inherit;font-size:14px}
+    .cdp-input:focus,.cdp-select:focus{outline:none;border-color:#86c8a0;box-shadow:0 0 0 4px rgba(21,128,61,.08)}
+    .cdp-help{display:block;margin-top:8px;color:#74837a;font-size:12px;line-height:1.6}
+    .cdp-slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:10px}
+    .cdp-slot{padding:11px 10px;border:1px solid #bfe3c9;border-radius:12px;background:#ecfdf3;text-align:left;cursor:pointer;font:inherit;transition:.15s;min-height:74px}
+    .cdp-slot:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 6px 14px rgba(22,53,36,.08)}
+    .cdp-slot:disabled{cursor:not-allowed}
+    .cdp-slot-time{display:block;font-weight:850;font-size:14px;color:#166534}
+    .cdp-slot-price{display:block;margin-top:4px;font-size:11px;color:#3f6a53}
+    .cdp-slot-state{display:block;margin-top:6px;font-size:10px;font-weight:800;color:#166534}
+    .cdp-slot.is-selected{background:#166534;border-color:#166534}
+    .cdp-slot.is-selected .cdp-slot-time,.cdp-slot.is-selected .cdp-slot-price,.cdp-slot.is-selected .cdp-slot-state{color:#fff}
+    .cdp-slot.is-booked{background:#fef2f2;border-color:#f3caca}
+    .cdp-slot.is-booked .cdp-slot-time,.cdp-slot.is-booked .cdp-slot-state{color:#b91c1c}
+    .cdp-slot.is-booked .cdp-slot-price{color:#c05a5a}
+    .cdp-slot.is-past{background:#f3f4f6;border-color:#d7dbe0}
+    .cdp-slot.is-past .cdp-slot-time,.cdp-slot.is-past .cdp-slot-price,.cdp-slot.is-past .cdp-slot-state{color:#8a939c}
+    .cdp-legend{display:flex;gap:14px 18px;flex-wrap:wrap;margin-top:14px}
+    .cdp-legend span{display:inline-flex;align-items:center;gap:8px;color:#627269;font-size:12px}
+    .cdp-dot{width:10px;height:10px;border-radius:999px;display:inline-block}
+    .cdp-dot.av{background:#86d9a4}.cdp-dot.sel{background:#166534}.cdp-dot.booked{background:#ef9a9a}.cdp-dot.past{background:#c4ccd4}
+    .cdp-loading,.cdp-empty-slots{padding:16px;border:1px dashed #cfe0d6;border-radius:12px;background:#f8fbf9;color:#6f7f76;font-size:13px}
 
-        {{-- GALERI FOTO --}}
-        <div class="u-card-img u-court-gallery" data-user-slider>
+    .cdp-summary{padding:22px;position:sticky;top:20px}
+    .cdp-summary-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+    .cdp-summary-head h3{margin:0;color:#173b2b;font-size:20px;font-weight:850}
+    .cdp-summary-pill{padding:7px 10px;border-radius:999px;background:#edf7f0;color:var(--gd);font-size:11px;font-weight:800}
+    .cdp-summary-list{display:grid;gap:0}
+    .cdp-sum-row{display:flex;justify-content:space-between;gap:16px;padding:11px 0;border-bottom:1px solid #edf2ee;font-size:13px}
+    .cdp-sum-row:last-child{border-bottom:0}
+    .cdp-sum-row span{color:#6f7f76}
+    .cdp-sum-row strong{color:#1f4332;text-align:right}
+    .cdp-total{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-top:16px;padding-top:16px;border-top:1px solid #dfeae4}
+    .cdp-total span{color:#6f7f76;font-size:13px;font-weight:700}
+    .cdp-total strong{color:var(--g);font-size:28px;font-weight:900;letter-spacing:-.02em;line-height:1}
+    .cdp-pay{margin-top:18px}
+    .cdp-submit{width:100%;min-height:50px;margin-top:16px;border:0;border-radius:12px;background:var(--g);color:#fff;font:inherit;font-size:14px;font-weight:850;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:10px;box-shadow:0 8px 18px rgba(21,128,61,.18)}
+    .cdp-submit:hover:not(:disabled){background:var(--gd)}
+    .cdp-submit:disabled{background:#b8c8bf;box-shadow:none;cursor:not-allowed}
+    .cdp-secure{margin-top:12px;color:#74837a;font-size:11px;line-height:1.7;text-align:center}
 
-            <div class="u-gallery-track">
+    .cdp-reviews{margin-top:30px}
+    .cdp-review-card{padding:24px}
+    .cdp-review-top{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;flex-wrap:wrap;padding-bottom:18px;margin-bottom:6px;border-bottom:1px solid #edf2ee}
+    .cdp-rating-box{display:flex;align-items:center;gap:14px;padding:14px 18px;border:1px solid #dceade;border-radius:14px;background:#f6fbf8}
+    .cdp-rating-score{font-size:30px;font-weight:900;color:#173b2b;line-height:1}
+    .cdp-rating-stars{color:#f0a927;font-size:13px}
+    .cdp-rating-meta{color:#6f7f76;font-size:12px;margin-top:4px}
+    .cdp-review-item{display:flex;gap:14px;padding:18px 0;border-bottom:1px solid #f0f4f2}
+    .cdp-review-item:last-child{border-bottom:0;padding-bottom:0}
+    .cdp-avatar{width:44px;height:44px;border-radius:50%;background:#e8f5ec;color:var(--gd);display:grid;place-items:center;font-weight:850;font-size:15px;flex:0 0 44px;overflow:hidden}
+    .cdp-avatar img{width:100%;height:100%;object-fit:cover;display:block}
+    .cdp-review-body{min-width:0;flex:1}
+    .cdp-review-head{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:5px}
+    .cdp-review-name{color:#173b2b;font-size:14px;font-weight:800}
+    .cdp-review-date{color:#85938b;font-size:11px}
+    .cdp-review-stars{color:#f0a927;font-size:12px;margin-bottom:8px}
+    .cdp-review-text{margin:0;color:#4f6359;font-size:13px;line-height:1.75;white-space:pre-line}
+    .cdp-reply{margin-top:12px;padding:12px 14px;border-left:3px solid #86c8a0;background:#f6fbf8;border-radius:0 10px 10px 0}
+    .cdp-reply strong{display:block;color:#1d5a3a;font-size:12px;margin-bottom:4px}
+    .cdp-reply p{margin:0;color:#5d7167;font-size:12px;line-height:1.7}
+    .cdp-empty-review{padding:34px 20px;text-align:center;color:#74837a}
+    .cdp-empty-review i{display:block;font-size:38px;color:#9bb5a6;margin-bottom:12px}
+    .cdp-empty-review strong{display:block;color:#294739;font-size:16px;margin-bottom:6px}
 
-                @forelse($courtPhotos as $photo)
-                    <img
-                        class="u-gallery-slide {{ $loop->first ? 'active' : '' }}"
-                        src="{{ $photo }}"
-                        alt="{{ $lapangan->nama }} - Foto {{ $loop->iteration }}"
-                        loading="{{ $loop->first ? 'eager' : 'lazy' }}"
-                    >
-                @empty
-                    <div class="u-gallery-empty">
-                        <i class="fa-solid fa-futbol"></i>
-                        <span>{{ __('Foto lapangan belum tersedia') }}</span>
+    .cdp-lightbox{display:none;position:fixed;inset:0;z-index:99999;align-items:center;justify-content:center;padding:22px;background:rgba(4,18,11,.92);backdrop-filter:blur(6px)}
+    .cdp-lightbox img{display:block;max-width:min(1120px,94vw);max-height:86vh;object-fit:contain;border-radius:12px;box-shadow:0 20px 70px rgba(0,0,0,.45)}
+    .cdp-lightbox-close{position:absolute;top:18px;right:20px;width:44px;height:44px;border:1px solid rgba(255,255,255,.35);border-radius:50%;background:rgba(255,255,255,.12);color:#fff;font-size:24px;line-height:1;cursor:pointer}
+
+    @media(max-width:1100px){.cdp-form{grid-template-columns:minmax(0,1fr) 320px}.cdp-hero{grid-template-columns:1fr}}
+    @media(max-width:860px){.cdp{padding:12px 16px 42px}.cdp-form{grid-template-columns:1fr}.cdp-summary{position:static}.cdp-thumbs{grid-template-columns:repeat(5,minmax(0,1fr))}}
+    @media(max-width:560px){.cdp{padding:8px 12px 36px}.cdp-main-photo{aspect-ratio:4/3.4}.cdp-info-card,.cdp-panel,.cdp-summary,.cdp-review-card{padding:18px}.cdp-facilities{grid-template-columns:1fr}.cdp-slots{grid-template-columns:repeat(2,minmax(0,1fr))}.cdp-sum-row{font-size:12px}.cdp-total strong{font-size:24px}.cdp-thumbs{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:10px}.cdp-photo-nav{width:36px;height:36px}}
+    @media(prefers-reduced-motion:reduce){.cdp *{scroll-behavior:auto!important;transition:none!important}}
+</style>
+
+<div class="cdp">
+    <nav class="cdp-crumb" aria-label="Breadcrumb">
+        <a href="{{ route('user.courts') }}">Cari Lapangan</a>
+        <i class="fa-solid fa-chevron-right" style="font-size:9px" aria-hidden="true"></i>
+        @if($lapangan->venue)
+            <a href="{{ route('user.venues.show', $lapangan->venue) }}">{{ $lapangan->venue->name }}</a>
+            <i class="fa-solid fa-chevron-right" style="font-size:9px" aria-hidden="true"></i>
+        @endif
+        <span>{{ $lapangan->nama }}</span>
+    </nav>
+
+    <section class="cdp-hero" aria-label="Detail lapangan">
+        <div class="cdp-gallery-card">
+            <div class="cdp-main-photo {{ $courtPhotos->isEmpty() ? 'empty' : '' }}" id="cdp-main-photo">
+                @if($courtPhotos->isNotEmpty())
+                    <img id="cdp-main-image" src="{{ $courtPhotos[0] }}" alt="{{ $lapangan->nama }}" loading="eager">
+                    <span class="cdp-main-badge {{ $isBookable ? '' : 'warn' }}">
+                        <i class="fa-solid {{ $isBookable ? 'fa-circle-check' : 'fa-circle-exclamation' }}" aria-hidden="true"></i>
+                        {{ $statusLabel }}
+                    </span>
+                    @if($courtPhotos->count() > 1)
+                        <button type="button" class="cdp-photo-nav prev" id="cdp-photo-prev" aria-label="Foto sebelumnya"><i class="fa-solid fa-chevron-left"></i></button>
+                        <button type="button" class="cdp-photo-nav next" id="cdp-photo-next" aria-label="Foto berikutnya"><i class="fa-solid fa-chevron-right"></i></button>
+                        <span class="cdp-photo-count"><span id="cdp-photo-current">1</span> / {{ $courtPhotos->count() }}</span>
+                    @endif
+                @else
+                    <div>
+                        <i class="fa-solid fa-futbol" aria-hidden="true"></i>
+                        <div style="font-size:14px;font-weight:700;margin-top:10px;color:#567465">Foto lapangan belum tersedia</div>
                     </div>
-                @endforelse
-
+                @endif
             </div>
-
-            {{-- KONTROL SLIDER --}}
             @if($courtPhotos->count() > 1)
-
-                <button
-                    type="button"
-                    class="u-gallery-arrow prev"
-                    data-user-prev
-                    aria-label="Foto sebelumnya">
-                    <i class="fa-solid fa-chevron-left"></i>
-                </button>
-
-                <button
-                    type="button"
-                    class="u-gallery-arrow next"
-                    data-user-next
-                    aria-label="Foto berikutnya">
-                    <i class="fa-solid fa-chevron-right"></i>
-                </button>
-
-                {{-- NOMOR FOTO --}}
-                <span class="u-gallery-count">
-                    <span data-user-current>1</span>
-                    / {{ $courtPhotos->count() }}
-                </span>
-
-                {{-- DOTS SLIDER --}}
-                <div class="u-gallery-dots">
-                    @foreach($courtPhotos as $photo)
-                        <button
-                            type="button"
-                            class="{{ $loop->first ? 'active' : '' }}"
-                            data-user-dot="{{ $loop->index }}"
-                            aria-label="Lihat foto {{ $loop->iteration }}">
+                <div class="cdp-thumbs" id="cdp-thumbs">
+                    @foreach($courtPhotos as $index => $photo)
+                        <button type="button" class="cdp-thumb {{ $loop->first ? 'active' : '' }}" data-photo-index="{{ $index }}" aria-label="Lihat foto {{ $loop->iteration }}">
+                            <img src="{{ $photo }}" alt="Thumbnail {{ $loop->iteration }}" loading="lazy">
                         </button>
                     @endforeach
                 </div>
-
             @endif
-
         </div>
 
-
-        {{-- INFORMASI LAPANGAN --}}
-        <div class="u-card-body">
-
-            <div class="u-row">
-                <span class="u-tag">
-                    {{ $lapangan->jenis }}
-                </span>
-
+        <div class="cdp-info-card">
+            <div class="cdp-tags">
+                <span class="cdp-tag"><i class="fa-solid fa-volleyball" aria-hidden="true"></i> {{ $lapangan->jenis }}</span>
                 @if($lapangan->area_type)
-                    <span class="u-tag" style="background:#f2f8f4;color:#29523a">{{ $lapangan->area_type }}</span>
+                    <span class="cdp-tag">{{ $lapangan->area_type }}</span>
                 @endif
-
-                <span class="u-meta">
-                    ★ {{ $avgRating ? number_format((float) $avgRating, 1) : 'Baru' }}
+                <span class="cdp-tag {{ $isBookable ? 'status-ok' : 'status-warn' }}">
+                    <i class="fa-solid {{ $isBookable ? 'fa-circle-check' : 'fa-clock' }}" aria-hidden="true"></i> {{ $statusLabel }}
                 </span>
             </div>
 
-            <h3>{{ $lapangan->nama }}</h3>
+            <h1 class="cdp-title">{{ $lapangan->nama }}</h1>
 
-{{-- INFORMASI VENUE ASAL --}}
-<div style="
-    background:#f0fdf4;
-    border:1px solid #bbf7d0;
-    border-radius:10px;
-    padding:12px;
-    margin:12px 0;
-">
-
-    <div style="font-size:12px;color:#64748b;margin-bottom:5px">
-        <i class="fa-solid fa-building"></i>
-        {{ __('Lapangan ini berada di venue') }}
-    </div>
-
-    @if($lapangan->venue)
-
-        <a href="{{ route('user.venues.show', $lapangan->venue) }}"
-           style="
-                color:#15803d;
-                font-weight:700;
-                text-decoration:none;
-           ">
-            {{ $lapangan->venue->name }}
-            <i class="fa-solid fa-arrow-up-right-from-square"
-               style="font-size:11px"></i>
-        </a>
-
-    @else
-
-        <span style="color:#64748b">{{ __('Venue belum tersedia') }}</span>
-
-    @endif
-
-</div>
-
-<p class="u-meta">
-    <i class="fa-solid fa-location-dot"></i>
-    {{ $lapangan->display_location }}
-</p>
-
-            <p>
-                {{ $lapangan->deskripsi ?: __('Belum ada deskripsi untuk lapangan ini.') }}
-            </p>
-
-            @if($lapangan->court_facilities_list)
-                <p><strong>{{ __('Fasilitas lapangan') }}</strong></p>
-                <p>{{ implode(', ', $lapangan->court_facilities_list) }}</p>
+            @if($lapangan->venue)
+                <a class="cdp-venue-link" href="{{ route('user.venues.show', $lapangan->venue) }}">
+                    <i class="fa-solid fa-building" aria-hidden="true"></i>
+                    <span>{{ $lapangan->venue->name }}</span>
+                    <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:11px" aria-hidden="true"></i>
+                </a>
             @endif
 
-            @if($lapangan->floor_type)
-                <p class="u-meta"><i class="fa-solid fa-layer-group"></i> {{ __('Jenis lantai') }}: {{ $lapangan->floor_type }}</p>
-            @endif
+            <div class="cdp-meta">
+                <span><i class="fa-solid fa-location-dot" aria-hidden="true"></i> {{ $lapangan->display_location }}</span>
+                <span><i class="fa-solid fa-star" style="color:#f0a927" aria-hidden="true"></i> {{ $avgRating > 0 ? number_format($avgRating, 1) . ' (' . $reviewCount . ' ulasan)' : 'Belum ada ulasan' }}</span>
+            </div>
 
-            <p class="u-meta">
-                <i class="fa-solid fa-store"></i>
-                {{ __('Status operasional') }}:
-                <strong style="color:{{ $lapangan->is_bookable ? '#087747' : '#94600b' }}">{{ $lapangan->operational_status ?: 'Beroperasi' }}</strong>
-            </p>
+            <p class="cdp-desc">{{ $lapangan->deskripsi ?: 'Belum ada deskripsi untuk lapangan ini.' }}</p>
 
-            @if($lapangan->is_under_maintenance && $lapangan->maintenance_note)
-                <p class="u-meta" style="color:#94600b"><i class="fa-solid fa-triangle-exclamation"></i> {{ $lapangan->maintenance_note }}</p>
+            <div class="cdp-divider"></div>
+
+            <div class="cdp-price-box">
+                <div>
+                    <span class="cdp-price-label">Harga sewa</span>
+                    <div class="cdp-price">Rp {{ number_format($lapangan->min_price, 0, ',', '.') }} <small>/ jam</small></div>
+                </div>
+                <div class="cdp-price-note">Harga final mengikuti slot dan aturan harga yang berlaku saat booking.</div>
+            </div>
+
+            @if($facilityItems->isNotEmpty() || $lapangan->floor_type)
+                <div class="cdp-divider"></div>
+                <h2 class="cdp-block-title"><i class="fa-solid fa-list-check" aria-hidden="true"></i> Fasilitas Lapangan</h2>
+                <div class="cdp-facilities">
+                    @if($lapangan->floor_type)
+                        <div class="cdp-facility"><i class="fa-solid fa-layer-group" aria-hidden="true"></i><span>Jenis lantai: {{ $lapangan->floor_type }}</span></div>
+                    @endif
+                    @foreach($facilityItems as $facility)
+                        <div class="cdp-facility"><i class="fa-solid {{ $facilityIcon((string) $facility) }}" aria-hidden="true"></i><span>{{ $facility }}</span></div>
+                    @endforeach
+                </div>
             @endif
 
             @if($priceRules->count())
-                <div style="margin-top:12px;padding:12px;border:1px solid #e2eee6;border-radius:12px;background:#f7fbf8">
-                    <strong style="display:block;font-size:13px;color:#164b31;margin-bottom:8px"><i class="fa-solid fa-clock"></i> {{ __('Aturan harga') }}</strong>
-                    <div style="display:flex;flex-direction:column;gap:6px">
-                        @foreach($priceRules as $rule)
-                            <div style="display:flex;justify-content:space-between;gap:10px;font-size:12px;color:#4a6055">
-                                <span>
-                                    {{ $rule->label ?: ucfirst($rule->day_type) }}
-                                    · {{ substr((string) $rule->start_time, 0, 5) }}–{{ substr((string) $rule->end_time, 0, 5) }}
-                                    @if($rule->day_type === 'custom' && $rule->days)
-                                        · {{ implode(', ', $rule->days) }}
-                                    @endif
-                                </span>
-                                <strong>Rp {{ number_format((int) $rule->price, 0, ',', '.') }}</strong>
+                <div class="cdp-divider"></div>
+                <h2 class="cdp-block-title"><i class="fa-solid fa-tags" aria-hidden="true"></i> Aturan Harga</h2>
+                <div class="cdp-rules">
+                    @foreach($priceRules as $rule)
+                        @php
+                            $dayLabel = match($rule->day_type) {
+                                'weekend' => 'Weekend',
+                                'custom' => 'Hari tertentu',
+                                default => 'Weekday',
+                            };
+                            $timeLabel = substr((string) $rule->start_time, 0, 5) . '–' . substr((string) $rule->end_time, 0, 5);
+                            $dayDetail = ($rule->day_type === 'custom' && is_array($rule->days) && count($rule->days)) ? implode(', ', $rule->days) : $dayLabel;
+                        @endphp
+                        <div class="cdp-rule">
+                            <div>
+                                <div class="cdp-rule-name">{{ $rule->label ?: $dayLabel }}</div>
+                                <div class="cdp-rule-meta">{{ $dayDetail }} · {{ $timeLabel }}</div>
                             </div>
-                        @endforeach
-                    </div>
+                            <div class="cdp-rule-price">Rp {{ number_format((int) $rule->price, 0, ',', '.') }}</div>
+                        </div>
+                    @endforeach
                 </div>
             @endif
 
-            <div class="u-price">
-                Rp {{ number_format($lapangan->min_price, 0, ',', '.') }}
-                <span class="u-meta">/ jam</span>
-            </div>
+            @if(!$isBookable)
+                <div class="cdp-warn">
+                    <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+                    Lapangan ini sedang {{ strtolower($statusLabel) }} dan belum dapat dipesan saat ini.
+                    @if($isMaintenance && $lapangan->maintenance_note)
+                        <div style="margin-top:6px">{{ $lapangan->maintenance_note }}</div>
+                    @endif
+                </div>
+            @endif
+        </div>
+    </section>
 
+    <section class="cdp-booking-wrap" id="booking-area">
+        <div class="cdp-section-head">
+            <span class="cdp-kicker">Booking</span>
+            <h2 class="cdp-section-title">Pilih Jadwal &amp; Booking</h2>
+            <p class="cdp-section-sub">Pilih tanggal dan slot jam yang tersedia. Ringkasan booking akan diperbarui otomatis sebelum kamu melanjutkan pembayaran.</p>
         </div>
 
-    </article>
+        <form method="POST" action="{{ route('user.booking.store', $lapangan) }}" class="cdp-form" id="court-booking-form">
+            @csrf
 
-
-    {{-- ========================================= --}}
-    {{-- KARTU FORM BOOKING --}}
-    {{-- ========================================= --}}
-    <article class="u-card">
-
-        <div class="u-card-body">
-
-            <h3>{{ __('Booking lapangan') }}</h3>
-
-            <p class="u-meta">
-                {{ __('Pilih tanggal, waktu mulai, durasi, dan metode pembayaran. Jadwal akan diperiksa sebelum booking dibuat.') }}
-            </p>
-
-            @if(!$lapangan->is_bookable)
-                <div style="padding:12px;border-radius:10px;background:#fff8e9;border:1px solid #f4e0b8;color:#855b16;font-size:13px;margin-bottom:12px">
-                    <i class="fa-solid fa-triangle-exclamation"></i>
-                    {{ __('Lapangan ini sedang') }} {{ strtolower($lapangan->operational_status ?: 'tidak aktif') }} {{ __('dan belum dapat dipesan.') }}
-                </div>
-            @endif
-
-            <form
-                method="POST"
-                action="{{ route('user.booking.store', $lapangan) }}"
-                class="u-form">
-
-                @csrf
-
-                {{-- TANGGAL BOOKING --}}
-                <div class="u-field full">
-                    <label>{{ __('Tanggal bermain') }}</label>
+            <div class="cdp-panel">
+                <div class="cdp-field">
+                    <label class="cdp-label" for="booking-date">Tanggal booking</label>
                     <input
                         id="booking-date"
+                        class="cdp-input"
                         type="date"
                         name="booking_date"
                         min="{{ now()->toDateString() }}"
                         value="{{ old('booking_date', $bookingDraft['booking_date'] ?? now()->addDay()->toDateString()) }}"
                         required
                     >
-                    <small style="color:#64748b">Harga per jam dapat berbeda di weekday/weekend sesuai aturan harga venue.</small>
+                    <small class="cdp-help">Pilih tanggal bermain. Slot dan harga akan menyesuaikan jadwal venue.</small>
                 </div>
 
-                {{-- PILIH JAM MANUAL --}}
-                <div class="u-field full">
-                    <label>{{ __('Pilih jam (bisa pilih lebih dari satu, tidak harus berurutan)') }}</label>
-                    <div id="availability-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px"></div>
-                    <small style="display:flex;gap:14px;margin-top:8px;flex-wrap:wrap">
-                        <span><i style="color:#16a34a">●</i> {{ __('Tersedia') }}</span>
-                        <span><i style="color:#15803d">●</i> {{ __('Dipilih') }}</span>
-                        <span><i style="color:#dc2626">●</i> {{ __('Sudah dipesan') }}</span>
-                        <span><i style="color:#9ca3af">●</i> {{ __('Waktu berlalu') }}</span>
-                    </small>
-                </div>
-
-                <div class="u-field full" id="booking-summary" style="padding:14px;border:1px solid #dcece1;border-radius:12px;background:#f8fbf9">
-                    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px">
-                        <strong style="color:#143e26">Ringkasan Booking</strong>
-                        <span id="booking-slot-count" style="font-size:12px;color:#64748b">0 jam dipilih</span>
+                <div class="cdp-field">
+                    <label class="cdp-label">Pilih slot jam</label>
+                    <div id="availability-grid" class="cdp-slots" aria-live="polite"></div>
+                    <div class="cdp-legend" aria-label="Legenda slot">
+                        <span><i class="cdp-dot av"></i> Tersedia</span>
+                        <span><i class="cdp-dot sel"></i> Dipilih</span>
+                        <span><i class="cdp-dot booked"></i> Sudah dipesan</span>
+                        <span><i class="cdp-dot past"></i> Tidak tersedia / lewat</span>
                     </div>
-                    <div id="booking-selected-times" style="font-size:13px;color:#42584c;line-height:1.6">Belum ada jam dipilih.</div>
-                    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;padding-top:10px;border-top:1px dashed #d4e6dc">
-                        <span style="font-size:13px;color:#64748b">Total harga</span>
-                        <strong id="booking-total-price" style="font-size:20px;color:#0f5132">Rp 0</strong>
-                    </div>
-                    <small id="booking-end-display" style="display:block;margin-top:8px;color:#64748b">Pilih satu atau lebih jam yang tersedia.</small>
+                    <small class="cdp-help">Kamu bisa memilih lebih dari satu slot jam. Slot yang sudah dipesan atau sudah lewat tidak dapat dipilih.</small>
                 </div>
 
                 <div id="selected-slots-inputs"></div>
+            </div>
 
-                {{-- METODE PEMBAYARAN --}}
-                <div class="u-field full">
-                    <label>{{ __('Metode pembayaran') }}</label>
-                    <select name="payment_method" required>
+            <aside class="cdp-summary" aria-label="Ringkasan booking">
+                <div class="cdp-summary-head">
+                    <h3>Ringkasan Booking</h3>
+                    <span class="cdp-summary-pill" id="booking-slot-count">0 jam dipilih</span>
+                </div>
+
+                <div class="cdp-summary-list">
+                    <div class="cdp-sum-row">
+                        <span>Nama lapangan</span>
+                        <strong>{{ $lapangan->nama }}</strong>
+                    </div>
+                    <div class="cdp-sum-row">
+                        <span>Tanggal booking</span>
+                        <strong id="summary-date">-</strong>
+                    </div>
+                    <div class="cdp-sum-row">
+                        <span>Jam mulai</span>
+                        <strong id="summary-start">-</strong>
+                    </div>
+                    <div class="cdp-sum-row">
+                        <span>Jam selesai</span>
+                        <strong id="summary-end">-</strong>
+                    </div>
+                    <div class="cdp-sum-row">
+                        <span>Durasi</span>
+                        <strong id="summary-duration">0 jam</strong>
+                    </div>
+                    <div class="cdp-sum-row">
+                        <span>Harga per jam</span>
+                        <strong id="summary-price-hour">-</strong>
+                    </div>
+                </div>
+
+                <div class="cdp-sum-row" id="summary-discount-row" style="display:none;margin-top:10px;padding-top:10px;border-top:1px dashed #dbe8e1">
+                    <span>Diskon voucher</span>
+                    <strong id="summary-discount" style="color:#b45309">-Rp 0</strong>
+                </div>
+                <div class="cdp-total">
+                    <span>Total biaya</span>
+                    <strong id="booking-total-price">Rp 0</strong>
+                </div>
+
+                @if(($discountVouchers ?? collect())->count() > 0)
+                <div class="cdp-field cdp-pay" style="margin-top:0">
+                    <label class="cdp-label" for="discount_voucher_id">Voucher Diskon (opsional)</label>
+                    <select name="discount_voucher_id" id="discount_voucher_id" class="cdp-select">
+                        <option value="">Tanpa voucher</option>
+                        @foreach($discountVouchers as $voucher)
+                            @php $pct = (int) ($voucher->reward?->discount_percent ?? 0); @endphp
+                            <option value="{{ $voucher->id }}" data-percent="{{ $pct }}" @selected((string) old('discount_voucher_id') === (string) $voucher->id)>
+                                {{ $voucher->reward?->title ?? 'Voucher' }} - Diskon {{ $pct }}% ({{ $voucher->qr_code }})
+                            </option>
+                        @endforeach
+                    </select>
+                    <small class="cdp-help">Voucher diskon hanya berlaku untuk venue ini dan hanya bisa dipakai satu kali.</small>
+                </div>
+                @endif
+
+                <div class="cdp-field cdp-pay">
+                    <label class="cdp-label" for="payment_method">Metode pembayaran</label>
+                    <select name="payment_method" id="payment_method" class="cdp-select" required>
                         <option value="Midtrans" @selected(old('payment_method', $bookingDraft['payment_method'] ?? 'Midtrans') === 'Midtrans')>
-                            {{ __('Pembayaran Online melalui Midtrans') }}
+                            Pembayaran Online melalui Midtrans
                         </option>
                         <option value="Cash" @selected(old('payment_method') === 'Cash')>
-                            {{ __('Cash / Bayar di Tempat') }}
+                            Cash / Bayar di Tempat
                         </option>
                     </select>
-                    <small>
-                        Midtrans diproses secara online. Cash dibayar langsung
-                        di venue dan baru dinyatakan lunas setelah Admin Venue
-                        mengonfirmasi penerimaan uang.
-                    </small>
+                    <small class="cdp-help">Midtrans diproses online. Cash dibayar di venue dan dikonfirmasi oleh Admin Venue. Jika total setelah diskon menjadi Rp0, booking dikonfirmasi otomatis.</small>
                 </div>
 
-                {{-- TOMBOL BOOKING --}}
-                <button
-                    type="submit"
-                    class="u-btn"
-                    id="booking-submit-btn"
-                    style="grid-column:1/-1"
-                    @disabled(!$lapangan->is_bookable)>
-                    {{ __('Booking & Bayar Sekarang') }}
+                <div id="booking-selected-times" style="display:none"></div>
+                <small id="booking-end-display" class="cdp-help" style="margin-top:12px">Pilih satu atau lebih jam yang tersedia.</small>
+
+                <button type="submit" class="cdp-submit" id="booking-submit-btn" @disabled(!$lapangan->is_bookable)>
+                    <i class="fa-solid fa-calendar-check" aria-hidden="true"></i> Booking &amp; Bayar
                 </button>
+                <div class="cdp-secure"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Jadwal dicek kembali sebelum booking dibuat.</div>
+            </aside>
+        </form>
+    </section>
 
-            </form>
-
-        </div>
-
-    </article>
-
-</div>
-
-{{-- ========================================= --}}
-{{-- ULASAN & KOMENTAR PENGGUNA --}}
-{{-- ========================================= --}}
-@php
-    $reviews = $lapangan->reviews ?? collect();
-    $avgRating = $reviews->count() > 0 ? round($reviews->avg('rating'), 1) : round((float) ($lapangan->reviews_avg_rating ?? $lapangan->rating ?? 0), 1);
-@endphp
-
-<div class="u-card" style="margin-top:28px; padding:24px 28px;">
-    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px; margin-bottom:20px; border-bottom:1px solid #e5ede7; padding-bottom:16px;">
-        <div>
-            <h3 style="margin:0 0 6px; font-size:20px; color:#143e26; display:flex; align-items:center; gap:8px;">
-                <i class="fa-solid fa-comments" style="color:#168653;"></i>
-                {{ __('Ulasan & Penilaian Pemain') }}
-            </h3>
-            <p style="margin:0; color:#62796e; font-size:13px;">
-                Pengalaman nyata dari para pemain yang pernah menyewa {{ $lapangan->nama }}.
-            </p>
-        </div>
-
-        <div style="display:flex; align-items:center; gap:12px; background:#f0faf3; border:1px solid #cce8d5; border-radius:14px; padding:10px 18px;">
-            <div style="font-size:28px; font-weight:850; color:#14532d; line-height:1;">
-                ★ {{ number_format($avgRating, 1) }}
-            </div>
-            <div style="font-size:12px; color:#476554;">
-                <div style="color:#f59e0b; font-size:13px;">
-                    @for($s = 1; $s <= 5; $s++)
-                        <i class="fa-{{ $s <= round($avgRating) ? 'solid' : 'regular' }} fa-star"></i>
-                    @endfor
+    <section class="cdp-reviews" aria-label="Ulasan lapangan">
+        <div class="cdp-review-card">
+            <div class="cdp-review-top">
+                <div>
+                    <span class="cdp-kicker">Ulasan &amp; Penilaian</span>
+                    <h2 class="cdp-section-title" style="font-size:22px">Ulasan Pengguna</h2>
+                    <p class="cdp-section-sub">Pengalaman pemain yang sudah booking lapangan ini.</p>
                 </div>
-                <span>Berdasarkan {{ $reviews->count() }} ulasan</span>
-            </div>
-        </div>
-    </div>
-
-    @forelse($reviews as $rev)
-        <div style="padding:16px 0; border-bottom:1px solid #f1f5f2; display:flex; gap:16px; align-items:flex-start;">
-            <div style="width:44px; height:44px; border-radius:50%; background:#168653; color:#fff; display:grid; place-items:center; font-weight:750; font-size:16px; flex-shrink:0;">
-                {{ strtoupper(substr($rev->user?->name ?? 'P', 0, 1)) }}
-            </div>
-
-            <div style="flex:1; min-width:0;">
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:4px;">
-                    <strong style="color:#163e28; font-size:14px;">{{ $rev->user?->name ?? 'Pemain ArenaSports' }}</strong>
-                    <small style="color:#8ca295; font-size:11px;">
-                        <i class="fa-regular fa-clock"></i> {{ $rev->created_at?->diffForHumans() ?? '-' }}
-                    </small>
-                </div>
-
-                <div style="color:#f59e0b; font-size:12px; margin-bottom:6px;">
-                    @for($i = 1; $i <= 5; $i++)
-                        <i class="fa-{{ $i <= (int)$rev->rating ? 'solid' : 'regular' }} fa-star"></i>
-                    @endfor
-                    <span style="color:#506a5a; font-weight:700; margin-left:6px; font-size:11px;">({{ $rev->rating }}/5)</span>
-                </div>
-
-                <p style="margin:0 0 8px; color:#364e41; font-size:13px; line-height:1.6;">
-                    {{ $rev->message }}
-                </p>
-
-                @if($rev->reply_message)
-                    <div style="background:#f4faf6; border-left:3px solid #168653; padding:10px 14px; border-radius:8px; margin-top:8px;">
-                        <strong style="color:#166534; font-size:12px; display:block; margin-bottom:3px;">
-                            <i class="fa-solid fa-reply"></i> Tanggapan Pengelola Venue:
-                        </strong>
-                        <p style="margin:0; font-size:12px; color:#476554; line-height:1.5;">
-                            {{ $rev->reply_message }}
-                        </p>
+                <div class="cdp-rating-box">
+                    <div class="cdp-rating-score">{{ $reviewCount > 0 ? number_format($avgRating, 1) : '0.0' }}</div>
+                    <div>
+                        <div class="cdp-rating-stars" aria-label="Rating {{ number_format($avgRating, 1) }} dari 5">
+                            @for($s = 1; $s <= 5; $s++)
+                                <i class="fa-{{ $s <= round($avgRating) ? 'solid' : 'regular' }} fa-star" aria-hidden="true"></i>
+                            @endfor
+                        </div>
+                        <div class="cdp-rating-meta">{{ $reviewCount }} ulasan</div>
                     </div>
-                @endif
+                </div>
             </div>
+
+            @forelse($reviews as $rev)
+                @php
+                    $reviewer = $rev->user;
+                    $reviewerName = $reviewer?->name ?? 'Pemain ArenaSports';
+                    $reviewerPhoto = $reviewer?->profile_photo_url ?? null;
+                @endphp
+                <article class="cdp-review-item">
+                    <div class="cdp-avatar">
+                        @if($reviewerPhoto)
+                            <img src="{{ $reviewerPhoto }}" alt="Foto {{ $reviewerName }}" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='grid';">
+                            <span style="display:none;width:100%;height:100%;place-items:center">{{ strtoupper(substr($reviewerName, 0, 1)) }}</span>
+                        @else
+                            <span>{{ strtoupper(substr($reviewerName, 0, 1)) }}</span>
+                        @endif
+                    </div>
+                    <div class="cdp-review-body">
+                        <div class="cdp-review-head">
+                            <div class="cdp-review-name">{{ $reviewerName }}</div>
+                            <div class="cdp-review-date">{{ $rev->created_at ? $rev->created_at->translatedFormat('d M Y') : '-' }}</div>
+                        </div>
+                        <div class="cdp-review-stars" aria-label="Rating {{ (int) $rev->rating }} dari 5">
+                            @for($i = 1; $i <= 5; $i++)
+                                <i class="fa-{{ $i <= (int) $rev->rating ? 'solid' : 'regular' }} fa-star" aria-hidden="true"></i>
+                            @endfor
+                        </div>
+                        @if(filled($rev->message))
+                            <p class="cdp-review-text">{{ $rev->message }}</p>
+                        @endif
+                        @if(filled($rev->reply_message))
+                            <div class="cdp-reply">
+                                <strong><i class="fa-solid fa-reply" aria-hidden="true"></i> Tanggapan Pengelola</strong>
+                                <p>{{ $rev->reply_message }}</p>
+                            </div>
+                        @endif
+                    </div>
+                </article>
+            @empty
+                <div class="cdp-empty-review">
+                    <i class="fa-regular fa-comment-dots" aria-hidden="true"></i>
+                    <strong>Belum ada ulasan untuk lapangan ini</strong>
+                    <p style="margin:0;font-size:13px;line-height:1.7">Jadilah pemain pertama yang memberikan ulasan setelah bermain di lapangan ini.</p>
+                </div>
+            @endforelse
         </div>
-    @empty
-        <div style="text-align:center; padding:35px 20px; color:#789283;">
-            <i class="fa-regular fa-comment-dots" style="font-size:36px; color:#a3b8ac; margin-bottom:10px; display:inline-block;"></i>
-            <p style="font-size:14px; font-weight:600; margin:0 0 4px; color:#395043;">Belum ada ulasan untuk lapangan ini.</p>
-            <small style="font-size:12px;">Jadilah yang pertama memberikan penilaian setelah selesai bermain!</small>
-        </div>
-    @endforelse
+    </section>
 </div>
 
-{{-- ========================================= --}}
-{{-- JAVASCRIPT --}}
-{{-- ========================================= --}}
+<div id="cdp-lightbox" class="cdp-lightbox" role="dialog" aria-modal="true" aria-label="Foto lapangan" aria-hidden="true">
+    <button type="button" class="cdp-lightbox-close" id="cdp-lightbox-close" aria-label="Tutup foto">&times;</button>
+    <img id="cdp-lightbox-img" src="" alt="Foto lapangan">
+</div>
+
 @push('scripts')
-
 <script>
-
-
-// ========================================
-// 1. JAVASCRIPT KETERSEDIAAN JADWAL BOOKING
-// ========================================
-
 (() => {
+    // Gallery
+    const photos = @json($courtPhotos->values());
+    const mainImage = document.getElementById('cdp-main-image');
+    const thumbs = [...document.querySelectorAll('[data-photo-index]')];
+    const currentEl = document.getElementById('cdp-photo-current');
+    const lightbox = document.getElementById('cdp-lightbox');
+    const lightboxImg = document.getElementById('cdp-lightbox-img');
+    let photoIndex = 0;
+
+    function showPhoto(index) {
+        if (!mainImage || photos.length === 0) return;
+        photoIndex = (index + photos.length) % photos.length;
+        mainImage.src = photos[photoIndex];
+        mainImage.alt = @json($lapangan->nama) + ' - foto ' + (photoIndex + 1);
+        thumbs.forEach((btn, i) => btn.classList.toggle('active', i === photoIndex));
+        if (currentEl) currentEl.textContent = String(photoIndex + 1);
+    }
+
+    document.getElementById('cdp-photo-prev')?.addEventListener('click', () => showPhoto(photoIndex - 1));
+    document.getElementById('cdp-photo-next')?.addEventListener('click', () => showPhoto(photoIndex + 1));
+    thumbs.forEach(btn => btn.addEventListener('click', () => showPhoto(Number(btn.dataset.photoIndex))));
+
+    function openLightbox(index) {
+        if (!lightbox || !lightboxImg || !photos[index]) return;
+        lightboxImg.src = photos[index];
+        lightboxImg.alt = @json($lapangan->nama) + ' - foto ' + (index + 1);
+        lightbox.style.display = 'flex';
+        lightbox.setAttribute('aria-hidden', 'false');
+        document.body.style.overflow = 'hidden';
+    }
+    function closeLightbox() {
+        if (!lightbox) return;
+        lightbox.style.display = 'none';
+        lightbox.setAttribute('aria-hidden', 'true');
+        document.body.style.overflow = '';
+    }
+    mainImage?.addEventListener('click', () => openLightbox(photoIndex));
+    document.getElementById('cdp-lightbox-close')?.addEventListener('click', closeLightbox);
+    lightbox?.addEventListener('click', (e) => { if (e.target === lightbox) closeLightbox(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLightbox(); });
+
+    // Booking availability (logic preserved)
     const dateInput = document.getElementById('booking-date');
     const grid = document.getElementById('availability-grid');
     const endDisplay = document.getElementById('booking-end-display');
@@ -414,6 +560,11 @@
     const slotCountEl = document.getElementById('booking-slot-count');
     const hiddenInputs = document.getElementById('selected-slots-inputs');
     const submitButton = document.getElementById('booking-submit-btn');
+    const summaryDate = document.getElementById('summary-date');
+    const summaryStart = document.getElementById('summary-start');
+    const summaryEnd = document.getElementById('summary-end');
+    const summaryDuration = document.getElementById('summary-duration');
+    const summaryPriceHour = document.getElementById('summary-price-hour');
     const url = @json(route('user.courts.availability', $lapangan));
     const today = @json(now()->toDateString());
 
@@ -431,6 +582,13 @@
 
     function formatRupiah(value) {
         return 'Rp ' + new Intl.NumberFormat('id-ID').format(Math.max(0, Math.round(value || 0)));
+    }
+
+    function formatDateLabel(value) {
+        if (!value) return '-';
+        const date = new Date(value + 'T00:00:00');
+        if (Number.isNaN(date.getTime())) return value;
+        return date.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     }
 
     function isPastSlot(startTime) {
@@ -452,26 +610,51 @@
         });
 
         const total = selectedSlots.reduce((sum, s) => sum + Number(s.price || 0), 0);
-        totalPriceEl.textContent = formatRupiah(total);
-        slotCountEl.textContent = selectedSlots.length + ' jam dipilih';
-
-        if (selectedSlots.length === 0) {
-            selectedTimesEl.textContent = 'Belum ada jam dipilih.';
-            endDisplay.textContent = 'Pilih satu atau lebih jam yang tersedia.';
-            endDisplay.style.color = '#64748b';
+        const count = selectedSlots.length;
+        const prices = [...new Set(selectedSlots.map(s => Number(s.price || 0)))];
+        const start = count ? selectedSlots[0].start_time : '-';
+        const end = count ? selectedSlots[selectedSlots.length - 1].end_time : '-';
+        const voucherSelect = document.getElementById('discount_voucher_id');
+        const discountRow = document.getElementById('summary-discount-row');
+        const discountEl = document.getElementById('summary-discount');
+        const pct = voucherSelect ? Number(voucherSelect.options[voucherSelect.selectedIndex]?.dataset.percent || 0) : 0;
+        const discount = pct > 0 ? Math.floor(total * pct / 100) : 0;
+        const finalTotal = Math.max(0, total - discount);
+        if (discountRow && discountEl) {
+            discountRow.style.display = discount > 0 ? 'flex' : 'none';
+            discountEl.textContent = '- ' + formatRupiah(discount) + (pct ? ' (' + pct + '%)' : '');
+        }
+        totalPriceEl.textContent = formatRupiah(finalTotal);
+        slotCountEl.textContent = count + ' jam dipilih';
+        summaryDate.textContent = formatDateLabel(dateInput.value);
+        summaryStart.textContent = start;
+        summaryEnd.textContent = end;
+        summaryDuration.textContent = count + ' jam';
+        if (count === 0) {
+            summaryPriceHour.textContent = '-';
+        } else if (prices.length === 1) {
+            summaryPriceHour.textContent = formatRupiah(prices[0]);
         } else {
-            selectedTimesEl.textContent = selectedSlots.map(s => `${s.start_time}–${s.end_time} (${formatRupiah(s.price)})`).join(', ');
-            endDisplay.textContent = 'Total ' + selectedSlots.length + ' jam. Kamu bisa memilih jam yang tidak berurutan.';
-            endDisplay.style.color = '#15803d';
+            summaryPriceHour.textContent = 'Bervariasi';
         }
 
-        if (submitButton) submitButton.disabled = loading || selectedSlots.length === 0;
+        if (count === 0) {
+            selectedTimesEl.textContent = 'Belum ada jam dipilih.';
+            endDisplay.textContent = 'Pilih satu atau lebih jam yang tersedia.';
+            endDisplay.style.color = '#74837a';
+        } else {
+            selectedTimesEl.textContent = selectedSlots.map(s => `${s.start_time}–${s.end_time} (${formatRupiah(s.price)})`).join(', ');
+            endDisplay.textContent = 'Slot dipilih: ' + selectedSlots.map(s => s.start_time).join(', ') + '. Total ' + count + ' jam.';
+            endDisplay.style.color = '#166534';
+        }
+
+        if (submitButton) submitButton.disabled = loading || count === 0 || @json(!$lapangan->is_bookable);
     }
 
     function render() {
         grid.innerHTML = '';
         if (!Array.isArray(slots) || slots.length === 0) {
-            grid.innerHTML = '<small style="color:#64748b">Tidak ada slot tersedia untuk tanggal ini.</small>';
+            grid.innerHTML = '<div class="cdp-empty-slots">Tidak ada slot tersedia untuk tanggal ini.</div>';
             updateSummary();
             return;
         }
@@ -482,26 +665,21 @@
             const isSelected = selected.has(slot.start_time);
             const btn = document.createElement('button');
             btn.type = 'button';
+            btn.className = 'cdp-slot';
             btn.disabled = booked || past || loading;
-            btn.style.cssText = 'padding:10px 8px;border:1px solid #d1d5db;border-radius:10px;background:#fff;text-align:left;cursor:pointer;font:inherit;transition:all .15s ease;';
 
-            let border = '#16a34a', bg = '#dcfce7', color = '#166534', label = 'Tersedia';
-            if (booked) { border = '#dc2626'; bg = '#fee2e2'; color = '#991b1b'; label = 'Dipesan'; }
-            else if (past) { border = '#d1d5db'; bg = '#f3f4f6'; color = '#9ca3af'; label = 'Lewat'; }
-            else if (isSelected) { border = '#15803d'; bg = '#bbf7d0'; color = '#14532d'; label = 'Dipilih'; }
+            let label = 'Tersedia';
+            if (booked) { btn.classList.add('is-booked'); label = 'Sudah dipesan'; }
+            else if (past) { btn.classList.add('is-past'); label = 'Tidak tersedia'; }
+            else if (isSelected) { btn.classList.add('is-selected'); label = 'Dipilih'; }
 
-            btn.style.borderColor = border;
-            btn.style.background = bg;
-            btn.style.color = color;
-            btn.style.cursor = btn.disabled ? 'not-allowed' : 'pointer';
-            btn.innerHTML = `<div style="font-weight:800;font-size:13px">${slot.start_time}</div><div style="font-size:11px;opacity:.9">${formatRupiah(slot.price)}</div><div style="font-size:10px;font-weight:700;margin-top:2px">${label}</div>`;
+            btn.innerHTML = `<span class="cdp-slot-time">${slot.start_time}</span><span class="cdp-slot-price">${formatRupiah(slot.price)}</span><span class="cdp-slot-state">${label}</span>`;
 
             if (!btn.disabled) {
                 btn.addEventListener('click', () => {
                     if (selected.has(slot.start_time)) selected.delete(slot.start_time);
                     else selected.add(slot.start_time);
                     render();
-                    updateSummary();
                 });
             }
 
@@ -515,9 +693,14 @@
         loading = true;
         selected.clear();
         if (submitButton) submitButton.disabled = true;
-        grid.innerHTML = '<small>Memuat jadwal...</small>';
+        grid.innerHTML = '<div class="cdp-loading">Memuat jadwal...</div>';
         endDisplay.textContent = 'Memuat ketersediaan dan harga...';
-        endDisplay.style.color = '#64748b';
+        endDisplay.style.color = '#74837a';
+        summaryDate.textContent = formatDateLabel(dateInput.value);
+        summaryStart.textContent = '-';
+        summaryEnd.textContent = '-';
+        summaryDuration.textContent = '0 jam';
+        summaryPriceHour.textContent = '-';
 
         try {
             const response = await fetch(url + '?date=' + encodeURIComponent(dateInput.value), {
@@ -530,10 +713,9 @@
             loading = false;
 
             if (data.is_operating_day === false) {
-                grid.innerHTML = '<small style="color:#dc2626">Venue tidak beroperasi pada tanggal ini.</small>';
-                if (submitButton) submitButton.disabled = true;
+                grid.innerHTML = '<div class="cdp-empty-slots" style="color:#b91c1c;border-color:#f1caca;background:#fff7f7">Venue tidak beroperasi pada tanggal ini. Silakan pilih tanggal lain.</div>';
                 endDisplay.textContent = 'Pilih tanggal lain.';
-                endDisplay.style.color = '#dc2626';
+                endDisplay.style.color = '#b91c1c';
                 updateSummary();
                 return;
             }
@@ -542,154 +724,18 @@
         } catch (error) {
             loading = false;
             slots = [];
-            grid.innerHTML = '<small style="color:#dc2626">Jadwal gagal dimuat. Silakan ubah tanggal atau muat ulang halaman.</small>';
+            grid.innerHTML = '<div class="cdp-empty-slots" style="color:#b91c1c;border-color:#f1caca;background:#fff7f7">Jadwal gagal dimuat. Silakan ubah tanggal atau muat ulang halaman.</div>';
             endDisplay.textContent = 'Booking tidak dapat dilakukan karena jadwal gagal dimuat.';
-            endDisplay.style.color = '#dc2626';
+            endDisplay.style.color = '#b91c1c';
             if (submitButton) submitButton.disabled = true;
             updateSummary();
         }
     }
 
     dateInput.addEventListener('change', load);
+    document.getElementById('discount_voucher_id')?.addEventListener('change', updateSummary);
     load();
 })();
-
-
-
-// ========================================
-// 2. JAVASCRIPT SLIDER FOTO LAPANGAN
-// ========================================
-
-document.querySelectorAll('[data-user-slider]').forEach((slider) => {
-
-    const slides = [
-        ...slider.querySelectorAll('.u-gallery-slide')
-    ];
-
-    const dots = [
-        ...slider.querySelectorAll('[data-user-dot]')
-    ];
-
-    const current = slider.querySelector('[data-user-current]');
-
-    const prev = slider.querySelector('[data-user-prev]');
-
-    const next = slider.querySelector('[data-user-next]');
-
-    // Tidak menjalankan slider jika foto hanya satu
-    if (slides.length <= 1) {
-        return;
-    }
-
-    let index = 0;
-
-    let autoSlide;
-
-
-    // Menampilkan foto berdasarkan index
-    function showSlide(position) {
-
-        index = (position + slides.length) % slides.length;
-
-        slides.forEach((slide, i) => {
-
-            slide.classList.toggle('active', i === index);
-
-        });
-
-        dots.forEach((dot, i) => {
-
-            dot.classList.toggle('active', i === index);
-
-        });
-
-        if (current) {
-
-            current.textContent = index + 1;
-
-        }
-
-    }
-
-
-    // Slider otomatis setiap 4 detik
-    function startAutoSlide() {
-
-        clearInterval(autoSlide);
-
-        autoSlide = setInterval(() => {
-
-            showSlide(index + 1);
-
-        }, 4000);
-
-    }
-
-
-    // Mengulang timer otomatis
-    function resetAutoSlide() {
-
-        startAutoSlide();
-
-    }
-
-
-    // Tombol foto sebelumnya
-    prev?.addEventListener('click', () => {
-
-        showSlide(index - 1);
-
-        resetAutoSlide();
-
-    });
-
-
-    // Tombol foto berikutnya
-    next?.addEventListener('click', () => {
-
-        showSlide(index + 1);
-
-        resetAutoSlide();
-
-    });
-
-
-    // Tombol dots
-    dots.forEach((dot, i) => {
-
-        dot.addEventListener('click', () => {
-
-            showSlide(i);
-
-            resetAutoSlide();
-
-        });
-
-    });
-
-
-    // Berhenti otomatis ketika mouse berada di galeri
-    slider.addEventListener('mouseenter', () => {
-
-        clearInterval(autoSlide);
-
-    });
-
-
-    // Jalankan kembali ketika mouse keluar
-    slider.addEventListener('mouseleave', startAutoSlide);
-
-
-    // Tampilkan foto pertama
-    showSlide(0);
-
-    // Jalankan autoplay
-    startAutoSlide();
-
-});
-
 </script>
-
 @endpush
-
 @endsection
