@@ -163,17 +163,36 @@
                 </div>
             </section>
 
-            @if($openMatch->maps_embed_url || $openMatch->maps_url)
+            @if(($openMatch->map_latitude && $openMatch->map_longitude) || $openMatch->maps_url)
             <section class="omd-card">
                 <h2><i class="fa-solid fa-map-location-dot"></i> Lokasi</h2>
                 <p class="omd-sub">{{ $venueAddress }}</p>
-                @if($openMatch->maps_embed_url)
+                @if($openMatch->map_latitude && $openMatch->map_longitude)
+                    <div id="open-match-map" data-lat="{{ $openMatch->map_latitude }}" data-lng="{{ $openMatch->map_longitude }}" data-label="{{ e($openMatch->venue?->name ?? $openMatch->title) }}" style="border-radius:14px;overflow:hidden;border:1px solid #dcece1;background:#eef4f1;width:100%;height:260px"></div>
+                    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+                    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+                    <script>
+                        (function () {
+                            var el = document.getElementById('open-match-map');
+                            if (!el || el.dataset.ready || typeof L === 'undefined') return;
+                            el.dataset.ready = '1';
+                            var lat = parseFloat(el.dataset.lat);
+                            var lng = parseFloat(el.dataset.lng);
+                            var map = L.map(el, { scrollWheelZoom: false }).setView([lat, lng], 16);
+                            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                                maxZoom: 19,
+                                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+                            }).addTo(map);
+                            L.marker([lat, lng]).addTo(map).bindPopup(el.dataset.label || 'Lokasi');
+                        })();
+                    </script>
+                @elseif($openMatch->maps_embed_url)
                     <div style="border-radius:14px;overflow:hidden;border:1px solid #dcece1;background:#eef4f1">
-                        <iframe src="{{ $openMatch->maps_embed_url }}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen style="display:block;width:100%;height:260px;border:0"></iframe>
+                        <iframe src="{{ $openMatch->maps_embed_url }}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" style="display:block;width:100%;height:260px;border:0"></iframe>
                     </div>
                 @endif
                 @if($openMatch->maps_url)
-                    <div style="margin-top:12px"><a href="{{ $openMatch->maps_url }}" target="_blank" rel="noopener" class="omd-btn green" style="width:auto;display:inline-flex"><i class="fa-solid fa-map-location-dot"></i> Buka Google Maps</a></div>
+                    <div style="margin-top:12px"><a href="{{ $openMatch->maps_url }}" target="_blank" rel="noopener" class="omd-btn green" style="width:auto;display:inline-flex"><i class="fa-solid fa-diamond-turn-right"></i> Petunjuk Lokasi (Google Maps)</a></div>
                 @endif
             </section>
             @endif

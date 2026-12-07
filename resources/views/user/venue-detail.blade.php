@@ -14,7 +14,9 @@
     $venueRating = $ratedCourts->isNotEmpty() ? round((float) $ratedCourts->avg('reviews_avg_rating'), 1) : null;
     $mapsUrl = $venue->google_maps_url;
     if (!$mapsUrl && $venue->latitude && $venue->longitude) {
-        $mapsUrl = 'https://www.google.com/maps?q=' . $venue->latitude . ',' . $venue->longitude;
+        $mapsUrl = 'https://www.google.com/maps/dir/?api=1&destination=' . $venue->latitude . ',' . $venue->longitude;
+    } elseif (!$mapsUrl && $venue->address) {
+        $mapsUrl = 'https://www.google.com/maps/search/?api=1&query=' . urlencode($venue->address);
     }
     $locationText = collect([$venue->city, $venue->province])->filter()->implode(', ');
 @endphp

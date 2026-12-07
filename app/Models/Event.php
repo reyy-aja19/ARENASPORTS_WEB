@@ -185,12 +185,16 @@ class Event extends Model
         }
 
         if ($this->venue && is_numeric($this->venue->latitude) && is_numeric($this->venue->longitude)) {
-            return 'https://www.google.com/maps/search/?api=1&query='
-                .$this->venue->latitude.','.$this->venue->longitude;
+            $lat = $this->venue->latitude;
+            $lng = $this->venue->longitude;
+
+            return 'https://www.google.com/maps/dir/?api=1&destination='.$lat.','.$lng;
         }
 
-        if ($this->lokasi) {
-            return 'https://www.google.com/maps/search/?api=1&query='.urlencode($this->lokasi);
+        $address = $this->venue?->address ?: $this->lokasi;
+
+        if ($address) {
+            return 'https://www.google.com/maps/search/?api=1&query='.urlencode($address);
         }
 
         return null;
@@ -199,14 +203,25 @@ class Event extends Model
     public function getMapsEmbedUrlAttribute(): ?string
     {
         if ($this->venue && is_numeric($this->venue->latitude) && is_numeric($this->venue->longitude)) {
-            return 'https://www.google.com/maps?q='
-                .$this->venue->latitude.','.$this->venue->longitude.'&output=embed';
+            $lat = (float) $this->venue->latitude;
+            $lng = (float) $this->venue->longitude;
+            $delta = 0.01;
+
+            $bbox = implode(',', [$lng - $delta, $lat - $delta, $lng + $delta, $lat + $delta]);
+
+            return 'https://www.openstreetmap.org/export/embed.html?bbox='.urlencode($bbox).'&layer=mapnik&marker='.urlencode($lat.','.$lng);
         }
 
-        $address = $this->venue?->address ?: $this->lokasi;
+        return null;
+    }
 
-        return $address
-            ? 'https://www.google.com/maps?q='.urlencode($address).'&output=embed'
-            : null;
+    public function getMapLatitudeAttribute(): ?float
+    {
+        return is_numeric($this->venue?->latitude) ? (float) $this->venue->latitude : null;
+    }
+
+    public function getMapLongitudeAttribute(): ?float
+    {
+        return is_numeric($this->venue?->longitude) ? (float) $this->venue->longitude : null;
     }
 }

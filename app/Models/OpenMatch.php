@@ -204,8 +204,10 @@ class OpenMatch extends Model
         }
 
         if ($venue && is_numeric($venue->latitude) && is_numeric($venue->longitude)) {
-            return 'https://www.google.com/maps/search/?api=1&query='
-                .$venue->latitude.','.$venue->longitude;
+            $lat = $venue->latitude;
+            $lng = $venue->longitude;
+
+            return 'https://www.google.com/maps/dir/?api=1&destination='.$lat.','.$lng;
         }
 
         return $address
@@ -216,17 +218,27 @@ class OpenMatch extends Model
     public function getMapsEmbedUrlAttribute(): ?string
     {
         $venue = $this->venue;
-        $lapangan = $this->resolved_lapangan;
-        $address = $venue?->address ?: $lapangan?->lokasi;
 
         if ($venue && is_numeric($venue->latitude) && is_numeric($venue->longitude)) {
-            return 'https://www.google.com/maps?q='
-                .$venue->latitude.','.$venue->longitude.'&output=embed';
+            $lat = (float) $venue->latitude;
+            $lng = (float) $venue->longitude;
+            $delta = 0.01;
+            $bbox = implode(',', [$lng - $delta, $lat - $delta, $lng + $delta, $lat + $delta]);
+
+            return 'https://www.openstreetmap.org/export/embed.html?bbox='.urlencode($bbox).'&layer=mapnik&marker='.urlencode($lat.','.$lng);
         }
 
-        return $address
-            ? 'https://www.google.com/maps?q='.urlencode($address).'&output=embed'
-            : null;
+        return null;
+    }
+
+    public function getMapLatitudeAttribute(): ?float
+    {
+        return is_numeric($this->venue?->latitude) ? (float) $this->venue->latitude : null;
+    }
+
+    public function getMapLongitudeAttribute(): ?float
+    {
+        return is_numeric($this->venue?->longitude) ? (float) $this->venue->longitude : null;
     }
 
     public function getVenueAddressAttribute(): ?string

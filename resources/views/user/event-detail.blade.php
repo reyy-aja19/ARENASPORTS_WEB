@@ -155,17 +155,36 @@
                 <div class="evd-alert info" style="margin:14px 0 0"><strong><i class="fa-solid fa-circle-info"></i> Cara pembayaran</strong>{{ $fee > 0 ? 'Pembayaran registrasi dilakukan langsung ke penyelenggara event. Setelah kirim formulir pendaftaran, lanjutkan konfirmasi via WhatsApp untuk nominal dan metode pembayaran.' : 'Event ini gratis. Tetap kirim formulir pendaftaran agar kuota dan data peserta tercatat oleh penyelenggara.' }}</div>
             </section>
 
-            @if($event->maps_embed_url || $event->maps_url)
+            @if(($event->map_latitude && $event->map_longitude) || $event->maps_url)
             <section class="evd-card">
                 <h2><i class="fa-solid fa-map-location-dot"></i> Lokasi Event</h2>
                 <p class="evd-sub">{{ $venueAddress }}</p>
-                @if($event->maps_embed_url)
+                @if($event->map_latitude && $event->map_longitude)
+                    <div id="event-map" data-lat="{{ $event->map_latitude }}" data-lng="{{ $event->map_longitude }}" data-label="{{ e($event->venue?->name ?? $event->title) }}" style="border-radius:14px;overflow:hidden;border:1px solid #dcece1;background:#eef4f1;width:100%;height:260px"></div>
+                    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+                    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+                    <script>
+                        (function () {
+                            var el = document.getElementById('event-map');
+                            if (!el || el.dataset.ready || typeof L === 'undefined') return;
+                            el.dataset.ready = '1';
+                            var lat = parseFloat(el.dataset.lat);
+                            var lng = parseFloat(el.dataset.lng);
+                            var map = L.map(el, { scrollWheelZoom: false }).setView([lat, lng], 16);
+                            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                                maxZoom: 19,
+                                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+                            }).addTo(map);
+                            L.marker([lat, lng]).addTo(map).bindPopup(el.dataset.label || 'Lokasi');
+                        })();
+                    </script>
+                @elseif($event->maps_embed_url)
                     <div style="border-radius:14px;overflow:hidden;border:1px solid #dcece1;background:#eef4f1">
-                        <iframe src="{{ $event->maps_embed_url }}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen style="display:block;width:100%;height:260px;border:0"></iframe>
+                        <iframe src="{{ $event->maps_embed_url }}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" style="display:block;width:100%;height:260px;border:0"></iframe>
                     </div>
                 @endif
                 <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
-                    @if($event->maps_url)<a href="{{ $event->maps_url }}" target="_blank" rel="noopener" class="evd-btn green" style="width:auto;display:inline-flex"><i class="fa-solid fa-map-location-dot"></i> Buka Google Maps</a>@endif
+                    @if($event->maps_url)<a href="{{ $event->maps_url }}" target="_blank" rel="noopener" class="evd-btn green" style="width:auto;display:inline-flex"><i class="fa-solid fa-diamond-turn-right"></i> Petunjuk Lokasi (Google Maps)</a>@endif
                     @if($event->whatsapp_number)<a href="https://wa.me/{{ $event->whatsapp_number }}?text={{ urlencode('Halo, saya ingin bertanya tentang event: ' . $event->title) }}" target="_blank" rel="noopener" class="evd-btn wa" style="width:auto;display:inline-flex"><i class="fa-brands fa-whatsapp"></i> Tanya Penyelenggara</a>@endif
                 </div>
             </section>

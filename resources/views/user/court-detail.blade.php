@@ -15,10 +15,13 @@
     }
     $facilityItems = $facilityItems->filter(fn ($item) => trim((string) $item) !== '')->unique()->values();
     $mapsUrl = null;
-    if ($lapangan->venue && $lapangan->venue->google_maps_url) {
-        $mapsUrl = $lapangan->venue->google_maps_url;
-    } elseif ($lapangan->venue && $lapangan->venue->latitude && $lapangan->venue->longitude) {
-        $mapsUrl = 'https://www.google.com/maps?q=' . $lapangan->venue->latitude . ',' . $lapangan->venue->longitude;
+    $courtVenue = $lapangan->venue;
+    if ($courtVenue && $courtVenue->google_maps_url) {
+        $mapsUrl = $courtVenue->google_maps_url;
+    } elseif ($courtVenue && $courtVenue->latitude && $courtVenue->longitude) {
+        $mapsUrl = 'https://www.google.com/maps/dir/?api=1&destination=' . $courtVenue->latitude . ',' . $courtVenue->longitude;
+    } elseif ($courtVenue && $courtVenue->address) {
+        $mapsUrl = 'https://www.google.com/maps/search/?api=1&query=' . urlencode($courtVenue->address);
     }
     $statusLabel = $lapangan->operational_status ?: 'Beroperasi';
     $isBookable = (bool) $lapangan->is_bookable;
