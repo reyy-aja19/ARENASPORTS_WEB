@@ -269,7 +269,12 @@ class MarketplaceController extends Controller
                 ->orderBy('id')
                 ->firstOrFail();
         } else {
-            $venue = $this->venue($user, $request->integer('venue_id') ?: null);
+            $venueId = $request->integer('venue_id') ?: null;
+            if (!$venueId) {
+                $venue = $user->venues()->orderBy('id')->first();
+            } else {
+                $venue = $this->venue($user, $venueId);
+            }
             $venues = $user->venues()->orderBy('name')->get();
         }
 
@@ -639,12 +644,18 @@ class MarketplaceController extends Controller
             ],
             'venue_exterior_photo' => [
                 $hasExterior ? 'nullable' : 'required',
+                'array',
+            ],
+            'venue_exterior_photo.*' => [
                 'image',
                 'mimes:jpg,jpeg,png,webp',
                 'max:5120'
             ],
             'venue_interior_photo' => [
                 $hasInterior ? 'nullable' : 'required',
+                'array',
+            ],
+            'venue_interior_photo.*' => [
                 'image',
                 'mimes:jpg,jpeg,png,webp',
                 'max:5120'
@@ -739,23 +750,37 @@ class MarketplaceController extends Controller
 
             $application->save();
 
-            $documentFields = [
+            // Simpan dokumen tunggal (satu file per field)
+            $singleFileFields = [
                 'identity_document' => 'Identitas Pemohon',
                 'ownership_document' => 'Bukti Kepemilikan',
                 'lease_document' => 'Perjanjian Sewa',
                 'authorization_document' => 'Surat Kuasa/Penunjukan',
                 'business_license' => 'NIB atau Izin Usaha',
-                'venue_exterior_photo' => 'Foto Tampak Depan',
-                'venue_interior_photo' => 'Foto Bagian Dalam',
             ];
 
-            foreach ($documentFields as $field => $label) {
+            foreach ($singleFileFields as $field => $label) {
                 if (!empty($data[$field])) {
                     $this->storeApplicationDocument(
                         $application,
                         $label,
                         $data[$field]
                     );
+                }
+            }
+
+            // Simpan foto gallery (bisa banyak file per field)
+            $multiFileFields = [
+                'venue_exterior_photo' => 'Foto Tampak Depan',
+                'venue_interior_photo' => 'Foto Bagian Dalam',
+            ];
+
+            foreach ($multiFileFields as $field => $label) {
+                $files = (array) ($data[$field] ?? []);
+                foreach ($files as $file) {
+                    if ($file) {
+                        $this->storeApplicationDocument($application, $label, $file);
+                    }
                 }
             }
 
@@ -1158,22 +1183,27 @@ class MarketplaceController extends Controller
 
         $adminUser = $user;
         $venues = $user->venues()->orderBy('name')->get();
-        $venue = $this->venue($user, $request->integer('venue_id') ?: null);
+        $venueId = $request->integer('venue_id') ?: null;
+        if (!$venueId) {
+            $venue = $venues->first();
+        } else {
+            $venue = $this->venue($user, $venueId);
+        }
 
-        $balance = $this->balance($venue);
+        $balance = $venue ? $this->balance($venue) : 0;
 
-        $paidPaymentsQuery = Payment::query()
+        $paidPaymentsQuery = $venue ? Payment::query()
             ->whereIn('status', $this->paidStatuses())
             ->whereHas('booking.lapangan', function ($query) use ($venue) {
                 $query->where('venue_id', $venue->id);
-            });
+            }) : null;
 
-        $gross = (int) (clone $paidPaymentsQuery)->sum('amount');
+        $gross = $venue ? (int) (clone $paidPaymentsQuery)->sum('amount') : 0;
         $commissionPercent = max(0, min(100, (float) config('arenasports.venue_commission_percent', 10)));
-        $netIncome = (int) floor($gross * (100 - $commissionPercent) / 100);
-        $reservedWithdrawals = (int) $venue->withdrawals()->whereIn('status', ['Menunggu', 'Diproses', 'Dibayar'])->sum('amount');
-        $pendingWithdrawals = (int) $venue->withdrawals()->whereIn('status', ['Menunggu', 'Diproses'])->sum('amount');
-        $paidWithdrawals = (int) $venue->withdrawals()->where('status', 'Dibayar')->sum('amount');
+        $netIncome = $venue ? (int) floor($gross * (100 - $commissionPercent) / 100) : 0;
+        $reservedWithdrawals = $venue ? (int) $venue->withdrawals()->whereIn('status', ['Menunggu', 'Diproses', 'Dibayar'])->sum('amount') : 0;
+        $pendingWithdrawals = $venue ? (int) $venue->withdrawals()->whereIn('status', ['Menunggu', 'Diproses'])->sum('amount') : 0;
+        $paidWithdrawals = $venue ? (int) $venue->withdrawals()->where('status', 'Dibayar')->sum('amount') : 0;
 
         $from = $request->query('from');
         $to = $request->query('to');
@@ -1184,12 +1214,12 @@ class MarketplaceController extends Controller
             'method' => ['nullable', 'string', 'max:60'],
         ]);
 
-        $historyQuery = (clone $paidPaymentsQuery)
+        $historyQuery = $venue ? (clone $paidPaymentsQuery)
             ->with(['user', 'booking.lapangan'])
             ->latest('paid_at')
-            ->latest('created_at');
+            ->latest('created_at') : null;
 
-        if ($from) {
+        if ($venue && $from) {
             $historyQuery->where(function ($query) use ($from) {
                 $query->whereDate('paid_at', '>=', $from)
                     ->orWhere(function ($fallback) use ($from) {
@@ -1197,7 +1227,7 @@ class MarketplaceController extends Controller
                     });
             });
         }
-        if ($to) {
+        if ($venue && $to) {
             $historyQuery->where(function ($query) use ($to) {
                 $query->whereDate('paid_at', '<=', $to)
                     ->orWhere(function ($fallback) use ($to) {
@@ -1205,23 +1235,21 @@ class MarketplaceController extends Controller
                     });
             });
         }
-        if ($method !== null && $method !== '') {
+        if ($venue && $method !== null && $method !== '') {
             $historyQuery->where('method', $method);
         }
 
-        $filteredGross = (int) (clone $historyQuery)->sum('amount');
-        $incomeHistory = $historyQuery->paginate(10)->withQueryString();
-        $paymentMethods = (clone $paidPaymentsQuery)
+        $filteredGross = $venue ? (int) (clone $historyQuery)->sum('amount') : 0;
+        $incomeHistory = $venue ? $historyQuery->paginate(10)->withQueryString() : \Illuminate\Pagination\LengthAwarePaginator::emptyPaginator();
+        $paymentMethods = $venue ? (clone $paidPaymentsQuery)
             ->whereNotNull('method')
             ->distinct()
             ->orderBy('method')
-            ->pluck('method');
+            ->pluck('method') : collect();
 
-        $withdrawals = $venue->withdrawals()
-            ->latest()
-            ->get();
+        $withdrawals = $venue ? $venue->withdrawals()->latest()->get() : collect();
 
-        $latestWithdrawal = $venue->withdrawals()->latest()->first();
+        $latestWithdrawal = $venue ? $venue->withdrawals()->latest()->first() : null;
 
         return view(
             'admin.venue-finance',

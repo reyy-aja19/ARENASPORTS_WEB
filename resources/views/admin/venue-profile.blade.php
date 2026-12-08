@@ -356,6 +356,7 @@
     }
 </style>
 
+@if($venue)
 <div class="venue-profile-wrapper">
 
     <p style="margin:0 0 20px;color:#718078;font-size:14px;">Kelola informasi dan identitas venue olahraga Anda.</p>
@@ -914,5 +915,12 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 });
 </script>
-
+@else
+    <div class="venue-profile-wrapper" style="display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:60vh;text-align:center;">
+        <div class="venue-alert venue-alert-error" style="max-width:400px;margin-bottom:20px;">
+            Anda belum memiliki venue. Silakan ajukan venue terlebih dahulu.
+        </div>
+        <a href="{{ route('admin.venue-register') }}" class="venue-save-button" style="display:inline-block;">Daftarkan Venue Baru</a>
+    </div>
+@endif
 @endsection

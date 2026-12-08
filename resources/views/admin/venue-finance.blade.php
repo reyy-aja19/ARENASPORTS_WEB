@@ -1,5 +1,6 @@
 @extends('layouts.admin',['title'=>'Saldo Venue','heading'=>'Saldo & Penarikan'])
 @section('content')
+@if($venue)
 @if(isset($venues) && $venues->count() > 1)
 <form method="GET" action="{{ route('admin.venue-finance') }}" style="margin-bottom:16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
     <label for="venue_id">Pilih venue:</label>
@@ -127,4 +128,12 @@
         @endforelse
     </tbody></table></div>
 </div>
+@else
+    <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:60vh;text-align:center;">
+        <div class="venue-alert venue-alert-error" style="max-width:400px;margin-bottom:20px;">
+            Anda belum memiliki venue. Silakan ajukan venue terlebih dahulu.
+        </div>
+        <a href="{{ route('admin.venue-register') }}" class="venue-save-button" style="display:inline-block;">Daftarkan Venue Baru</a>
+    </div>
+@endif
 @endsection

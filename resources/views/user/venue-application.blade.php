@@ -54,6 +54,7 @@
 @endphp
 
 <style>
+@import url('https://unpkg.com/leaflet@1.9.4/dist/leaflet.css');
 .va-wrap{max-width:1060px;margin:0 auto;padding-bottom:48px}
 .va-hero{background:linear-gradient(135deg,#0f5132 0%,#168653 55%,#1ea065 100%);border-radius:24px;padding:34px 34px 28px;color:#fff;position:relative;overflow:hidden;margin-bottom:22px}
 .va-hero:after{content:'';position:absolute;right:-60px;top:-60px;width:220px;height:220px;border-radius:50%;background:rgba(255,255,255,.08)}
@@ -261,8 +262,20 @@
                         <div class="va-field full"><label>Alamat Lengkap Venue <span style="color:#dc2626">*</span></label><textarea name="address" rows="2" placeholder="Alamat lengkap venue" required>{{ old('address', $sourceApp->address ?? '') }}</textarea></div>
                         <div class="va-field"><label>No. Telepon Venue <span style="color:#dc2626">*</span></label><input type="text" name="contact_phone" value="{{ old('contact_phone', $sourceApp->contact_phone ?? '') }}" placeholder="08xxxxxxxxxx" required></div>
                         <div class="va-field"><label>Link Google Maps <small style="font-weight:400;color:#94a3b8">(Opsional jika isi koordinat)</small></label><input type="url" name="google_maps_url" value="{{ old('google_maps_url', $sourceApp->google_maps_url ?? '') }}" placeholder="https://maps.google.com/..."></div>
-                        <div class="va-field"><label>Latitude <small style="font-weight:400;color:#94a3b8">(Opsional)</small></label><input type="text" name="latitude" value="{{ old('latitude', $sourceApp->latitude ?? '') }}" placeholder="-6.200000"></div>
-                        <div class="va-field"><label>Longitude <small style="font-weight:400;color:#94a3b8">(Opsional)</small></label><input type="text" name="longitude" value="{{ old('longitude', $sourceApp->longitude ?? '') }}" placeholder="106.816666"></div>
+                        <div class="va-field full"><label>Peta Lokasi Venue <span style="color:#dc2626">*</span></label>
+                            <div class="va-field" style="margin-bottom:8px">
+                                <input type="text" id="venueAddressSearch" placeholder="Cari alamat venue (contoh: Jalan Sudirman, Jakarta)" style="width:100%;border:1px solid #d5dee7;border-radius:10px;padding:11px 12px;background:#fff;color:#1e293b;font:inherit">
+                                <div id="venueSearchResults" style="position:absolute;z-index:1000;background:#fff;border:1px solid #d5dee7;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.12);max-height:260px;overflow-y:auto;display:none;width:100%"></div>
+                                <small style="color:#64748b">Ketik alamat untuk mencari lokasi pada peta</small>
+                            </div>
+                            <div id="venueMap" style="height:300px;border:1px solid #d5dee7;border-radius:10px;margin-bottom:8px"></div>
+                            <div style="display:flex;gap:8px;align-items:center;margin-bottom:4px">
+                                <button type="button" id="btnUseMyLocation" class="va-btn va-btn-ghost" style="padding:8px 14px;font-size:12px"><i class="fa-solid fa-location-crosshairs"></i> Lokasi Saya</button>
+                                <small style="color:#64748b;flex:1;text-align:right">Klik pada peta atau seret penanda untuk menentukan lokasi</small>
+                            </div>
+                        </div>
+                        <div class="va-field"><label>Latitude <small style="font-weight:400;color:#94a3b8">(Otomatis dari peta)</small></label><input type="text" name="latitude" id="inputLatitude" value="{{ old('latitude', $sourceApp->latitude ?? '') }}" placeholder="-6.200000"></div>
+                        <div class="va-field"><label>Longitude <small style="font-weight:400;color:#94a3b8">(Otomatis dari peta)</small></label><input type="text" name="longitude" id="inputLongitude" value="{{ old('longitude', $sourceApp->longitude ?? '') }}" placeholder="106.816666"></div>
                         <div class="va-field"><label>Jam Buka <span style="color:#dc2626">*</span></label><input type="time" name="opening_time" value="{{ $openingTime }}" required></div>
                         <div class="va-field"><label>Jam Tutup <span style="color:#dc2626">*</span></label><input type="time" name="closing_time" value="{{ $closingTime }}" required></div>
                         <div class="va-field full"><label>Hari Operasional <span style="color:#dc2626">*</span></label>
@@ -370,6 +383,7 @@
 </div>
 
 <script src="{{ asset('js/id-regions.js') }}"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 function vaInit() {
     const landing = document.getElementById('vaLanding');
@@ -387,6 +401,7 @@ function vaInit() {
     const draftBtn = document.getElementById('vaDraftBtn');
     const draftInput = document.getElementById('saveDraftInput');
     let current = 1;
+    let venueMapInstance = null;
     function showStep(n) {
         current = n;
         panels.forEach(p => p.classList.toggle('active', Number(p.dataset.panel) === n));
@@ -395,6 +410,9 @@ function vaInit() {
         next.style.display = n === 5 ? 'none' : '';
         submitBtn.style.display = n === 5 ? '' : 'none';
         if (n === 5) buildSummary();
+        if (n === 3 && venueMapInstance) {
+            setTimeout(() => venueMapInstance.invalidateSize(), 50);
+        }
         window.scrollTo({top: wizard.offsetTop - 100, behavior:'smooth'});
     }
     function validateStep(n) {
@@ -520,6 +538,175 @@ function vaInit() {
             <div><strong>Olahraga:</strong> ${checked('sports[]') || '-'}</div>
             <div><strong>Kepemilikan:</strong> ${val('ownership_type') || '-'}</div>`;
     }
+
+    // Venue map (Leaflet + OpenStreetMap, gratis tanpa API key)
+    (function() {
+        const mapEl = document.getElementById('venueMap');
+        const latInput = document.getElementById('inputLatitude');
+        const lngInput = document.getElementById('inputLongitude');
+        const useMyLocationBtn = document.getElementById('btnUseMyLocation');
+        if (!mapEl || !latInput || !lngInput) return;
+
+        const initLat = parseFloat(latInput.value) || -6.200000;
+        const initLng = parseFloat(lngInput.value) || 106.816666;
+
+        const map = L.map('venueMap').setView([initLat, initLng], 15);
+        venueMapInstance = map;
+
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; OpenStreetMap contributors'
+        }).addTo(map);
+
+        const marker = L.marker([initLat, initLng], {draggable: true}).addTo(map);
+
+        function updateCoords(latlng) {
+            latInput.value = latlng.lat.toFixed(6);
+            lngInput.value = latlng.lng.toFixed(6);
+        }
+
+        map.on('click', function(e) {
+            marker.setLatLng(e.latlng);
+            map.panTo(e.latlng);
+            updateCoords(e.latlng);
+        });
+
+        marker.on('dragend', function(e) {
+            const pos = e.target.getLatLng();
+            map.panTo(pos);
+            updateCoords(pos);
+        });
+
+        latInput.addEventListener('change', function() {
+            const la = parseFloat(this.value);
+            const lo = parseFloat(lngInput.value);
+            if (!isNaN(la) && !isNaN(lo)) {
+                marker.setLatLng([la, lo]);
+                map.panTo([la, lo]);
+            }
+        });
+        lngInput.addEventListener('change', function() {
+            const la = parseFloat(latInput.value);
+            const lo = parseFloat(this.value);
+            if (!isNaN(la) && !isNaN(lo)) {
+                marker.setLatLng([la, lo]);
+                map.panTo([la, lo]);
+            }
+        });
+
+        if (useMyLocationBtn) {
+            useMyLocationBtn.addEventListener('click', function() {
+                if (!navigator.geolocation) {
+                    alert('Geolocation tidak didukung oleh browser ini.');
+                    return;
+                }
+                const origText = useMyLocationBtn.innerHTML;
+                useMyLocationBtn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Mencari...';
+                useMyLocationBtn.disabled = true;
+                navigator.geolocation.getCurrentPosition(
+                    function(pos) {
+                        const la = pos.coords.latitude;
+                        const lo = pos.coords.longitude;
+                        latInput.value = la.toFixed(6);
+                        lngInput.value = lo.toFixed(6);
+                        marker.setLatLng([la, lo]);
+                        map.panTo([la, lo]);
+                        map.setZoom(16);
+                        useMyLocationBtn.innerHTML = origText;
+                        useMyLocationBtn.disabled = false;
+                    },
+                    function(err) {
+                        alert('Tidak dapat mengambil lokasi Anda: ' + err.message);
+                        useMyLocationBtn.innerHTML = origText;
+                        useMyLocationBtn.disabled = false;
+                    },
+                    { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+                );
+            });
+        }
+
+        // Address search via Nominatim (OpenStreetMap, gratis tanpa API key)
+        const searchInput = document.getElementById('venueAddressSearch');
+        const resultsBox = document.getElementById('venueSearchResults');
+        const addressTextarea = document.querySelector('textarea[name="address"]');
+        let searchTimeout = null;
+        let lastQuery = '';
+
+        if (searchInput && resultsBox) {
+            function showResults(results) {
+                resultsBox.innerHTML = '';
+                if (!results || results.length === 0) {
+                    resultsBox.style.display = 'none';
+                    return;
+                }
+                resultsBox.style.display = 'block';
+                results.forEach(r => {
+                    const item = document.createElement('div');
+                    item.style.padding = '10px 12px';
+                    item.style.borderBottom = '1px solid #f0f0f0';
+                    item.style.cursor = 'pointer';
+                    item.style.fontSize = '13px';
+                    item.innerHTML = `<div style="font-weight:600;color:#1e293b">${r.display_name || r.label}</div><div style="font-size:11px;color:#64748b">${r.lat}, ${r.lon}</div>`;
+                    item.addEventListener('click', () => {
+                        const la = parseFloat(r.lat);
+                        const lo = parseFloat(r.lon);
+                        if (!isNaN(la) && !isNaN(lo)) {
+                            latInput.value = la.toFixed(6);
+                            lngInput.value = lo.toFixed(6);
+                            marker.setLatLng([la, lo]);
+                            map.panTo([la, lo]);
+                            map.setZoom(16);
+                        }
+                        if (addressTextarea && r.display_name && !addressTextarea.value.trim()) {
+                            addressTextarea.value = r.display_name;
+                        }
+                        searchInput.value = r.display_name || '';
+                        resultsBox.style.display = 'none';
+                    });
+                    resultsBox.appendChild(item);
+                });
+            }
+
+            function hideResults() {
+                resultsBox.style.display = 'none';
+            }
+
+            searchInput.addEventListener('input', function() {
+                const q = this.value.trim();
+                if (q === lastQuery) return;
+                lastQuery = q;
+                clearTimeout(searchTimeout);
+                if (q.length < 3) {
+                    resultsBox.style.display = 'none';
+                    return;
+                }
+                searchTimeout = setTimeout(() => {
+                    fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=8&q=${encodeURIComponent(q)}`, {
+                        headers: {
+                            'Accept-Language': 'id-ID,id;en',
+                            'User-Agent': 'ArenaSportsVenueApp/1.0'
+                        }
+                    })
+                    .then(res => res.json())
+                    .then(data => showResults(data))
+                    .catch(() => { resultsBox.style.display = 'none'; });
+                }, 400);
+            });
+
+            searchInput.addEventListener('focus', function() {
+                if (searchInput.value.trim().length >= 3 && resultsBox.children.length > 0) {
+                    resultsBox.style.display = 'block';
+                }
+            });
+
+            document.addEventListener('click', function(e) {
+                if (!searchInput.contains(e.target) && !resultsBox.contains(e.target)) {
+                    hideResults();
+                }
+            });
+        }
+
+        setTimeout(() => map.invalidateSize(), 100);
+    })();
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', vaInit); else vaInit();
 </script>
