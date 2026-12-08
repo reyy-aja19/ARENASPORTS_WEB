@@ -452,21 +452,30 @@ function vaInit() {
             return;
         }
 
-        // PHP post_max_size dan Nginx client_max_body_size pada deployment
-        // ditetapkan 64 MB. Jika total file melewati batas ini, PHP dapat
-        // mengosongkan $_POST/$_FILES sehingga token CSRF ikut hilang dan
-        // Laravel menampilkan 419 Page Expired. Sisakan ruang untuk multipart.
-        const maxTotalUpload = 55 * 1024 * 1024;
+        // Stay below both the PHP and Nginx request limits so PHP does not
+        // discard the POST body (including the CSRF token).
+        const maxTotalUpload = 200 * 1024 * 1024;
+        const maxFileCount = 30;
         const fileInputs = form.querySelectorAll('input[type="file"]');
         let totalUpload = 0;
+        let totalFiles = 0;
         fileInputs.forEach(input => {
-            Array.from(input.files || []).forEach(file => { totalUpload += file.size; });
+            Array.from(input.files || []).forEach(file => {
+                totalUpload += file.size;
+                totalFiles++;
+            });
         });
+
+        if (totalFiles > maxFileCount) {
+            e.preventDefault();
+            alert(`Jumlah file yang dipilih ${totalFiles}. Maksimal ${maxFileCount} file per pengiriman.`);
+            return;
+        }
 
         if (totalUpload > maxTotalUpload) {
             e.preventDefault();
             const totalMb = (totalUpload / 1024 / 1024).toFixed(2);
-            alert(`Total ukuran seluruh file adalah ${totalMb} MB. Maksimal 55 MB per pengiriman. Kurangi jumlah file atau kompres foto/dokumen, lalu coba kirim kembali.`);
+            alert(`Total ukuran seluruh file adalah ${totalMb} MB. Maksimal 200 MB per pengiriman. Kurangi jumlah file atau kompres foto/dokumen, lalu coba kirim kembali.`);
         }
     });
     // reset draft flag on normal submit
