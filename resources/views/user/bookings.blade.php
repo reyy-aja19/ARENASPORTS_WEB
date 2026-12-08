@@ -304,18 +304,24 @@
                                 Selesaikan pembayaran sebelum batas waktu agar booking tidak dibatalkan otomatis.
                             @else
                                 <i class="fa-solid fa-money-bill-wave"></i>
-                                Pembayaran tunai dilakukan di venue. Konfirmasi ke admin venue saat tiba.
+                                Pembayaran tunai dipilih. Selesaikan/konfirmasi pembayaran sebelum batas waktu agar booking tidak dibatalkan otomatis.
+                            @endif
+                            @if($payment?->expired_at)
+                                <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+                                    <span style="font-weight:700;color:#b45309"><i class="fa-regular fa-clock"></i> Sisa waktu: <span class="js-payment-countdown" data-expired-at="{{ $payment->expired_at->toIso8601String() }}" data-booking-id="{{ $booking->id }}">--:--</span></span>
+                                    <span style="font-size:12px;color:#6b7280">Batas pembayaran: {{ $payment->expired_at->format('d M Y H:i') }} WIB</span>
+                                </div>
                             @endif
                         </div>
                     @endif
 
                     <div class="ticket-actions no-print">
                         @if($category === 'menunggu' && $isMidtrans)
-                            <form method="POST" action="{{ route('user.midtrans.checkout', $booking) }}">
+                            <form method="POST" action="{{ route('user.midtrans.checkout', $booking) }}" class="js-pay-form" data-booking-id="{{ $booking->id }}">
                                 @csrf
                                 <button class="ticket-btn" type="submit">
                                     <i class="fa-solid fa-credit-card"></i>
-                                    Lanjutkan pembayaran
+                                    Bayar Sekarang
                                 </button>
                             </form>
                         @endif
@@ -372,7 +378,11 @@
                     </div>
 
                     {{-- FORM PERPANJANGAN --}}
-                    @if(in_array($category, ['lunas', 'selesai'], true))
+                    @php
+                        $bookingStartAt = \Carbon\Carbon::parse($booking->booking_date?->toDateString() . ' ' . substr((string) $booking->start_time, 0, 8));
+                        $canExtendByTime = now()->lt($bookingStartAt);
+                    @endphp
+                    @if($category === 'lunas' && $canExtendByTime)
                         <section class="extension-panel no-print">
                             <div class="extension-heading">
                                 <span class="extension-icon">
@@ -385,21 +395,33 @@
                             </div>
 
                             @if($pendingExtension)
+                                @php
+                                    $extExpiredAt = $pendingExtension->expired_at ?? $pendingExtension->payment?->expired_at;
+                                    $extIsTunai = strtolower((string) $pendingExtension->payment_method) === 'tunai';
+                                @endphp
                                 <div class="extension-pending">
                                     <strong>
                                         <i class="fa-solid fa-hourglass-half"></i>
-                                        Pengajuan perpanjangan menunggu pembayaran.
+                                        {{ $extIsTunai ? 'Pengajuan perpanjangan menunggu konfirmasi tunai.' : 'Pengajuan perpanjangan menunggu pembayaran.' }}
                                     </strong>
                                     <br>
-                                    @if(strtolower((string) $pendingExtension->payment_method) === 'tunai')
-                                        Metode <b>Tunai</b> dipilih. Jadwal booking belum berubah sampai admin venue mengonfirmasi pembayaran tunai. Pengajuan akan kedaluwarsa otomatis dalam 60 menit jika belum dikonfirmasi.
+                                    @if($extIsTunai)
+                                        Metode <b>Tunai</b> dipilih. Jadwal booking belum berubah sampai admin venue mengonfirmasi pembayaran tunai.
                                     @else
                                         Jadwal booking belum berubah. Selesaikan pembayaran Midtrans terlebih dahulu.
-                                        <div style="margin-top:12px">
+                                    @endif
+                                    @if($extExpiredAt)
+                                        <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+                                            <span style="font-weight:700;color:#b45309"><i class="fa-regular fa-clock"></i> Sisa waktu: <span class="js-payment-countdown" data-expired-at="{{ \Carbon\Carbon::parse($extExpiredAt)->toIso8601String() }}" data-ext-id="{{ $pendingExtension->id }}">--:--</span></span>
+                                            <span style="font-size:12px;color:#6b7280">Batas: {{ \Carbon\Carbon::parse($extExpiredAt)->format('d M Y H:i') }} WIB</span>
+                                        </div>
+                                    @endif
+                                    @if(!$extIsTunai)
+                                        <div style="margin-top:12px" class="js-ext-pay" data-ext-id="{{ $pendingExtension->id }}">
                                             <a class="ticket-btn"
                                                href="{{ route('user.booking-extensions.midtrans', $pendingExtension->id) }}">
                                                 <i class="fa-solid fa-credit-card"></i>
-                                                Lanjutkan pembayaran
+                                                Bayar Sekarang
                                             </a>
                                         </div>
                                     @endif
@@ -811,6 +833,44 @@ document.addEventListener('submit', function(e){
   const form = e.target;
   if(!form.classList || !form.classList.contains('extension-form')) return;
   form.querySelectorAll('select[disabled]').forEach(s => { s.disabled = false; });
+});
+</script>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    function pad(n){ return String(n).padStart(2,'0'); }
+    function tick() {
+        const now = new Date();
+        document.querySelectorAll('.js-payment-countdown').forEach(function(el){
+            const exp = new Date(el.dataset.expiredAt);
+            if (isNaN(exp.getTime())) return;
+            const diff = exp - now;
+            const bookingId = el.dataset.bookingId;
+            const extId = el.dataset.extId;
+            const payForm = bookingId ? document.querySelector('.js-pay-form[data-booking-id="'+bookingId+'"]') : null;
+            const extPay = extId ? document.querySelector('.js-ext-pay[data-ext-id="'+extId+'"]') : null;
+            if (diff <= 0) {
+                el.textContent = 'Kedaluwarsa';
+                el.style.color = '#b91c1c';
+                if (payForm) payForm.style.display = 'none';
+                if (extPay) extPay.style.display = 'none';
+                const card = el.closest('.ticket-card');
+                if (card && !card.dataset.expiredMarked && bookingId) {
+                    card.dataset.expiredMarked = '1';
+                    const badge = card.querySelector('.ticket-status');
+                    if (badge) { badge.className = 'ticket-status neutral'; badge.innerHTML = '<i class="fa-solid fa-clock"></i> KEDALUWARSA'; }
+                }
+                return;
+            }
+            const totalSec = Math.floor(diff/1000);
+            const m = Math.floor(totalSec/60);
+            const s = totalSec % 60;
+            el.textContent = pad(m) + ':' + pad(s);
+            if (totalSec <= 60) el.style.color = '#b91c1c';
+        });
+    }
+    tick();
+    setInterval(tick, 1000);
 });
 </script>
 @endsection

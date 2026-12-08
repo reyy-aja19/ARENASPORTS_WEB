@@ -260,25 +260,16 @@ class MarketplaceController extends Controller
     {
         $user = $this->user($request);
 
-        abort_unless(in_array($user->role, ['venue_admin', 'superadmin'], true), 403);
+        abort_unless($user->role === 'venue_admin', 403);
 
         $adminUser = $user;
-
-        if ($user->role === 'superadmin') {
-            $venues = Venue::with('owner')->orderBy('name')->get();
-            $venue = Venue::with('owner')
-                ->when($request->integer('venue_id'), fn ($q, $id) => $q->whereKey($id))
-                ->orderBy('id')
-                ->firstOrFail();
+        $venueId = $request->integer('venue_id') ?: null;
+        if (!$venueId) {
+            $venue = $user->venues()->orderBy('id')->first();
         } else {
-            $venueId = $request->integer('venue_id') ?: null;
-            if (!$venueId) {
-                $venue = $user->venues()->orderBy('id')->first();
-            } else {
-                $venue = $this->venue($user, $venueId);
-            }
-            $venues = $user->venues()->orderBy('name')->get();
+            $venue = $this->venue($user, $venueId);
         }
+        $venues = $user->venues()->orderBy('name')->get();
 
         return view('admin.venue-profile', compact('venue', 'venues', 'user', 'adminUser'));
     }
@@ -290,13 +281,9 @@ class MarketplaceController extends Controller
     {
         $user = $this->user($request);
 
-        abort_unless(in_array($user->role, ['venue_admin', 'superadmin'], true), 403);
+        abort_unless($user->role === 'venue_admin', 403);
 
-        if ($user->role === 'superadmin') {
-            $venue = Venue::findOrFail($request->integer('venue_id'));
-        } else {
-            $venue = $this->venue($user, $request->integer('venue_id') ?: null);
-        }
+        $venue = $this->venue($user, $request->integer('venue_id') ?: null);
 
         $data = $request->validate([
             'name' => 'required|string|max:150',
@@ -311,7 +298,7 @@ class MarketplaceController extends Controller
             'operating_days.*' => 'in:Senin,Selasa,Rabu,Kamis,Jumat,Sabtu,Minggu',
             'operational_status' => 'required|in:Beroperasi,Tutup Sementara,Tutup Permanen',
             'sports' => 'required|array|min:1',
-            'sports.*' => 'in:Badminton,Futsal',
+            'sports.*' => 'required|string|max:50',
             'entity_type' => 'nullable|in:Badan Usaha,Perorangan',
             'company_name' => 'nullable|string|max:180',
             'business_type' => 'nullable|string|max:80',
@@ -400,30 +387,25 @@ class MarketplaceController extends Controller
     }
 
     /**
-     * Hapus venue milik admin venue (atau venue pilihan Superadmin).
+     * Nonaktifkan venue (khusus Admin Venue).
      */
     public function venueDestroy(Request $request): RedirectResponse
     {
         $user = $this->user($request);
 
-        abort_unless(in_array($user->role, ['venue_admin', 'superadmin'], true), 403);
+        abort_unless($user->role === 'venue_admin', 403);
 
-        $venue = $user->role === 'superadmin'
-            ? Venue::findOrFail($request->integer('venue_id'))
-            : $this->venue($user, $request->integer('venue_id') ?: null);
+        $venue = $this->venue($user, $request->integer('venue_id') ?: null);
 
-        try {
-            app(VenueDeletionService::class)->delete($venue);
-        } catch (ValidationException $e) {
-            return back()->with(
-                'error',
-                collect($e->errors())->flatten()->first() ?: 'Venue tidak dapat dihapus.'
-            );
-        }
+        // Venue admin hanya boleh menonaktifkan venue (bukan hapus permanen).
+        $venue->update([
+            'status' => 'Nonaktif',
+            'operational_status' => 'Tutup Permanen',
+        ]);
 
         return redirect()
             ->route('admin.venue-profile')
-            ->with('success', 'Venue berhasil dihapus.');
+            ->with('success', 'Venue berhasil dinonaktifkan. Untuk penghapusan permanen, hubungi Super Admin.');
     }
 
     private function deleteVenueImage(?string $path): void
@@ -624,15 +606,15 @@ class MarketplaceController extends Controller
             'contact_phone' => 'required|string|max:30',
             'description' => 'required|string|max:3000',
             'sports' => 'required|array|min:1',
-            'sports.*' => 'required|in:Badminton,Futsal',
+            'sports.*' => 'required|string|max:50',
             'ownership_type' => 'required|in:Milik Sendiri,Sewa',
             'google_maps_url' => 'nullable|url|max:500',
             'opening_time' => 'nullable|date_format:H:i',
             'closing_time' => 'nullable|date_format:H:i',
             'operating_days' => 'nullable|array',
             'operating_days.*' => 'in:Senin,Selasa,Rabu,Kamis,Jumat,Sabtu,Minggu',
-            'latitude' => 'nullable|numeric|between:-90,90',
-            'longitude' => 'nullable|numeric|between:-180,180',
+            'latitude' => 'required|numeric|between:-90,90',
+            'longitude' => 'required|numeric|between:-180,180',
             'facilities' => 'nullable|array|max:30',
             'facilities.*' => 'string|max:80',
             'identity_document' => [
@@ -701,7 +683,25 @@ class MarketplaceController extends Controller
             'authorization_document.required' => 'Surat kuasa atau surat penunjukan wajib dilampirkan.',
             'ownership_document.required' => 'Bukti kepemilikan wajib dilampirkan.',
             'lease_document.required' => 'Perjanjian sewa wajib dilampirkan.',
+            'latitude.required' => 'Pilih titik lokasi venue pada peta.',
+            'longitude.required' => 'Pilih titik lokasi venue pada peta.',
         ]);
+
+        $data['sports'] = collect($data['sports'] ?? [])
+            ->map(fn ($s) => trim((string) $s))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+        if (empty($data['sports'])) {
+            throw ValidationException::withMessages(['sports' => 'Pilih atau tambahkan minimal satu cabang olahraga.']);
+        }
+        $data['facilities'] = collect($data['facilities'] ?? [])
+            ->map(fn ($s) => trim((string) $s))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
 
         if (
             blank($data['google_maps_url'] ?? null)

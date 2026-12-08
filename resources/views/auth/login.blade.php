@@ -78,10 +78,6 @@
 
         </div>
 
-        <div class="u-auth-footnote">
-            © {{ date('Y') }} ArenaSports · Play more, worry less.
-        </div>
-
     </section>
 
     <section class="u-auth-form">
@@ -178,12 +174,9 @@
                             <i class="fa-regular fa-eye"></i>
                         </button>
                     </div>
-                    <div id="passwordHint" style="margin-top:8px;font-size:12px;color:#64748b;display:none;align-items:center;gap:7px;">
+                    <div id="passwordHint" style="margin-top:8px;font-size:12px;color:#94a3b8;display:flex;align-items:center;gap:7px;">
                         <i class="fa-solid fa-circle-info"></i>
                         <span>Password minimal 8 karakter.</span>
-                    </div>
-                    <div id="passwordError" style="display:none;margin-top:8px;font-size:12px;color:#dc2626;">
-                        <i class="fa-solid fa-circle-exclamation"></i> Password minimal 8 karakter.
                     </div>
                     
                     <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; margin-top:10px;">
@@ -257,32 +250,37 @@
 <script>
     const passwordInput = document.getElementById('password');
     const passwordHint = document.getElementById('passwordHint');
-    const passwordError = document.getElementById('passwordError');
-    const loginForm = passwordInput?.closest('form');
 
-    function validatePassword() {
-        if (!passwordInput) return true;
-        const value = passwordInput.value || '';
-        const hasValue = value.length > 0;
-        const tooShort = hasValue && value.length < 8;
-        if (passwordHint) {
-            passwordHint.style.display = hasValue ? 'flex' : 'none';
-            passwordHint.style.color = tooShort ? '#dc2626' : '#64748b';
+    function syncPasswordHint() {
+        if (!passwordInput || !passwordHint) return;
+        const len = passwordInput.value.length;
+        if (len === 0) {
+            passwordHint.style.display = 'flex';
+            passwordHint.style.color = '#94a3b8';
+            passwordHint.innerHTML = '<i class="fa-solid fa-circle-info"></i><span>Password minimal 8 karakter.</span>';
+            return;
         }
-        if (passwordError) passwordError.style.display = tooShort ? 'block' : 'none';
-        passwordInput.style.borderColor = tooShort ? '#dc2626' : '';
-        return !tooShort;
+        if (len < 8) {
+            passwordHint.style.display = 'flex';
+            passwordHint.style.color = '#dc2626';
+            passwordHint.innerHTML = '<i class="fa-solid fa-circle-exclamation"></i><span>Password minimal 8 karakter.</span>';
+            return;
+        }
+        passwordHint.style.display = 'flex';
+        passwordHint.style.color = '#16a34a';
+        passwordHint.innerHTML = '<i class="fa-solid fa-circle-check"></i><span>Password sudah memenuhi syarat.</span>';
     }
 
-    passwordInput?.addEventListener('input', validatePassword);
-    passwordInput?.addEventListener('blur', validatePassword);
-    validatePassword();
-    loginForm?.addEventListener('submit', function (e) {
-        if ((passwordInput?.value || '').length < 8) {
+    passwordInput?.addEventListener('input', syncPasswordHint);
+    passwordInput?.addEventListener('focus', syncPasswordHint);
+    syncPasswordHint();
+
+    document.getElementById('loginForm')?.addEventListener('submit', function (e) {
+        if (!passwordInput) return;
+        if (passwordInput.value.length < 8) {
             e.preventDefault();
-            validatePassword();
-            if (passwordError) passwordError.style.display = 'block';
-            passwordInput?.focus();
+            syncPasswordHint();
+            passwordInput.focus();
         }
     });
 
@@ -296,7 +294,6 @@
     });
 </script>
 
-@include('layouts.partials.site-footer')
 
 </body>
 </html>

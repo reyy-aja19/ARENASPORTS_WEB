@@ -529,20 +529,22 @@ Route::middleware([CekLogin::class, 'role:superadmin,venue_admin'])
             'finance'
         ])->name('venue-finance');
 
-        Route::get('/venue-profile', [
-            MarketplaceController::class,
-            'venueProfile'
-        ])->name('venue-profile');
+        Route::middleware('role:venue_admin')->group(function () {
+            Route::get('/venue-profile', [
+                MarketplaceController::class,
+                'venueProfile'
+            ])->name('venue-profile');
 
-        Route::put('/venue-profile', [
-            MarketplaceController::class,
-            'venueProfileUpdate'
-        ])->name('venue-profile.update');
+            Route::put('/venue-profile', [
+                MarketplaceController::class,
+                'venueProfileUpdate'
+            ])->name('venue-profile.update');
 
-        Route::delete('/venue-profile', [
-            MarketplaceController::class,
-            'venueDestroy'
-        ])->name('venue-profile.destroy');
+            Route::delete('/venue-profile', [
+                MarketplaceController::class,
+                'venueDestroy'
+            ])->name('venue-profile.destroy');
+        });
 
         Route::get('/media-check', [AdminController::class, 'mediaCheck'])
             ->name('media-check');
@@ -640,6 +642,10 @@ Route::middleware([CekLogin::class, 'role:superadmin,venue_admin'])
                 ->name('venues.manage');
             Route::get('/venues-manage/{venue}', [AdminController::class, 'venueManageShow'])
                 ->name('venues.manage.show');
+            Route::get('/venues-manage/{venue}/courts', [AdminController::class, 'venueManageCourts'])
+                ->name('venues.manage.courts');
+            Route::put('/venues-manage/{venue}', [AdminController::class, 'venueManageUpdate'])
+                ->name('venues.manage.update');
             Route::delete('/venues-manage/{venue}', [AdminController::class, 'venueDelete'])
                 ->name('venues.manage.delete');
 

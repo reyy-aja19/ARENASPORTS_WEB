@@ -63,7 +63,9 @@
     .omx-empty i{display:block;font-size:34px;color:#9bb7a7;margin-bottom:10px}
     /* create form */
     .omx-create{margin-top:20px;border:1px solid #cfe7d8;border-radius:18px;background:#fff;overflow:hidden;box-shadow:0 6px 18px rgba(22,53,36,.04)}
-    .omx-create-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:20px 22px;background:linear-gradient(135deg,#edf9f1,#f8fcfa);border:0;cursor:pointer;text-align:left}
+    .omx-booking-pick:hover{border-color:#86cfa8 !important;background:#f7fcfa !important;transform:translateY(-1px)}
+.omx-booking-pick:focus{outline:2px solid rgba(22,163,74,.18);outline-offset:2px}
+.omx-create-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:20px 22px;background:linear-gradient(135deg,#edf9f1,#f8fcfa);border:0;cursor:pointer;text-align:left}
     .omx-create-icon{width:44px;height:44px;border-radius:12px;background:#15803D;color:#fff;display:grid;place-items:center;font-size:20px;flex:0 0 44px}
     .omx-create-body{padding:22px;border-top:1px solid #e3efe8}
     .omx-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
@@ -127,71 +129,144 @@
             @else
                 <form method="POST" action="{{ route('user.openmatches.store') }}" id="openMatchForm" enctype="multipart/form-data">
                     @csrf
-                    <div class="omx-form-grid">
-                        <div class="full">
-                            <label for="booking_id">Booking milik Anda</label>
-                            <select name="booking_id" id="booking_id" required>
+
+                    <div style="display:grid;gap:18px">
+                        <div style="padding:16px;border:1px solid #e6efea;border-radius:14px;background:#fbfefd">
+                            <div style="font-size:13px;font-weight:800;color:#173b2b;margin-bottom:12px;display:flex;align-items:center;gap:8px"><i class="fa-solid fa-calendar-check" style="color:#168653"></i> Booking</div>
+                            <label for="booking_id">Pilih Booking Aktif <span style="color:#dc2626">*</span></label>
+
+                            {{-- Hidden select kept for form/JS compatibility --}}
+                            <select name="booking_id" id="booking_id" style="position:absolute;opacity:0;pointer-events:none;height:0;width:0" aria-hidden="true" tabindex="-1">
                                 <option value="">-- Pilih booking lapangan --</option>
                                 @foreach ($eligibleBookings as $booking)
-                                    <option value="{{ $booking->id }}" data-title="{{ $booking->lapangan?->nama }}" data-venue="{{ $booking->lapangan?->venue?->name ?? 'Venue' }}" data-field="{{ $booking->lapangan?->nama ?? 'Lapangan' }}" data-address="{{ $booking->lapangan?->venue?->address ?: $booking->lapangan?->lokasi }}" data-sport="{{ $booking->lapangan?->jenis ?? 'Olahraga' }}" data-date="{{ $booking->booking_date?->translatedFormat('d M Y') }}" data-time="{{ substr((string) $booking->start_time, 0, 5) }} - {{ substr((string) $booking->end_time, 0, 5) }}" data-total="{{ (int) $booking->total_price }}" {{ old('booking_id') == $booking->id ? 'selected' : '' }}>
+                                    <option value="{{ $booking->id }}" data-title="{{ $booking->lapangan?->nama }}" data-venue="{{ $booking->lapangan?->venue?->name ?? 'Venue' }}" data-field="{{ $booking->lapangan?->nama ?? 'Lapangan' }}" data-address="{{ $booking->lapangan?->venue?->address ?: $booking->lapangan?->lokasi }}" data-sport="{{ $booking->lapangan?->jenis ?? 'Olahraga' }}" data-date="{{ $booking->booking_date?->translatedFormat('d M Y') }}" data-time="{{ substr((string) $booking->start_time, 0, 5) }} - {{ substr((string) $booking->end_time, 0, 5) }}" data-total="{{ (int) $booking->total_price }}" data-photo="{{ $booking->lapangan?->foto_url ?? '' }}" {{ old('booking_id') == $booking->id ? 'selected' : '' }}>
                                         {{ $booking->lapangan?->nama }} - {{ $booking->booking_date?->format('d M Y') }} {{ substr((string) $booking->start_time, 0, 5) }}-{{ substr((string) $booking->end_time, 0, 5) }}
                                     </option>
                                 @endforeach
                             </select>
-                        </div>
-                    </div>
-                    <div class="omx-preview" id="bookingPreview" hidden>
-                        <div class="full"><small style="color:#7b8c83">VENUE</small><strong id="previewVenue">-</strong></div>
-                        <div><small style="color:#7b8c83">LAPANGAN</small><strong id="previewField">-</strong></div>
-                        <div><small style="color:#7b8c83">CABANG</small><strong id="previewSport">-</strong></div>
-                        <div><small style="color:#7b8c83">JADWAL</small><strong id="previewSchedule">-</strong></div>
-                        <div><small style="color:#7b8c83">TOTAL BOOKING</small><strong id="previewTotal">-</strong></div>
-                        <div class="full"><small style="color:#7b8c83">LOKASI</small><strong id="previewAddress">-</strong></div>
-                    </div>
-                    <div class="omx-form-grid" style="margin-top:16px">
-                        <div class="full">
-                            <label>Jenis pendaftaran</label>
-                            <div class="omx-mode">
-                                <label><input type="radio" name="registration_type" value="Individu" {{ old('registration_type', 'Individu') === 'Individu' ? 'checked' : '' }}> Individu</label>
-                                <label><input type="radio" name="registration_type" value="Kelompok" {{ old('registration_type') === 'Kelompok' ? 'checked' : '' }}> Kelompok</label>
+
+                            <div id="bookingPickerList" style="display:grid;gap:10px;margin-top:8px;max-height:320px;overflow:auto;padding-right:4px">
+                                @foreach ($eligibleBookings as $booking)
+                                    @php
+                                        $bPhoto = $booking->lapangan?->foto_url ?? '';
+                                        $bVenue = $booking->lapangan?->venue?->name ?? 'Venue';
+                                        $bField = $booking->lapangan?->nama ?? 'Lapangan';
+                                        $bSport = $booking->lapangan?->jenis ?? 'Olahraga';
+                                        $bDate = $booking->booking_date?->translatedFormat('d M Y');
+                                        $bTime = substr((string) $booking->start_time, 0, 5) . ' - ' . substr((string) $booking->end_time, 0, 5);
+                                        $bTotal = (int) $booking->total_price;
+                                        $isSelectedBooking = (string) old('booking_id') === (string) $booking->id;
+                                    @endphp
+                                    <button type="button" class="omx-booking-pick {{ $isSelectedBooking ? 'is-selected' : '' }}" data-booking-id="{{ $booking->id }}" style="text-align:left;border:1px solid {{ $isSelectedBooking ? '#16a34a' : '#dbe7e1' }};background:{{ $isSelectedBooking ? '#f1fbf6' : '#fff' }};border-radius:14px;padding:12px;display:flex;gap:12px;align-items:center;cursor:pointer;transition:.18s;box-shadow:{{ $isSelectedBooking ? '0 0 0 2px rgba(22,163,74,.12)' : 'none' }}">
+                                        <div style="width:72px;height:72px;border-radius:12px;overflow:hidden;background:#eef5f1;flex-shrink:0;border:1px solid #e3ece7">
+                                            @if($bPhoto)
+                                                <img src="{{ $bPhoto }}" alt="{{ $bField }}" style="width:100%;height:100%;object-fit:cover;display:block">
+                                            @else
+                                                <div style="width:100%;height:100%;display:grid;place-items:center;color:#7a9a8a"><i class="fa-solid fa-futbol"></i></div>
+                                            @endif
+                                        </div>
+                                        <div style="min-width:0;flex:1">
+                                            <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px">
+                                                <div style="min-width:0">
+                                                    <div style="font-weight:800;color:#163f2c;font-size:14px;line-height:1.3">{{ $bField }}</div>
+                                                    <div style="font-size:12px;color:#64748b;margin-top:3px">{{ $bVenue }} ? {{ $bSport }}</div>
+                                                </div>
+                                                <span class="omx-pick-check" style="width:22px;height:22px;border-radius:999px;border:2px solid {{ $isSelectedBooking ? '#16a34a' : '#cfdad4' }};background:{{ $isSelectedBooking ? '#16a34a' : '#fff' }};display:grid;place-items:center;flex-shrink:0;color:#fff;font-size:11px"><i class="fa-solid fa-check" style="opacity:{{ $isSelectedBooking ? '1' : '0' }}"></i></span>
+                                            </div>
+                                            <div style="display:flex;flex-wrap:wrap;gap:8px 12px;margin-top:8px;font-size:12px;color:#5f7268">
+                                                <span><i class="fa-regular fa-calendar" style="color:#168653"></i> {{ $bDate }}</span>
+                                                <span><i class="fa-regular fa-clock" style="color:#168653"></i> {{ $bTime }}</span>
+                                                <span style="font-weight:700;color:#1f6a45">Rp {{ number_format($bTotal, 0, ',', '.') }}</span>
+                                            </div>
+                                        </div>
+                                    </button>
+                                @endforeach
                             </div>
-                            <small id="registrationTypeHint">Individu: 1 orang = 1 slot.</small>
-                        </div>
-                        <div class="full" id="groupHostFields" hidden>
-                            <div class="omx-form-grid" style="gap:12px">
-                                <div><label for="host_team_name">Nama kelompok / tim host</label><input type="text" id="host_team_name" name="host_team_name" maxlength="150" value="{{ old('host_team_name') }}" placeholder="Contoh: Garuda FC"></div>
-                                <div><label for="host_member_count">Jumlah anggota kelompok host</label><input type="number" id="host_member_count" name="host_member_count" min="1" max="1000" value="{{ old('host_member_count', 1) }}"></div>
+                            <small style="display:block;margin-top:10px">Pilih salah satu booking aktif. Hanya booking milik Anda (DP/Lunas, belum lewat) yang bisa dipakai.</small>
+
+                            <div class="omx-preview" id="bookingPreview" hidden style="margin-top:12px">
+                                <div class="full"><small style="color:#7b8c83">VENUE</small><strong id="previewVenue">-</strong></div>
+                                <div><small style="color:#7b8c83">LAPANGAN</small><strong id="previewField">-</strong></div>
+                                <div><small style="color:#7b8c83">CABANG</small><strong id="previewSport">-</strong></div>
+                                <div><small style="color:#7b8c83">JADWAL</small><strong id="previewSchedule">-</strong></div>
+                                <div><small style="color:#7b8c83">TOTAL BOOKING</small><strong id="previewTotal">-</strong></div>
+                                <div class="full"><small style="color:#7b8c83">LOKASI</small><strong id="previewAddress">-</strong></div>
                             </div>
                         </div>
-                        <div class="full"><label for="title">Judul pertandingan</label><input type="text" id="title" name="title" maxlength="255" value="{{ old('title') }}" required placeholder="Contoh: Cari lawan futsal malam ini"></div>
-                        <div><label for="jumlah_pemain" id="capacityLabel">Kapasitas slot pemain</label><input type="number" id="jumlah_pemain" name="jumlah_pemain" min="2" max="99" value="{{ old('jumlah_pemain', 10) }}" required><small id="capacityHint">Termasuk kamu sebagai host.</small></div>
-                        <div><label for="level">Level permainan</label><select id="level" name="level">@foreach(['Santai','Pemula','Menengah','Mahir','Kompetitif'] as $level)<option value="{{ $level }}" {{ old('level') === $level ? 'selected' : '' }}>{{ $level }}</option>@endforeach</select></div>
-                        <div class="full"><label>Biaya bermain</label><div class="omx-cost-box"><div class="omx-mode"><label><input type="radio" name="biaya_mode" value="Gratis" {{ old('biaya_mode', 'Gratis') === 'Gratis' ? 'checked' : '' }}> Gratis</label><label><input type="radio" name="biaya_mode" value="Patungan" {{ old('biaya_mode') === 'Patungan' ? 'checked' : '' }}> Patungan</label></div><div class="omx-cost-input" id="costInput" hidden><label for="biaya_per_pemain">Biaya patungan per pemain</label><input type="number" id="biaya_per_pemain" name="biaya_per_pemain" min="0" max="10000000" value="{{ old('biaya_per_pemain') }}" placeholder="0"><small id="costHint">Otomatis dihitung dari total booking dibagi target pemain.</small></div></div></div>
-                        <div class="full">
-                            <label>Foto open match (opsional)</label>
+
+                        <div style="padding:16px;border:1px solid #e6efea;border-radius:14px;background:#fbfefd">
+                            <div style="font-size:13px;font-weight:800;color:#173b2b;margin-bottom:12px;display:flex;align-items:center;gap:8px"><i class="fa-solid fa-image" style="color:#168653"></i> Foto Card Open Match</div>
                             <div style="display:grid;gap:10px">
-                                <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#334155;margin:0">
-                                    <input type="radio" name="cover_image_source" value="default" {{ old('cover_image_source', 'default') === 'default' ? 'checked' : '' }} style="width:auto">
-                                    Gunakan foto default lapangan dari booking
+                                <label style="display:flex;align-items:flex-start;gap:10px;font-size:13px;font-weight:600;color:#334155;margin:0">
+                                    <input type="radio" name="cover_image_source" value="default" {{ old('cover_image_source', 'default') === 'default' ? 'checked' : '' }} style="width:auto;margin-top:3px">
+                                    <span>Gunakan foto default lapangan/venue <small style="display:block;font-weight:500;color:#6b7c75">Foto mengikuti lapangan dari booking yang dipilih.</small></span>
                                 </label>
-                                <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#334155;margin:0">
-                                    <input type="radio" name="cover_image_source" value="upload" {{ old('cover_image_source') === 'upload' ? 'checked' : '' }} style="width:auto">
-                                    Upload foto sendiri
+                                <label style="display:flex;align-items:flex-start;gap:10px;font-size:13px;font-weight:600;color:#334155;margin:0">
+                                    <input type="radio" name="cover_image_source" value="upload" {{ old('cover_image_source') === 'upload' ? 'checked' : '' }} style="width:auto;margin-top:3px">
+                                    <span>Upload foto sendiri <small style="display:block;font-weight:500;color:#6b7c75">JPG/JPEG/PNG/WEBP, maksimal 3MB.</small></span>
                                 </label>
-                                <div id="coverDefaultWrap" style="padding:10px 12px;border:1px solid #e3ece6;border-radius:10px;background:#f8fcfa">
-                                    <small style="display:block;color:#64748b;margin-bottom:8px">Foto default mengikuti lapangan yang dipilih pada booking.</small>
-                                    <img id="coverDefaultPreview" src="" alt="Preview foto default" style="width:100%;max-width:260px;aspect-ratio:16/9;object-fit:cover;border-radius:10px;border:1px solid #dbe5df;display:none;background:#eef5f0">
+                                <div id="coverDefaultWrap" style="padding:12px;border:1px solid #e3ece6;border-radius:12px;background:#f8fcfa">
+                                    <img id="coverDefaultPreview" src="" alt="Preview foto default" style="width:100%;max-width:320px;aspect-ratio:16/9;object-fit:cover;border-radius:10px;border:1px solid #dbe5df;display:none;background:#eef5f0">
                                     <div id="coverDefaultEmpty" style="font-size:12px;color:#7b8a83">Pilih booking untuk melihat foto default lapangan.</div>
                                     <input type="hidden" name="cover_image_default" id="cover_image_default" value="{{ old('cover_image_default') }}">
                                 </div>
                                 <div id="coverUploadWrap" style="display:none">
-                                    <input type="file" id="cover_image" name="cover_image" accept="image/png,image/jpeg,image/webp">
-                                    <small>JPG/PNG/WEBP, maks 3MB.</small>
+                                    <input type="file" id="cover_image" name="cover_image" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
+                                    <small>Format: JPG/JPEG/PNG/WEBP. Maksimal 3MB. Preview akan muncul sebelum submit.</small>
+                                    <img id="coverUploadPreview" src="" alt="Preview upload" style="width:100%;max-width:320px;aspect-ratio:16/9;object-fit:cover;border-radius:10px;border:1px solid #dbe5df;margin-top:10px;display:none;background:#eef5f0">
                                 </div>
                             </div>
                         </div>
+
+                        <div style="padding:16px;border:1px solid #e6efea;border-radius:14px;background:#fbfefd">
+                            <div style="font-size:13px;font-weight:800;color:#173b2b;margin-bottom:12px;display:flex;align-items:center;gap:8px"><i class="fa-solid fa-users" style="color:#168653"></i> Jenis Pendaftaran</div>
+                            <div class="omx-mode">
+                                <label><input type="radio" name="registration_type" value="Individu" {{ old('registration_type', 'Individu') === 'Individu' ? 'checked' : '' }}> Individu / Cari Pemain</label>
+                                <label><input type="radio" name="registration_type" value="Kelompok" {{ old('registration_type') === 'Kelompok' ? 'checked' : '' }}> Kelompok / Cari Lawan</label>
+                            </div>
+                            <small id="registrationTypeHint" style="display:block;margin-top:8px">Individu: 1 orang = 1 slot.</small>
+                            <div id="groupHostFields" hidden style="margin-top:14px">
+                                <div class="omx-form-grid" style="gap:12px">
+                                    <div><label for="host_team_name">Nama Tim/Kelompok Host <span style="color:#dc2626">*</span></label><input type="text" id="host_team_name" name="host_team_name" maxlength="150" value="{{ old('host_team_name') }}" placeholder="Contoh: Garuda FC"></div>
+                                    <div><label for="host_member_count">Jumlah Anggota Tim Host <span style="color:#dc2626">*</span></label><input type="number" id="host_member_count" name="host_member_count" min="1" max="1000" value="{{ old('host_member_count', 1) }}"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div style="padding:16px;border:1px solid #e6efea;border-radius:14px;background:#fbfefd">
+                            <div style="font-size:13px;font-weight:800;color:#173b2b;margin-bottom:12px;display:flex;align-items:center;gap:8px"><i class="fa-solid fa-futbol" style="color:#168653"></i> Informasi Pertandingan</div>
+                            <div class="omx-form-grid">
+                                <div class="full"><label for="title">Judul Match <span style="color:#dc2626">*</span></label><input type="text" id="title" name="title" maxlength="255" value="{{ old('title') }}" required placeholder="Contoh: Cari pemain futsal malam ini"></div>
+                                <div><label for="jumlah_pemain" id="capacityLabel">Target Total Pemain (termasuk host) <span style="color:#dc2626">*</span></label><input type="number" id="jumlah_pemain" name="jumlah_pemain" min="2" max="99" value="{{ old('jumlah_pemain', 10) }}" required><small id="capacityHint">Termasuk kamu sebagai host. 1 orang = 1 slot.</small></div>
+                                <div><label for="level">Level Permainan</label><select id="level" name="level">@foreach(['Santai','Pemula','Menengah','Mahir','Kompetitif'] as $level)<option value="{{ $level }}" {{ old('level') === $level ? 'selected' : '' }}>{{ $level }}</option>@endforeach</select></div>
+                            </div>
+                        </div>
+
+                        <div style="padding:16px;border:1px solid #e6efea;border-radius:14px;background:#fbfefd">
+                            <div style="font-size:13px;font-weight:800;color:#173b2b;margin-bottom:12px;display:flex;align-items:center;gap:8px"><i class="fa-solid fa-money-bill-wave" style="color:#168653"></i> Biaya Bermain</div>
+                            <div class="omx-cost-box">
+                                <div class="omx-mode">
+                                    <label><input type="radio" name="biaya_mode" value="Gratis" {{ old('biaya_mode', 'Gratis') === 'Gratis' ? 'checked' : '' }}> Gratis</label>
+                                    <label><input type="radio" name="biaya_mode" value="Patungan" {{ old('biaya_mode') === 'Patungan' ? 'checked' : '' }}> Patungan</label>
+                                </div>
+                                <div class="omx-cost-input" id="costInput" hidden>
+                                    <label for="biaya_per_pemain">Biaya per Pemain <span style="color:#dc2626">*</span></label>
+                                    <input type="number" id="biaya_per_pemain" name="biaya_per_pemain" min="1" max="10000000" value="{{ old('biaya_per_pemain') }}" placeholder="Contoh: 50000">
+                                    <small id="costHint">Saran otomatis dihitung dari total booking dibagi target pemain.</small>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div style="padding:16px;border:1px solid #e6efea;border-radius:14px;background:#fbfefd">
+                            <div style="font-size:13px;font-weight:800;color:#173b2b;margin-bottom:12px;display:flex;align-items:center;gap:8px"><i class="fa-solid fa-circle-info" style="color:#168653"></i> Informasi Tambahan</div>
+                            <div class="omx-form-grid">
+                                <div class="full"><label for="contact_phone">WhatsApp Host (opsional)</label><input type="text" id="contact_phone" name="contact_phone" maxlength="30" value="{{ old('contact_phone', $user->phone ?? '') }}" placeholder="Contoh: 628123456789"></div>
+                                <div class="full"><label for="deskripsi">Deskripsi / Aturan (opsional)</label><textarea id="deskripsi" name="deskripsi" rows="4" maxlength="1500" placeholder="Level, aturan, biaya bayar di venue, datang 15 menit lebih awal...">{{ old('deskripsi') }}</textarea></div>
+                            </div>
+                        </div>
                     </div>
-                    <button type="submit" class="omx-btn green" style="margin-top:18px;width:100%"><i class="fa-solid fa-bullhorn"></i> Publikasikan Open Match</button>
+
+                    <button type="submit" class="omx-btn green" id="openMatchSubmitBtn" style="margin-top:18px;width:100%;padding:13px 18px"><i class="fa-solid fa-bullhorn"></i> Publikasikan Open Match</button>
                 </form>
             @endif
         </div>
@@ -206,37 +281,70 @@
             </div>
         </div>
 
+        @php
+            $activeFilterCount = collect([$filters['sport'] ?? '', $filters['date'] ?? '', $filters['status'] ?? ''])->filter(fn($v)=>filled($v))->count();
+        @endphp
         <div class="omx-panel" style="margin-top:0;margin-bottom:20px">
-            <form method="GET" action="{{ route('user.openmatches') }}" class="omx-filters">
-                <div class="omx-field">
-                    <label for="omq">Cari pertandingan / lokasi</label>
-                    <input class="omx-input" id="omq" type="text" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="Nama match, venue, atau lokasi...">
+            <form method="GET" action="{{ route('user.openmatches') }}" id="omFilterForm">
+                <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+                    <div style="flex:1 1 260px;display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #dcece1;border-radius:14px;padding:10px 14px">
+                        <i class="fa-solid fa-magnifying-glass" style="color:#168653"></i>
+                        <input type="text" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="Cari pertandingan / lokasi..." style="border:0;outline:0;width:100%;font:inherit;background:transparent;color:#1b3d2d">
+                    </div>
+                    <button type="button" id="omFilterOpen" class="omx-btn soft" style="position:relative;min-width:48px;justify-content:center" aria-label="Buka filter">
+                        <i class="fa-solid fa-sliders"></i>
+                        @if($activeFilterCount > 0)
+                            <span style="position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:#ef4444;color:#fff;font-size:10px;font-weight:800;display:grid;place-items:center">{{ $activeFilterCount }}</span>
+                        @endif
+                    </button>
+                    <button type="submit" class="omx-btn green"><i class="fa-solid fa-magnifying-glass"></i> Cari</button>
                 </div>
-                <div class="omx-field">
-                    <label for="omsport">Cabang olahraga</label>
-                    <select class="omx-select" id="omsport" name="sport">
-                        <option value="">Semua cabang</option>
-                        @foreach($sports as $sportOption)
-                            <option value="{{ $sportOption }}" @selected(($filters['sport'] ?? '') === $sportOption)>{{ $sportOption }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div class="omx-field">
-                    <label for="omdate">Tanggal</label>
-                    <input class="omx-input" id="omdate" type="date" name="date" value="{{ $filters['date'] ?? '' }}">
-                </div>
-                <div class="omx-field">
-                    <label for="omstatus">Status</label>
-                    <select class="omx-select" id="omstatus" name="status">
-                        <option value="">Semua status</option>
-                        <option value="mencari" @selected(($filters['status'] ?? '') === 'mencari')>Mencari Pemain</option>
-                        <option value="hampir_penuh" @selected(($filters['status'] ?? '') === 'hampir_penuh')>Hampir Penuh</option>
-                        <option value="penuh" @selected(($filters['status'] ?? '') === 'penuh')>Penuh</option>
-                    </select>
-                </div>
-                <div class="omx-filter-actions">
-                    <button type="submit" class="omx-btn green"><i class="fa-solid fa-filter"></i> Filter</button>
-                    <a href="{{ route('user.openmatches') }}" class="omx-btn soft">Reset</a>
+
+                @if($activeFilterCount > 0 || filled($filters['q'] ?? ''))
+                    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px">
+                        @if(filled($filters['sport'] ?? ''))<span class="omx-pill" style="background:#e9f9f1;color:#166534">{{ $filters['sport'] }}</span>@endif
+                        @if(filled($filters['date'] ?? ''))<span class="omx-pill" style="background:#e9f9f1;color:#166534"><i class="fa-regular fa-calendar"></i> {{ $filters['date'] }}</span>@endif
+                        @if(filled($filters['status'] ?? ''))<span class="omx-pill" style="background:#e9f9f1;color:#166534">Status: {{ str_replace('_',' ', $filters['status']) }}</span>@endif
+                        @if($activeFilterCount > 0 || filled($filters['q'] ?? ''))<a href="{{ route('user.openmatches') }}" style="font-size:12px;color:#b23b3b;font-weight:700;text-decoration:none;align-self:center">Reset</a>@endif
+                    </div>
+                @endif
+
+                <div id="omFilterModal" style="display:none;position:fixed;inset:0;z-index:12000">
+                    <div id="omFilterBackdrop" style="position:absolute;inset:0;background:rgba(15,23,42,.45);backdrop-filter:blur(2px)"></div>
+                    <div role="dialog" aria-modal="true" aria-label="Filter open match" style="position:relative;width:min(560px,calc(100vw - 24px));margin:40px auto;background:#fff;border-radius:20px;box-shadow:0 24px 60px rgba(0,0,0,.18);overflow:hidden;max-height:calc(100vh - 80px);display:flex;flex-direction:column">
+                        <div style="display:flex;align-items:center;justify-content:space-between;padding:18px 20px;border-bottom:1px solid #e8f0eb">
+                            <h3 style="margin:0;font-size:18px;color:#143e26"><i class="fa-solid fa-sliders" style="color:#168653"></i> Filter Open Match</h3>
+                            <button type="button" id="omFilterClose" style="width:36px;height:36px;border-radius:10px;border:1px solid #dce5df;background:#fff;cursor:pointer;color:#4b5f54" aria-label="Tutup"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <div style="padding:20px;overflow:auto;display:grid;gap:14px">
+                            <div class="omx-field">
+                                <label for="omsport">Cabang olahraga</label>
+                                <select class="omx-select" id="omsport" name="sport">
+                                    <option value="">Semua cabang</option>
+                                    @foreach($sports as $sportOption)
+                                        <option value="{{ $sportOption }}" @selected(($filters['sport'] ?? '') === $sportOption)>{{ $sportOption }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="omx-field">
+                                <label for="omdate">Tanggal</label>
+                                <input class="omx-input" id="omdate" type="date" name="date" value="{{ $filters['date'] ?? '' }}">
+                            </div>
+                            <div class="omx-field">
+                                <label for="omstatus">Status</label>
+                                <select class="omx-select" id="omstatus" name="status">
+                                    <option value="">Semua status</option>
+                                    <option value="mencari" @selected(($filters['status'] ?? '') === 'mencari')>Mencari Pemain</option>
+                                    <option value="hampir_penuh" @selected(($filters['status'] ?? '') === 'hampir_penuh')>Hampir Penuh</option>
+                                    <option value="penuh" @selected(($filters['status'] ?? '') === 'penuh')>Penuh</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div style="display:flex;gap:10px;justify-content:flex-end;padding:16px 20px;border-top:1px solid #e8f0eb;background:#fbfdfc">
+                            <a href="{{ route('user.openmatches') }}" class="omx-btn soft">Reset</a>
+                            <button type="submit" class="omx-btn green"><i class="fa-solid fa-check"></i> Terapkan</button>
+                        </div>
+                    </div>
                 </div>
             </form>
         </div>
@@ -497,16 +605,149 @@ document.addEventListener('DOMContentLoaded', function () {
         if (groupHostFields) groupHostFields.hidden = !isGroup;
         if (hostTeamName) hostTeamName.required = isGroup;
         if (hostMemberCount) hostMemberCount.required = isGroup;
-        if (capacityLabel) capacityLabel.textContent = isGroup ? 'Kapasitas slot kelompok' : 'Kapasitas slot pemain';
+        if (capacityLabel) capacityLabel.innerHTML = isGroup ? 'Target Total Kelompok/Slot (termasuk host) <span style="color:#dc2626">*</span>' : 'Target Total Pemain (termasuk host) <span style="color:#dc2626">*</span>';
         if (capacityHint) capacityHint.textContent = isGroup ? 'Termasuk kelompok host. 1 kelompok = 1 slot.' : 'Termasuk kamu sebagai host. 1 orang = 1 slot.';
         if (registrationTypeHint) registrationTypeHint.textContent = isGroup ? 'Kelompok: 1 kelompok = 1 slot. Peserta lawan akan mengisi nama kelompok dan jumlah anggota saat bergabung.' : 'Individu: 1 orang = 1 slot. Peserta lawan bergabung sebagai pemain individu.';
+        const titleInput = document.getElementById('title');
+        if (titleInput) titleInput.placeholder = isGroup ? 'Contoh: Cari lawan futsal malam ini' : 'Contoh: Cari pemain futsal malam ini';
         updateSuggestion();
     }
-    if (bookingSelect) bookingSelect.addEventListener('change', updatePreview);
+    // Card picker for booking selection (syncs to hidden select)
+    const bookingPickCards = Array.from(document.querySelectorAll('.omx-booking-pick'));
+    function syncBookingCards() {
+        const selected = bookingSelect ? String(bookingSelect.value || '') : '';
+        bookingPickCards.forEach(function(card){
+            const active = String(card.dataset.bookingId || '') === selected && selected !== '';
+            card.style.borderColor = active ? '#16a34a' : '#dbe7e1';
+            card.style.background = active ? '#f1fbf6' : '#fff';
+            card.style.boxShadow = active ? '0 0 0 2px rgba(22,163,74,.12)' : 'none';
+            const check = card.querySelector('.omx-pick-check');
+            if (check) {
+                check.style.borderColor = active ? '#16a34a' : '#cfdad4';
+                check.style.background = active ? '#16a34a' : '#fff';
+                const icon = check.querySelector('i');
+                if (icon) icon.style.opacity = active ? '1' : '0';
+            }
+        });
+    }
+    bookingPickCards.forEach(function(card){
+        card.addEventListener('click', function(){
+            if (!bookingSelect) return;
+            bookingSelect.value = String(card.dataset.bookingId || '');
+            bookingSelect.dispatchEvent(new Event('change', { bubbles: true }));
+            syncBookingCards();
+        });
+    });
+
+    if (bookingSelect) bookingSelect.addEventListener('change', function(){ updatePreview(); syncBookingCards(); });
     if (playersInput) playersInput.addEventListener('input', function () { updateSuggestion(); });
     modeRadios.forEach(radio => radio.addEventListener('change', updateMode));
     registrationTypeRadios.forEach(radio => radio.addEventListener('change', updateRegistrationType));
-    updatePreview(); updateMode(); updateRegistrationType();
+    const coverSourceRadios = Array.from(document.querySelectorAll('input[name="cover_image_source"]'));
+    const coverDefaultWrap = document.getElementById('coverDefaultWrap');
+    const coverUploadWrap = document.getElementById('coverUploadWrap');
+    const coverDefaultPreview = document.getElementById('coverDefaultPreview');
+    const coverDefaultEmpty = document.getElementById('coverDefaultEmpty');
+    const coverDefaultInput = document.getElementById('cover_image_default');
+    function updateCoverSource() {
+        const checked = coverSourceRadios.find(r => r.checked);
+        const val = checked ? checked.value : 'default';
+        if (coverDefaultWrap) coverDefaultWrap.style.display = val === 'default' ? '' : 'none';
+        if (coverUploadWrap) coverUploadWrap.style.display = val === 'upload' ? '' : 'none';
+    }
+    coverSourceRadios.forEach(function (r) { r.addEventListener('change', updateCoverSource); });
+    updateCoverSource();
+
+    // Preview default image from selected booking (uses option data-photo if available)
+    function updateCoverDefaultFromBooking() {
+        if (!bookingSelect) return;
+        const opt = bookingSelect.options[bookingSelect.selectedIndex];
+        const photo = opt ? (opt.getAttribute('data-photo') || '') : '';
+        if (coverDefaultInput) coverDefaultInput.value = photo;
+        if (photo) {
+            if (coverDefaultPreview) { coverDefaultPreview.src = photo; coverDefaultPreview.style.display = 'block'; }
+            if (coverDefaultEmpty) coverDefaultEmpty.style.display = 'none';
+        } else {
+            if (coverDefaultPreview) { coverDefaultPreview.src = ''; coverDefaultPreview.style.display = 'none'; }
+            if (coverDefaultEmpty) coverDefaultEmpty.style.display = 'block';
+        }
+    }
+    if (bookingSelect) bookingSelect.addEventListener('change', updateCoverDefaultFromBooking);
+    updateCoverDefaultFromBooking();
+
+    // Preview uploaded image
+    const coverImageInput = document.getElementById('cover_image');
+    const coverUploadPreview = document.getElementById('coverUploadPreview');
+    if (coverImageInput) {
+        coverImageInput.addEventListener('change', function () {
+            const file = this.files && this.files[0];
+            if (!file) { if (coverUploadPreview) { coverUploadPreview.style.display='none'; coverUploadPreview.src=''; } return; }
+            const okTypes = ['image/jpeg','image/png','image/webp'];
+            if (!okTypes.includes(file.type)) {
+                alert('Format foto harus JPG, JPEG, PNG, atau WEBP.');
+                this.value = '';
+                if (coverUploadPreview) { coverUploadPreview.style.display='none'; coverUploadPreview.src=''; }
+                return;
+            }
+            if (file.size > 3 * 1024 * 1024) {
+                alert('Ukuran foto maksimal 3MB.');
+                this.value = '';
+                if (coverUploadPreview) { coverUploadPreview.style.display='none'; coverUploadPreview.src=''; }
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = function (e) {
+                if (coverUploadPreview) { coverUploadPreview.src = e.target.result; coverUploadPreview.style.display = 'block'; }
+            };
+            reader.readAsDataURL(file);
+        });
+    }
+
+    // Submit guard + basic frontend validation
+    const openMatchForm = document.getElementById('openMatchForm');
+    const submitBtn = document.getElementById('openMatchSubmitBtn');
+    if (openMatchForm) {
+        openMatchForm.addEventListener('submit', function (e) {
+            if (!bookingSelect || !bookingSelect.value) {
+                e.preventDefault();
+                alert('Pilih booking aktif terlebih dahulu.');
+                document.getElementById('bookingPickerList')?.scrollIntoView({behavior:'smooth', block:'center'});
+                return;
+            }
+            const mode = document.querySelector('input[name="biaya_mode"]:checked')?.value || 'Gratis';
+            const cost = document.getElementById('biaya_per_pemain');
+            if (mode === 'Patungan') {
+                const val = Number(cost?.value || 0);
+                if (!val || val <= 0) { e.preventDefault(); alert('Biaya per pemain wajib diisi dan harus lebih dari 0 untuk mode Patungan.'); cost?.focus(); return; }
+            }
+            const coverSource = document.querySelector('input[name="cover_image_source"]:checked')?.value || 'default';
+            if (coverSource === 'upload') {
+                const f = coverImageInput?.files?.[0];
+                if (f) {
+                    const okTypes = ['image/jpeg','image/png','image/webp'];
+                    if (!okTypes.includes(f.type) || f.size > 3 * 1024 * 1024) { e.preventDefault(); alert('Foto upload harus JPG/JPEG/PNG/WEBP dan maksimal 3MB.'); return; }
+                }
+            }
+            if (submitBtn) { submitBtn.disabled = true; submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Menyimpan...'; }
+        });
+    }
+
+    syncBookingCards(); updatePreview(); updateMode(); updateRegistrationType();
+});
+</script>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const openBtn = document.getElementById('omFilterOpen');
+    const closeBtn = document.getElementById('omFilterClose');
+    const modal = document.getElementById('omFilterModal');
+    const backdrop = document.getElementById('omFilterBackdrop');
+    function openModal(){ if(modal){ modal.style.display='block'; document.body.style.overflow='hidden'; } }
+    function closeModal(){ if(modal){ modal.style.display='none'; document.body.style.overflow=''; } }
+    openBtn && openBtn.addEventListener('click', openModal);
+    closeBtn && closeBtn.addEventListener('click', closeModal);
+    backdrop && backdrop.addEventListener('click', closeModal);
+    document.addEventListener('keydown', function(e){ if(e.key === 'Escape') closeModal(); });
 });
 </script>
 @endsection

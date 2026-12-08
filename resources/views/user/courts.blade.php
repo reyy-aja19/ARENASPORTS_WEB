@@ -11,12 +11,16 @@
 
 @php
     $activeFilterCount = collect([
-        request('jenis'), request('min_price'), request('max_price'), request('date'), request('start_time'),
+        request('jenis'), request('venue'), request('lokasi'), request('min_price'), request('max_price'), request('date'), request('start_time'), request('status'),
     ])->filter(fn ($v) => filled($v))->count();
     $hasActiveFilters = $activeFilterCount > 0 || request('q');
 @endphp
 
 <style>
+.courts-grid.u-cards{display:grid;grid-template-columns:repeat(1,minmax(0,1fr));gap:18px}
+@media(min-width:640px){.courts-grid.u-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:1024px){.courts-grid.u-cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:1400px){.courts-grid.u-cards{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .cf-bar{display:flex;gap:10px;align-items:center;margin-bottom:14px;flex-wrap:wrap}
 .cf-search{flex:1 1 280px;display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #dcece1;border-radius:14px;padding:10px 14px;box-shadow:0 6px 18px rgba(13,81,55,.04)}
 .cf-search i{color:#168653}
@@ -63,11 +67,14 @@
     @if($hasActiveFilters)
         <div class="cf-chip-row">
             @if(request('q')) <span class="cf-chip"><i class="fa-solid fa-magnifying-glass"></i> "{{ request('q') }}"</span> @endif
+            @if(request('venue')) <span class="cf-chip"><i class="fa-solid fa-building"></i> {{ request('venue') }}</span> @endif
+            @if(request('lokasi')) <span class="cf-chip"><i class="fa-solid fa-location-dot"></i> {{ request('lokasi') }}</span> @endif
             @if(request('jenis')) <span class="cf-chip">{{ request('jenis') }}</span> @endif
-            @if(request('min_price') || request('max_price')) <span class="cf-chip">Harga: Rp {{ number_format((int) request('min_price', 0),0,',','.') }} - {{ request('max_price') ? 'Rp '.number_format((int) request('max_price'),0,',','.') : '∞' }}</span> @endif
+            @if(request('status')) <span class="cf-chip">Status: {{ ucfirst(request('status')) }}</span> @endif
+            @if(request('min_price') || request('max_price')) <span class="cf-chip">Harga: Rp {{ number_format((int) request('min_price', 0),0,',','.') }} - {{ request('max_price') ? 'Rp '.number_format((int) request('max_price'),0,',','.') : 'Maks' }}</span> @endif
             @if(request('date')) <span class="cf-chip"><i class="fa-regular fa-calendar"></i> {{ request('date') }}</span> @endif
             @if(request('start_time')) <span class="cf-chip"><i class="fa-regular fa-clock"></i> {{ request('start_time') }} ({{ request('duration', 1) }} jam)</span> @endif
-            @if(request('sort') && request('sort') !== 'newest') <span class="cf-chip"><i class="fa-solid fa-arrow-up-wide-short"></i> {{ request('sort') }}</span> @endif
+            @if(request('sort') && request('sort') !== 'newest') <span class="cf-chip"><i class="fa-solid fa-arrow-up-wide-short"></i> {{ str_replace('_',' ', request('sort')) }}</span> @endif
             <a href="{{ route('user.courts') }}" style="font-size:12px;color:#b23b3b;font-weight:700;text-decoration:none;align-self:center">Reset semua</a>
         </div>
     @endif
@@ -84,6 +91,24 @@
                     <h4><i class="fa-solid fa-filter" style="color:#168653"></i> Filter</h4>
                     <div class="cf-grid">
                         <div class="cf-field">
+                            <label>Venue</label>
+                            <select name="venue">
+                                <option value="">{{ __('Semua venue') }}</option>
+                                @foreach(($venueOptions ?? collect()) as $venueName)
+                                    <option value="{{ $venueName }}" @selected(request('venue') === $venueName)>{{ $venueName }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="cf-field">
+                            <label>Lokasi</label>
+                            <select name="lokasi">
+                                <option value="">{{ __('Semua lokasi') }}</option>
+                                @foreach(($locationOptions ?? collect()) as $loc)
+                                    <option value="{{ $loc }}" @selected(request('lokasi') === $loc)>{{ $loc }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="cf-field">
                             <label>Olahraga</label>
                             <select name="jenis">
                                 <option value="">{{ __('Semua olahraga') }}</option>
@@ -92,30 +117,40 @@
                             </select>
                         </div>
                         <div class="cf-field">
-                            <label>Urutkan</label>
-                            <select name="sort">
-                                <option value="newest" @selected(($sort ?? 'newest') === 'newest')>Terbaru</option>
-                                <option value="nearest" @selected(($sort ?? '') === 'nearest')>Terdekat</option>
-                                <option value="price_asc" @selected(($sort ?? '') === 'price_asc')>Harga termurah</option>
-                                <option value="price_desc" @selected(($sort ?? '') === 'price_desc')>Harga termahal</option>
-                                <option value="rating" @selected(($sort ?? '') === 'rating')>Rating tertinggi</option>
-                                <option value="popular" @selected(($sort ?? '') === 'popular')>Paling populer</option>
+                            <label>Status</label>
+                            <select name="status">
+                                <option value="">{{ __('Semua status') }}</option>
+                                <option value="tersedia" @selected(request('status') === 'tersedia')>Tersedia</option>
+                                <option value="penuh" @selected(request('status') === 'penuh')>Penuh</option>
                             </select>
                         </div>
                         <div class="cf-field">
-                            <label>Harga minimum</label>
+                            <label>Urutkan</label>
+                            <select name="sort">
+                                <option value="newest" @selected(($sort ?? 'newest') === 'newest')>Terbaru</option>
+                                <option value="name_asc" @selected(($sort ?? '') === 'name_asc')>Nama A-Z</option>
+                                <option value="name_desc" @selected(($sort ?? '') === 'name_desc')>Nama Z-A</option>
+                                <option value="price_asc" @selected(($sort ?? '') === 'price_asc')>Harga terendah</option>
+                                <option value="price_desc" @selected(($sort ?? '') === 'price_desc')>Harga tertinggi</option>
+                                <option value="rating" @selected(($sort ?? '') === 'rating')>Rating tertinggi</option>
+                                <option value="popular" @selected(($sort ?? '') === 'popular')>Paling populer</option>
+                                <option value="nearest" @selected(($sort ?? '') === 'nearest')>Terdekat</option>
+                            </select>
+                        </div>
+                        <div class="cf-field">
+                            <label>Harga minimum (per jam)</label>
                             <input type="number" name="min_price" min="0" value="{{ request('min_price') }}" placeholder="Rp 0">
                         </div>
                         <div class="cf-field">
-                            <label>Harga maksimum</label>
+                            <label>Harga maksimum (per jam)</label>
                             <input type="number" name="max_price" min="0" value="{{ request('max_price') }}" placeholder="Rp 500000">
                         </div>
                         <div class="cf-field">
-                            <label>Tanggal main</label>
+                            <label>Tanggal main (opsional)</label>
                             <input type="date" name="date" min="{{ now()->toDateString() }}" value="{{ request('date') }}">
                         </div>
                         <div class="cf-field">
-                            <label>Jam mulai</label>
+                            <label>Jam mulai (opsional)</label>
                             <input type="time" name="start_time" value="{{ request('start_time') }}">
                         </div>
                         <div class="cf-field">
@@ -158,13 +193,17 @@
     </div>
 @endif
 
-<div class="u-cards">
+<div class="u-cards courts-grid">
     @forelse($courts as $court)
         @php
             $courtPhotos = $court->gallery_urls;
-            $rating = $court->reviews_avg_rating ?? $court->rating;
-            $isBookable = $court->is_bookable;
-            $price = $court->effective_price ?? $court->min_price;
+            $rating = $court->avg_rating ?? $court->reviews_avg_rating;
+            $reviewsCount = (int) ($court->reviews_count ?? 0);
+            $isAvailable = (bool) ($court->is_available ?? $court->is_bookable);
+            $availability = $court->availability_status ?? ($isAvailable ? 'Tersedia' : 'Penuh');
+            $price = (int) ($court->effective_price ?? $court->min_price ?? $court->harga ?? 0);
+            $isSlotSearch = !empty($date) && !empty($startTime);
+            $hasRealRating = $reviewsCount > 0 && $rating !== null;
         @endphp
 
         <article class="u-card">
@@ -178,8 +217,11 @@
                             loading="{{ $loop->first ? 'eager' : 'lazy' }}"
                         >
                     @empty
-                        <div class="u-gallery-empty">
-                            <i class="fa-solid fa-futbol"></i>
+                        <div class="u-gallery-empty" style="display:grid;place-items:center;min-height:220px;background:linear-gradient(135deg,#e8f7ef,#f4faf7);color:#6a8a7a">
+                            <div style="text-align:center">
+                                <i class="fa-solid fa-image" style="font-size:34px;display:block;margin-bottom:8px"></i>
+                                <span style="font-size:12px;font-weight:700">Foto belum tersedia</span>
+                            </div>
                         </div>
                     @endforelse
                 </div>
@@ -190,32 +232,33 @@
                     <span class="u-gallery-count"><span data-user-current>1</span> / {{ count($courtPhotos) }}</span>
                 @endif
 
-                <span class="u-tag" style="position:absolute;top:10px;left:10px;background:#ffffffee;color:{{ $isBookable ? '#087747' : '#94600b' }};font-weight:800;font-size:11px;z-index:2">
-                    {{ $court->operational_status ?: 'Beroperasi' }}
+                <span class="u-tag" style="position:absolute;top:10px;left:10px;background:{{ $isAvailable ? '#ecfdf3' : '#fff1f2' }};color:{{ $isAvailable ? '#087747' : '#be123c' }};font-weight:800;font-size:11px;z-index:2;border:1px solid {{ $isAvailable ? '#bde7cf' : '#fecdd3' }}">
+                    <i class="fa-solid {{ $isAvailable ? 'fa-circle-check' : 'fa-circle-xmark' }}"></i> {{ $availability }}
                 </span>
             </div>
 
             <div class="u-card-body">
-                <div class="u-row">
+                <div class="u-row" style="gap:6px;align-items:flex-start">
                     <span class="u-tag">{{ $court->jenis }}</span>
                     @if($court->area_type)
                         <span class="u-tag" style="background:#f2f8f4;color:#29523a">{{ $court->area_type }}</span>
                     @endif
-                    @if($court->floor_type)
-                        <span class="u-tag" style="background:#f2f8f4;color:#29523a">{{ $court->floor_type }}</span>
-                    @endif
-                    <span class="u-meta" style="margin-left:auto">
+                    <span class="u-meta" style="margin-left:auto;white-space:nowrap">
                         <i class="fa-solid fa-star" style="color:#efa927"></i>
-                        {{ $rating ? number_format((float) $rating, 1) : 'Baru' }}
+                        @if($hasRealRating)
+                            {{ number_format((float) $rating, 1) }}
+                            <span style="color:#7a8a82">({{ $reviewsCount }} ulasan)</span>
+                        @else
+                            <span style="color:#7a8a82">Belum ada ulasan</span>
+                        @endif
                     </span>
                 </div>
 
-                <h3 style="margin-top:12px">{{ $court->nama }}</h3>
+                <h3 style="margin-top:12px;margin-bottom:2px">{{ $court->nama }}</h3>
 
                 <div class="u-meta" style="margin-top:8px">
                     <i class="fa-solid fa-building"></i>
                     <span>
-                        {{ __('Venue:') }}
                         @if($court->venue)
                             <a href="{{ route('user.venues.show', $court->venue) }}" style="color:#16a36b;font-weight:700;text-decoration:none;">
                                 {{ $court->venue->name }}
@@ -228,38 +271,50 @@
 
                 <div class="u-meta" style="margin-top:7px">
                     <i class="fa-solid fa-location-dot"></i>
-                    {{ $court->display_location ?: 'Lokasi belum diisi' }}
+                    {{ \Illuminate\Support\Str::limit($court->display_location ?: ($court->venue?->city ?: 'Lokasi belum diisi'), 55) }}
                     @if(isset($court->distance_km) && $court->distance_km !== null)
                         <span class="u-tag" style="margin-left:5px">{{ number_format($court->distance_km, 1) }} km</span>
                     @endif
                 </div>
 
-                @if($court->court_facilities_list)
-                    <div class="u-meta" style="margin-top:7px">
-                        <i class="fa-solid fa-list-check"></i>
-                        {{ Str::limit(implode(', ', $court->court_facilities_list), 80) }}
+                <div class="u-meta" style="margin-top:7px;align-items:flex-start">
+                    <i class="fa-solid fa-list-check" style="margin-top:2px"></i>
+                    <span>{{ !empty($court->court_facilities_list) ? \Illuminate\Support\Str::limit(implode(', ', array_slice($court->court_facilities_list, 0, 4)), 70) : 'Fasilitas belum diisi' }}</span>
+                </div>
+
+                @if($isSlotSearch)
+                    <div class="u-meta" style="margin-top:7px;color:{{ $isAvailable ? '#0f766e' : '#b42318' }}">
+                        <i class="fa-regular fa-calendar-check"></i>
+                        <span>{{ $isAvailable ? 'Tersedia untuk jadwal dipilih' : ($court->availability_reason ?: 'Tidak tersedia untuk jadwal dipilih') }}</span>
                     </div>
                 @endif
 
-                <div class="u-row" style="margin-top:8px;gap:6px">
-                    <span class="u-meta"><i class="fa-solid fa-calendar-check"></i> {{ (int) $court->bookings_count }} booking</span>
+                <div style="margin-top:14px;padding-top:12px;border-top:1px solid #edf2ef;display:flex;align-items:flex-end;justify-content:space-between;gap:10px;flex-wrap:wrap">
+                    <div>
+                        <div class="u-meta" style="font-size:11px;margin-bottom:2px">Mulai dari</div>
+                        <div class="u-price" style="margin-top:0">
+                            Rp {{ number_format((int) $price, 0, ',', '.') }}
+                            <span class="u-meta">/ jam</span>
+                        </div>
+                        @if($isSlotSearch)
+                            <div class="u-meta" style="font-size:11px;margin-top:4px">Estimasi {{ $duration }} jam: Rp {{ number_format((int) $price, 0, ',', '.') }}</div>
+                        @endif
+                    </div>
                 </div>
 
-                <p class="u-meta">{{ Str::limit($court->deskripsi ?? 'Lapangan olahraga tersedia untuk dipesan.', 100) }}</p>
-
-                <div class="u-price">
-                    Rp {{ number_format((int) $price, 0, ',', '.') }}
-                    <span class="u-meta">{{ $date && $startTime ? '/ total ' . $duration . ' jam' : '/ jam' }}</span>
-                </div>
-
-                @if($isBookable)
+                @if($isAvailable)
                     <a class="u-btn" style="display:block;text-align:center;text-decoration:none;margin-top:14px;" href="{{ route('courts.detail', $court) }}">
-                        {{ __('Lihat detail & booking') }}
+                        {{ __('Lihat Detail') }}
                     </a>
                 @else
-                    <span class="u-btn" style="display:block;text-align:center;text-decoration:none;margin-top:14px;background:#e7ece9;color:#6b7b71">
-                        {{ __('Belum dapat dipesan') }}
-                    </span>
+                    <div style="display:grid;gap:8px;margin-top:14px">
+                        <span class="u-btn" style="display:block;text-align:center;text-decoration:none;background:#e7ece9;color:#6b7b71;cursor:default">
+                            {{ __('Penuh / Tidak Tersedia') }}
+                        </span>
+                        <a class="u-btn ghost" style="display:block;text-align:center;text-decoration:none;" href="{{ route('courts.detail', $court) }}">
+                            {{ __('Lihat Detail') }}
+                        </a>
+                    </div>
                 @endif
             </div>
         </article>

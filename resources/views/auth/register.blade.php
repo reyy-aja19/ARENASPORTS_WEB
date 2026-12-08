@@ -123,10 +123,6 @@
 
         </div>
 
-        <div class="u-auth-footnote">
-            &copy; {{ date('Y') }} ArenaSports - Play more, worry less.
-        </div>
-
     </section>
 
     <!-- PANEL KANAN -->
@@ -212,12 +208,9 @@
                 <div class="u-field">
                     <label for="password">{{ __('Password') }}</label>
                     <input id="password" type="password" name="password" placeholder="{{ __('Buat password') }}" required minlength="8" autocomplete="new-password">
-                    <div id="regPasswordHint" style="margin-top:8px;font-size:12px;color:#64748b;display:none;align-items:center;gap:7px;">
+                    <div id="regPasswordHint" style="margin-top:8px;font-size:12px;color:#94a3b8;display:flex;align-items:center;gap:7px;">
                         <i class="fa-solid fa-circle-info"></i>
                         <span>Password minimal 8 karakter.</span>
-                    </div>
-                    <div id="regPasswordError" style="display:none;margin-top:8px;font-size:12px;color:#dc2626;">
-                        <i class="fa-solid fa-circle-exclamation"></i> Password minimal 8 karakter.
                     </div>
                 </div>
 
@@ -282,24 +275,30 @@ document.addEventListener('DOMContentLoaded', function () {
   const form = document.querySelector('form[action="{{ route('register.submit') }}"]');
   const pwd = document.getElementById('password');
   const confirm = document.getElementById('password_confirmation');
-  const pwdErr = document.getElementById('regPasswordError');
   const pwdHint = document.getElementById('regPasswordHint');
   const confirmErr = document.getElementById('regConfirmError');
   function validate() {
     const v = pwd?.value || '';
     const c = confirm?.value || '';
-    const hasValue = v.length > 0;
-    const short = hasValue && v.length < 8;
+    const short = v.length > 0 && v.length < 8;
     if (pwdHint) {
-      pwdHint.style.display = hasValue ? 'flex' : 'none';
-      pwdHint.style.color = short ? '#dc2626' : '#64748b';
+      pwdHint.style.display = 'flex';
+      if (v.length === 0) {
+        pwdHint.style.color = '#94a3b8';
+        pwdHint.innerHTML = '<i class="fa-solid fa-circle-info"></i><span>Password minimal 8 karakter.</span>';
+      } else if (short) {
+        pwdHint.style.color = '#dc2626';
+        pwdHint.innerHTML = '<i class="fa-solid fa-circle-exclamation"></i><span>Password minimal 8 karakter (' + v.length + '/8).</span>';
+      } else {
+        pwdHint.style.color = '#16a34a';
+        pwdHint.innerHTML = '<i class="fa-solid fa-circle-check"></i><span>Password sudah memenuhi syarat.</span>';
+      }
     }
-    if (pwdErr) pwdErr.style.display = short ? 'block' : 'none';
     if (pwd) pwd.style.borderColor = short ? '#dc2626' : '';
     const mismatch = c.length > 0 && v !== c;
     if (confirmErr) confirmErr.style.display = mismatch ? 'block' : 'none';
     if (confirm) confirm.style.borderColor = mismatch ? '#dc2626' : '';
-    return !short && !mismatch;
+    return !(v.length < 8) && !mismatch;
   }
   pwd?.addEventListener('input', validate);
   confirm?.addEventListener('input', validate);
@@ -313,7 +312,6 @@ document.addEventListener('DOMContentLoaded', function () {
   });
 });
 </script>
-@include('layouts.partials.site-footer')
 
 </body>
 </html>

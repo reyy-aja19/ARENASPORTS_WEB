@@ -110,7 +110,7 @@ class MidtransController extends Controller
             ],
             'expiry' => [
                 'unit' => 'minutes',
-                'duration' => 5,
+                'duration' => 15,
             ],
             'item_details' => [[
                 'id' => 'booking-' . $booking->id,
@@ -148,6 +148,7 @@ class MidtransController extends Controller
                 $locked->status = 'Menunggu Pembayaran';
                 $locked->midtrans_order_id = $orderId;
                 $locked->snap_token = $snap->token;
+                $locked->expired_at = now()->addMinutes(15);
                 $locked->save();
             }, 3);
 
@@ -284,7 +285,7 @@ class MidtransController extends Controller
             ],
             'expiry' => [
                 'unit' => 'minutes',
-                'duration' => 5,
+                'duration' => 15,
             ],
             'item_details' => [[
                 'id' => 'extension-' . $extension->id,
@@ -322,6 +323,7 @@ class MidtransController extends Controller
                 $locked->status = 'Menunggu Pembayaran';
                 $locked->midtrans_order_id = $orderId;
                 $locked->snap_token = $snap->token;
+                $locked->expired_at = now()->addMinutes(15);
                 $locked->save();
             }, 3);
 
@@ -866,11 +868,30 @@ class MidtransController extends Controller
                 );
             }
 
-            // Callback sukses berulang tidak menambah jam lagi.
+            $normalizeTime = static fn ($value): string => substr(trim((string) $value), 0, 5);
+
+            // Callback sukses berulang / sinkronisasi ulang: jangan tambah jam lagi,
+            // tapi pastikan status payment-extension tersinkron ke lunas.
             if (
                 $extension->status === 'Lunas'
                 && $extension->processed_at !== null
             ) {
+                $payment->midtrans_order_id = $orderId;
+                $payment->transaction_id = $midtransTransactionId;
+                $payment->status = 'Lunas';
+                $payment->paid_at = $payment->paid_at ?? ($extension->processed_at ?? now());
+
+                if (!$payment->reward_points_awarded && (float) $extension->amount > 0) {
+                    $user = User::whereKey($booking->user_id)->lockForUpdate()->first();
+                    if ($user) {
+                        $booking->loadMissing('lapangan');
+                        $venueId = $booking->lapangan?->venue_id ? (int) $booking->lapangan->venue_id : null;
+                        app(\App\Services\PointService::class)->awardBookingPoints($user, $venueId);
+                    }
+                    $payment->reward_points_awarded = true;
+                }
+
+                $payment->save();
                 return;
             }
 
@@ -880,27 +901,37 @@ class MidtransController extends Controller
                 );
             }
 
-            if ($booking->status !== 'Lunas') {
+            if (strtolower((string) $booking->status) !== 'lunas') {
                 throw new RuntimeException(
                     'Booking awal tidak dalam status Lunas.'
                 );
             }
 
+            $bookingEnd = $normalizeTime($booking->end_time);
+            $previousEnd = $normalizeTime($extension->previous_end_time);
+            $newEnd = $normalizeTime($extension->new_end_time);
+
             // Pastikan waktu akhir booking belum berubah.
-            if (
-                substr((string) $booking->end_time, 0, 8)
-                !== substr((string) $extension->previous_end_time, 0, 8)
-            ) {
+            if ($bookingEnd !== $previousEnd) {
                 throw new RuntimeException(
                     'Waktu akhir booking sudah berubah. Perpanjangan perlu diperiksa.'
+                );
+            }
+
+            $bookingEndAt = \Carbon\Carbon::parse(
+                $booking->booking_date?->toDateString() . ' ' . $bookingEnd
+            );
+            if (now()->greaterThanOrEqualTo($bookingEndAt)) {
+                throw new RuntimeException(
+                    'Perpanjangan tidak dapat diterapkan karena waktu booking sudah selesai.'
                 );
             }
 
             // Revalidasi konflik slot sebelum menerapkan perpanjangan.
             $bookingDate = $booking->booking_date?->toDateString();
             $extSlotItems = [];
-            $confCursor = strtotime(substr((string) $extension->previous_end_time, 0, 5));
-            $confEndTs = strtotime(substr((string) $extension->new_end_time, 0, 5));
+            $confCursor = strtotime($previousEnd);
+            $confEndTs = strtotime($newEnd);
             while ($confCursor < $confEndTs) {
                 $s = date('H:i', $confCursor);
                 $e = date('H:i', $confCursor + 3600);
@@ -934,8 +965,10 @@ class MidtransController extends Controller
 
                 $pendingOverlap = BookingExtension::where('status', 'Menunggu')
                     ->where('id', '!=', $extension->id)
-                    ->where('previous_end_time', '<', $slot['end_time'])
-                    ->where('new_end_time', '>', $slot['start_time'])
+                    ->where(function ($query) use ($slot) {
+                        $query->whereRaw("SUBSTR(previous_end_time, 1, 5) < ?", [$slot['end_time']])
+                            ->whereRaw("SUBSTR(new_end_time, 1, 5) > ?", [$slot['start_time']]);
+                    })
                     ->whereHas('booking', function ($query) use ($booking, $bookingDate) {
                         $query->where('lapangan_id', $booking->lapangan_id)
                             ->whereDate('booking_date', $bookingDate)
@@ -951,17 +984,17 @@ class MidtransController extends Controller
             $booking->loadMissing(['slots', 'lapangan.venue']);
             if ($booking->slots->isEmpty()) {
                 $origStart = substr((string) $booking->start_time, 0, 5);
-                $origEnd = substr((string) $extension->previous_end_time, 0, 5);
+                $origEnd = $previousEnd;
                 $cursor = strtotime($origStart);
                 $origEndTs = strtotime($origEnd);
                 $pricing = app(\App\Services\CourtPricingService::class);
-                $bookingDate = $booking->booking_date?->toDateString();
                 while ($cursor < $origEndTs) {
                     $s = date('H:i', $cursor);
                     $e = date('H:i', $cursor + 3600);
                     $slotPrice = (int) ($pricing->quote($booking->lapangan, $bookingDate, $s, 1)['items'][0]['price'] ?? 0);
                     \App\Models\BookingSlot::create([
                         'booking_id' => $booking->id,
+                        'slot_date' => $bookingDate,
                         'start_time' => $s,
                         'end_time' => $e,
                         'price' => $slotPrice,
@@ -971,8 +1004,8 @@ class MidtransController extends Controller
             }
 
             // Buat slot untuk jam perpanjangan.
-            $extCursor = strtotime(substr((string) $extension->previous_end_time, 0, 5));
-            $extEndTs = strtotime(substr((string) $extension->new_end_time, 0, 5));
+            $extCursor = strtotime($previousEnd);
+            $extEndTs = strtotime($newEnd);
             $extHours = max(1, (int) $extension->hours);
             $remainingAmount = (int) $extension->amount;
             for ($i = 0; $i < $extHours && $extCursor < $extEndTs; $i++) {
@@ -982,6 +1015,7 @@ class MidtransController extends Controller
                 $remainingAmount -= $slotPrice;
                 \App\Models\BookingSlot::create([
                     'booking_id' => $booking->id,
+                    'slot_date' => $bookingDate,
                     'start_time' => $s,
                     'end_time' => $e,
                     'price' => max(0, $slotPrice),
@@ -990,7 +1024,7 @@ class MidtransController extends Controller
             }
 
             // Terapkan tambahan durasi.
-            $booking->end_time = $extension->new_end_time;
+            $booking->end_time = $newEnd;
             $booking->hours = (int) $booking->hours
                 + (int) $extension->hours;
             $booking->total_price = (float) $booking->total_price
@@ -1036,7 +1070,7 @@ class MidtransController extends Controller
                 'extension_id' => $extension->id,
                 'payment_id' => $payment->id,
                 'booking_id' => $booking->id,
-                'new_end_time' => $extension->new_end_time,
+                'new_end_time' => $newEnd,
             ]);
         }, 3);
     }
@@ -1076,7 +1110,7 @@ class MidtransController extends Controller
 
                 if ($transactionStatus === 'pending') {
                     if ($extension->status === 'Menunggu') {
-                        $payment->status = 'Menunggu';
+                        $payment->status = 'Menunggu Pembayaran';
                         $payment->save();
                     }
 
@@ -1092,6 +1126,7 @@ class MidtransController extends Controller
                     $payment->save();
 
                     $extension->status = $transactionStatus === 'expire' ? 'Kedaluwarsa' : 'Gagal';
+                    $extension->processed_at = $extension->processed_at ?? now();
                     $extension->save();
 
                     // Booking awal tetap Lunas.
@@ -1148,17 +1183,30 @@ class MidtransController extends Controller
                 true
             )) {
                 if (
-                    in_array($payment->status, ['Gagal', 'Expired'], true)
+                    in_array($payment->status, ['Gagal', 'Expired', 'Kedaluwarsa'], true)
                     && in_array($booking->status, ['Dibatalkan', 'Expired'], true)
                 ) {
                     return;
                 }
 
-                $payment->status = $transactionStatus === 'expire' ? 'Expired' : 'Gagal';
+                $payment->status = $transactionStatus === 'expire' ? 'Kedaluwarsa' : 'Gagal';
                 $payment->save();
 
-                $booking->status = $transactionStatus === 'expire' ? 'Expired' : 'Dibatalkan';
+                $booking->status = 'Dibatalkan';
                 $booking->save();
+
+                // Lepaskan slot agar bisa dipesan user lain (idempotent)
+                try {
+                    if (class_exists(\App\Models\BookingSlot::class)) {
+                        \App\Models\BookingSlot::where('booking_id', $booking->id)->delete();
+                    }
+                } catch (\Throwable $e) {
+                    Log::warning('Gagal melepas booking slot saat pembayaran gagal/expire', [
+                        'booking_id' => $booking->id,
+                        'payment_id' => $payment->id,
+                        'error' => $e->getMessage(),
+                    ]);
+                }
 
                 $user = User::find($booking->user_id);
 

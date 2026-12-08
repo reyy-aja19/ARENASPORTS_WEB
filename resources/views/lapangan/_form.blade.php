@@ -1,6 +1,7 @@
 @php
     $isEdit = isset($court) && $court;
-    $selectedVenueId = old('venue_id', $isEdit ? $court->venue_id : (($venues ?? collect())->first()?->id));
+    $requestedVenueId = request()->integer('venue_id');
+    $selectedVenueId = old('venue_id', $isEdit ? $court->venue_id : ($requestedVenueId ?: (($venues ?? collect())->first()?->id)));
     $selectedOwner = old('owner_admin_id', $isEdit ? $court->owner_admin_id : null);
     $selectedStatus = old('operational_status', $isEdit ? ($court->operational_status ?: 'Beroperasi') : 'Beroperasi');
     $useVenueLocation = old('use_venue_location', $isEdit ? (bool) $court->use_venue_location : true);
@@ -14,6 +15,11 @@
     $oldLabels = old('price_labels');
     $oldStarts = old('price_start_times');
     $oldEnds = old('price_end_times');
+    $returnTo = old('return_to', request('return_to'));
+@endphp
+@if($returnTo)
+    <input type="hidden" name="return_to" value="{{ $returnTo }}">
+@endif
     $oldPrices = old('price_prices');
     $oldDays = old('price_days');
     $defaultCourtFacilities = ['Lampu penerangan','Net / jaring','Papan skor','Kursi penonton','Kotak P3K','Pendingin ruangan','Kipas angin'];
@@ -273,7 +279,7 @@
 </div>
 
 <div style="display:flex; gap:10px; justify-content:flex-end;margin-top:18px">
-    <a class="btn-ui btn-gray" href="{{ route('admin.courts') }}">Batal</a>
+    <a class="btn-ui btn-gray" href="{{ in_array(($returnTo ?? null), ['venue_manage', 'venue_manage_courts'], true) && !empty($selectedVenueId) ? route(($returnTo === 'venue_manage_courts') ? 'admin.venues.manage.courts' : 'admin.venues.manage.show', $selectedVenueId) : route('admin.courts') }}">Batal</a>
     <button class="btn-ui btn-green" type="submit">Simpan Lapangan</button>
 </div>
 

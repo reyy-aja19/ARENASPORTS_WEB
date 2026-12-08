@@ -149,6 +149,18 @@ class AdminController extends Controller
         $courtIds = $this->ownedCourtsQuery($request)->select('id');
         $pendingReviewCount = Review::whereIn('lapangan_id', $courtIds)->whereNull('reply_message')->count();
         $pendingPaymentCount = Payment::whereHas('booking.lapangan', fn ($q) => $q->whereIn('id', $courtIds))->where('status', '!=', 'Lunas')->count();
+        $pendingBookingCount = Booking::whereIn('lapangan_id', $courtIds)
+            ->where(function ($q) {
+                $q->whereIn('status', ['Menunggu', 'Pending'])
+                  ->orWhereHas('payment', fn($p) => $p->whereRaw("LOWER(status) in ('menunggu','pending','menunggu pembayaran','menunggu konfirmasi','unpaid')"));
+            })->count();
+        $isSuperadmin = $this->isSuperadmin($request);
+        $pendingVenueApplicationsCount = $isSuperadmin
+            ? \App\Models\VenueApplication::whereIn('status', ['pending', 'Pending', 'Menunggu', 'menunggu'])->count()
+            : 0;
+        $pendingWithdrawalsCount = $isSuperadmin
+            ? \App\Models\VenueWithdrawal::whereIn('status', ['pending', 'Pending', 'Menunggu', 'menunggu'])->count()
+            : 0;
 
         $dbNotifs = $adminUser ? $adminUser->unreadNotifications()->latest()->take(10)->get()->map(function ($n) {
             return [
@@ -202,12 +214,15 @@ class AdminController extends Controller
             ->values();
 
         $unreadDbCount = $adminUser ? $adminUser->unreadNotifications()->count() : 0;
-        $totalNotificationCount = $pendingReviewCount + $pendingPaymentCount + $unreadDbCount;
+        $totalNotificationCount = $pendingReviewCount + $pendingPaymentCount + $pendingBookingCount + $pendingVenueApplicationsCount + $pendingWithdrawalsCount + $unreadDbCount;
 
         return array_merge([
             'adminUser' => $adminUser,
             'pendingReviewCount' => $pendingReviewCount,
             'pendingPaymentCount' => $pendingPaymentCount,
+            'pendingBookingCount' => $pendingBookingCount,
+            'pendingVenueApplicationsCount' => $pendingVenueApplicationsCount,
+            'pendingWithdrawalsCount' => $pendingWithdrawalsCount,
             'totalNotificationCount' => $totalNotificationCount,
             'notifications' => $notifications,
         ], $extra);
@@ -556,6 +571,132 @@ class AdminController extends Controller
         return view('admin.venue-manage-show', $this->layoutData($request, compact('venue', 'courts')));
     }
 
+    public function venueManageCourts(Request $request, Venue $venue): View
+    {
+        abort_unless($this->isSuperadmin($request), 403);
+
+        $venue->load(['owner', 'lapangans' => fn ($q) => $q->latest()]);
+        $courts = $venue->lapangans;
+
+        return view('admin.venue-manage-courts', $this->layoutData($request, compact('venue', 'courts')));
+    }
+
+    public function venueManageUpdate(Request $request, Venue $venue): RedirectResponse
+    {
+        abort_unless($this->isSuperadmin($request), 403);
+
+        $data = $request->validate([
+            'name' => 'required|string|max:150',
+            'address' => 'required|string|max:1000',
+            'contact_phone' => 'nullable|string|max:30',
+            'description' => 'nullable|string|max:3000',
+            'google_maps_url' => 'nullable|url|max:500',
+            'operating_hours' => 'nullable|string|max:150',
+            'opening_time' => 'nullable|date_format:H:i',
+            'closing_time' => 'nullable|date_format:H:i',
+            'operating_days' => 'nullable|array',
+            'operating_days.*' => 'in:Senin,Selasa,Rabu,Kamis,Jumat,Sabtu,Minggu',
+            'operational_status' => 'required|in:Beroperasi,Tutup Sementara,Tutup Permanen',
+            'sports' => 'required|array|min:1',
+            'sports.*' => 'required|string|max:50',
+            'entity_type' => 'nullable|in:Badan Usaha,Perorangan',
+            'company_name' => 'nullable|string|max:180',
+            'business_type' => 'nullable|string|max:80',
+            'nib' => 'nullable|string|max:100',
+            'company_address' => 'nullable|string|max:1000',
+            'company_phone' => 'nullable|string|max:30',
+            'company_description' => 'nullable|string|max:3000',
+            'city' => 'nullable|string|max:100',
+            'province' => 'nullable|string|max:100',
+            'latitude' => 'nullable|numeric|between:-90,90',
+            'longitude' => 'nullable|numeric|between:-180,180',
+            'facilities' => 'nullable|array|max:30',
+            'facilities.*' => 'string|max:80',
+            'photo' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:5120',
+            'gallery_files' => 'nullable|array|max:20',
+            'gallery_files.*' => 'image|mimes:jpg,jpeg,png,webp|max:5120',
+            'remove_gallery' => 'nullable|array',
+            'remove_gallery.*' => 'string|max:500',
+            'cover_photo' => 'nullable|string|max:500',
+        ]);
+
+        $removeGallery = collect($request->input('remove_gallery', []))
+            ->filter(fn ($item) => is_string($item) && trim($item) !== '')
+            ->map(fn ($item) => ltrim(str_replace('\\', '/', trim($item)), '/'))
+            ->values();
+
+        $gallery = collect(is_array($venue->gallery) ? $venue->gallery : [])
+            ->filter(fn ($item) => is_string($item) && trim($item) !== '')
+            ->map(fn ($item) => ltrim(str_replace('\\', '/', trim($item)), '/'))
+            ->reject(fn ($item) => $removeGallery->contains($item))
+            ->values();
+
+        if (!empty($data['photo'])) {
+            $newPhoto = \App\Services\MediaStorage::storeUploadedFile(
+                $request->file('photo'),
+                'venues',
+                $venue->photo
+            );
+            if ($newPhoto) {
+                $data['photo'] = $newPhoto;
+                $gallery = $gallery->reject(fn ($item) => $item === $newPhoto)->prepend($newPhoto)->values();
+            } else {
+                unset($data['photo']);
+            }
+        }
+
+        $newGallery = [];
+        foreach ($request->file('gallery_files', []) as $file) {
+            $stored = \App\Services\MediaStorage::storeUploadedFile($file, 'venues');
+            if ($stored) {
+                $newGallery[] = $stored;
+            }
+        }
+        if (!empty($newGallery)) {
+            $gallery = $gallery->merge($newGallery)->values();
+        }
+
+        $coverPhoto = ltrim(str_replace('\\', '/', trim((string) $request->input('cover_photo', ''))), '/');
+        if ($coverPhoto !== '' && $gallery->contains($coverPhoto)) {
+            $data['photo'] = $coverPhoto;
+            $gallery = $gallery->reject(fn ($item) => $item === $coverPhoto)->prepend($coverPhoto)->values();
+        } elseif (!empty($data['photo']) && is_string($data['photo'])) {
+            $gallery = $gallery->reject(fn ($item) => $item === $data['photo'])->prepend($data['photo'])->values();
+        } elseif ($gallery->isNotEmpty()) {
+            $data['photo'] = $gallery->first();
+        } else {
+            $data['photo'] = null;
+        }
+
+        if ($removeGallery->isNotEmpty()) {
+            foreach ($removeGallery as $removedPath) {
+                if ($removedPath !== ($data['photo'] ?? null) && !$gallery->contains($removedPath)) {
+                    \App\Services\MediaStorage::delete($removedPath);
+                }
+            }
+        }
+
+        unset($data['gallery_files'], $data['remove_gallery'], $data['cover_photo'], $data['photo_file']);
+        $data['gallery'] = array_values(array_unique($gallery->all()));
+
+        if (!empty($data['opening_time']) && !empty($data['closing_time'])) {
+            $data['operating_hours'] = $data['opening_time'] . ' �?" ' . $data['closing_time'];
+        }
+
+        $venue->update($data);
+
+        $message = 'Profil venue berhasil diperbarui.';
+        if (\App\Services\MediaStorage::$lastError) {
+            $message .= ' Catatan: foto disimpan di server lokal, bukan Cloudinary �?" '
+                . \App\Services\MediaStorage::$lastError
+                . ' Buka menu "Cek Cloudinary" untuk melihat detail.';
+        }
+
+        return redirect()
+            ->route('admin.venues.manage.show', $venue)
+            ->with('success', $message);
+    }
+
     public function venueDelete(Request $request, Venue $venue): RedirectResponse
     {
         abort_unless($this->isSuperadmin($request), 403);
@@ -625,6 +766,13 @@ class AdminController extends Controller
 
         $court = Lapangan::create($data);
         $this->syncCourtPriceRules($court, $request);
+
+        $returnTo = $request->input('return_to');
+        $venueManageId = in_array($returnTo, ['venue_manage', 'venue_manage_courts'], true) ? ($venue?->id ?? $court->venue_id) : null;
+        if ($venueManageId && $this->isSuperadmin($request)) {
+            $route = $returnTo === 'venue_manage_courts' ? 'admin.venues.manage.courts' : 'admin.venues.manage.show';
+            return redirect()->route($route, $venueManageId)->with('success', 'Lapangan berhasil ditambahkan.');
+        }
 
         return redirect()->route('admin.courts')->with('success', 'Lapangan berhasil ditambahkan.');
     }
@@ -705,6 +853,13 @@ class AdminController extends Controller
 
         $lapangan->update($data);
         $this->syncCourtPriceRules($lapangan, $request);
+
+        $returnTo = $request->input('return_to');
+        $venueManageId = in_array($returnTo, ['venue_manage', 'venue_manage_courts'], true) ? ($venue?->id ?? $lapangan->venue_id) : null;
+        if ($venueManageId && $this->isSuperadmin($request)) {
+            $route = $returnTo === 'venue_manage_courts' ? 'admin.venues.manage.courts' : 'admin.venues.manage.show';
+            return redirect()->route($route, $venueManageId)->with('success', 'Lapangan berhasil diperbarui.');
+        }
 
         return redirect()->route('admin.courts')->with('success', 'Lapangan berhasil diperbarui.');
     }
@@ -857,11 +1012,19 @@ class AdminController extends Controller
     public function courtDelete(Request $request, Lapangan $lapangan): RedirectResponse
     {
         $this->ensureCourtAccess($request, $lapangan);
+        $returnTo = $request->input('return_to');
+        $venueManageId = in_array($returnTo, ['venue_manage', 'venue_manage_courts'], true) ? $lapangan->venue_id : null;
         $this->deletePublicUpload($lapangan->foto);
         foreach (($lapangan->foto_gallery ?? []) as $galleryPath) {
             $this->deletePublicUpload($galleryPath);
         }
         $lapangan->delete();
+
+        if ($venueManageId && $this->isSuperadmin($request)) {
+            $route = $returnTo === 'venue_manage_courts' ? 'admin.venues.manage.courts' : 'admin.venues.manage.show';
+            return redirect()->route($route, $venueManageId)->with('success', 'Lapangan berhasil dihapus.');
+        }
+
         return back()->with('success', 'Lapangan berhasil dihapus.');
     }
 
@@ -1119,6 +1282,8 @@ class AdminController extends Controller
             'contact_phone' => ['nullable', 'string', 'max:30'],
             'deskripsi' => ['nullable', 'string'],
             'status' => ['required', 'in:Open,Penuh,Selesai,Dibatalkan'],
+            'cover_image_source' => ['nullable', 'in:default,upload'],
+            'cover_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
         ]);
 
         if (!empty($data['booking_id'])) {
@@ -1141,6 +1306,16 @@ class AdminController extends Controller
         $data['jumlah_bergabung'] = $data['jumlah_bergabung'] ?? 0;
         $data['registration_type'] = $data['registration_type'] ?? 'Individu';
         $data['created_by_admin_id'] = $request->session()->get('admin_user_id');
+
+        $coverSource = $data['cover_image_source'] ?? 'default';
+        if ($coverSource === 'upload' && $request->hasFile('cover_image')) {
+            $data['cover_image'] = \App\Services\MediaStorage::store($request->file('cover_image'), 'open-matches/covers');
+        } else {
+            $lapangan = !empty($data['lapangan_id']) ? \App\Models\Lapangan::find($data['lapangan_id']) : null;
+            $data['cover_image'] = $lapangan?->foto;
+        }
+        unset($data['cover_image_source']);
+
         $match = OpenMatch::create($data);
 
         if (! empty($data['booking_id'])) {
@@ -1189,6 +1364,8 @@ class AdminController extends Controller
             'contact_phone' => ['nullable', 'string', 'max:30'],
             'deskripsi' => ['nullable', 'string'],
             'status' => ['required', 'in:Open,Penuh,Selesai,Dibatalkan'],
+            'cover_image_source' => ['nullable', 'in:default,upload'],
+            'cover_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
         ]);
 
         $adminId = (int) $request->session()->get('admin_user_id');
@@ -1216,6 +1393,18 @@ class AdminController extends Controller
 
         $data['jumlah_bergabung'] = $data['jumlah_bergabung'] ?? 0;
         $data['registration_type'] = $data['registration_type'] ?? $openMatch->registration_type ?? 'Individu';
+
+        $coverSource = $data['cover_image_source'] ?? 'keep';
+        if ($coverSource === 'upload' && $request->hasFile('cover_image')) {
+            $data['cover_image'] = \App\Services\MediaStorage::store($request->file('cover_image'), 'open-matches/covers');
+        } elseif ($coverSource === 'default') {
+            $lapangan = !empty($data['lapangan_id']) ? \App\Models\Lapangan::find($data['lapangan_id']) : null;
+            $data['cover_image'] = $lapangan?->foto;
+        } else {
+            unset($data['cover_image']);
+        }
+        unset($data['cover_image_source']);
+
         $openMatch->update($data);
         if (!$wasCancelled && $openMatch->status === 'Dibatalkan') {
             $openMatch->loadMissing('booking.user');
@@ -1641,12 +1830,52 @@ class AdminController extends Controller
             }
         }
 
-        $payments = Payment::with(['user', 'booking.lapangan', 'extension'])
-            ->whereHas('booking.lapangan', fn ($q) => $q->whereIn('id', $ownedCourtIds))
-            ->latest()
-            ->get();
+        $methodFilter = strtolower(trim((string) $request->query('method', '')));
+        $statusFilter = strtolower(trim((string) $request->query('status', '')));
+        $search = trim((string) $request->query('q', ''));
 
-        return view('admin.payments', $this->layoutData($request, compact('payments')));
+        $paymentsQuery = Payment::with(['user', 'booking.lapangan.venue', 'extension'])
+            ->whereHas('booking.lapangan', fn ($q) => $q->whereIn('id', $ownedCourtIds))
+            ->latest();
+
+        if (in_array($methodFilter, ['midtrans', 'tunai', 'cash', 'voucher', 'gratis'], true)) {
+            $methodValues = $methodFilter === 'tunai' ? ['tunai', 'cash'] : [$methodFilter];
+            $paymentsQuery->whereIn(DB::raw('LOWER(method)'), $methodValues);
+        }
+
+        if ($statusFilter !== '') {
+            $statusMap = [
+                'menunggu' => ['menunggu', 'pending', 'menunggu pembayaran'],
+                'menunggu-konfirmasi' => ['menunggu konfirmasi'],
+                'lunas' => ['lunas', 'settlement', 'capture', 'success', 'paid', 'selesai', 'gratis'],
+                'gagal' => ['gagal', 'failed', 'deny', 'cancel', 'ditolak', 'dibatalkan', 'kedaluwarsa', 'expired'],
+            ];
+            $statusValues = $statusMap[$statusFilter] ?? null;
+            if ($statusValues) {
+                $paymentsQuery->whereIn(DB::raw('LOWER(status)'), $statusValues);
+            }
+        }
+
+        if ($search !== '') {
+            $paymentsQuery->where(function ($q) use ($search) {
+                $q->where('id', 'like', "%{$search}%")
+                    ->orWhere('booking_id', 'like', "%{$search}%")
+                    ->orWhere('transaction_id', 'like', "%{$search}%")
+                    ->orWhere('midtrans_order_id', 'like', "%{$search}%")
+                    ->orWhereHas('user', function ($uq) use ($search) {
+                        $uq->where('name', 'like', "%{$search}%");
+                    });
+            });
+        }
+
+        $payments = $paymentsQuery->get();
+        $filters = [
+            'method' => $methodFilter,
+            'status' => $statusFilter,
+            'q' => $search,
+        ];
+
+        return view('admin.payments', $this->layoutData($request, compact('payments', 'filters')));
     }
 
     /** Tampilkan satu struk untuk satu transaksi pembayaran Cash yang sudah lunas. */
@@ -1720,10 +1949,17 @@ class AdminController extends Controller
                     throw new \RuntimeException('Booking awal harus berstatus Lunas sebelum perpanjangan dikonfirmasi.');
                 }
 
-                $prevEnd = substr((string) $extension->previous_end_time, 0, 8);
-                $bookingEnd = substr((string) $booking->end_time, 0, 8);
+                $prevEnd = substr((string) $extension->previous_end_time, 0, 5);
+                $bookingEnd = substr((string) $booking->end_time, 0, 5);
                 if ($bookingEnd !== $prevEnd) {
                     throw new \RuntimeException('Waktu akhir booking sudah berubah. Perpanjangan ini perlu diperiksa ulang.');
+                }
+
+                $bookingEndAt = \Carbon\Carbon::parse(
+                    $booking->booking_date?->toDateString() . ' ' . $bookingEnd
+                );
+                if (now()->greaterThanOrEqualTo($bookingEndAt)) {
+                    throw new \RuntimeException('Perpanjangan tidak dapat dikonfirmasi karena waktu booking sudah selesai.');
                 }
 
                 $bookingDate = $booking->booking_date?->toDateString();
@@ -1943,8 +2179,8 @@ class AdminController extends Controller
         abort_unless($payment->booking, 404);
         $this->ensureBookingAccess($request, $payment->booking);
 
-        if (strtolower((string) $payment->method) === 'cash') {
-            return back()->with('error', 'Pembayaran Cash tidak perlu disinkronkan dari Midtrans.');
+        if (in_array(strtolower((string) $payment->method), ['cash', 'tunai'], true)) {
+            return back()->with('error', 'Pembayaran tunai tidak perlu disinkronkan dari Midtrans.');
         }
 
         try {
@@ -2241,8 +2477,35 @@ class AdminController extends Controller
         $reason = trim((string) ($data['reason'] ?? ''));
         $note = trim((string) ($data['note'] ?? ''));
 
-        DB::transaction(function () use ($booking, $data, $previousEnd, $newEnd, $amount, $request, $slotItems, $bookingDate, $pricing, $lapangan, $isFree, $reason, $note) {
+        try {
+            DB::transaction(function () use ($booking, $data, $previousEnd, $newEnd, $amount, $request, $slotItems, $bookingDate, $pricing, $lapangan, $isFree, $reason, $note) {
+            $lockedBooking = Booking::whereKey($booking->id)->lockForUpdate()->firstOrFail();
+            Lapangan::whereKey($lockedBooking->lapangan_id)->lockForUpdate()->first();
+            $booking = $lockedBooking;
             $adminId = $request->session()->get('admin_user_id');
+
+            if (strtolower((string) $lockedBooking->status) !== 'lunas') {
+                throw new \RuntimeException('Perpanjangan manual hanya bisa dilakukan untuk booking yang sudah Lunas.');
+            }
+
+            $bookingEndAt = \Carbon\Carbon::parse($lockedBooking->booking_date?->toDateString() . ' ' . substr((string) $lockedBooking->end_time, 0, 5));
+            if (now()->greaterThanOrEqualTo($bookingEndAt)) {
+                throw new \RuntimeException('Perpanjangan tidak bisa dilakukan karena waktu booking sudah selesai.');
+            }
+
+            $hasPendingExtension = BookingExtension::where('booking_id', $lockedBooking->id)
+                ->where('status', 'Menunggu')
+                ->lockForUpdate()
+                ->exists();
+            if ($hasPendingExtension) {
+                throw new \RuntimeException('Masih ada pengajuan perpanjangan yang menunggu pembayaran/konfirmasi untuk booking ini.');
+            }
+
+            $conflict = $this->extensionSlotConflict((int) $lockedBooking->lapangan_id, $bookingDate, $slotItems, (int) $lockedBooking->id);
+            if ($conflict) {
+                throw new \RuntimeException($conflict);
+            }
+
             $baseNote = $note !== '' ? $note : ($isFree ? 'Perpanjangan gratis oleh admin.' : 'Perpanjangan tunai manual oleh admin (menunggu konfirmasi pembayaran).');
             if ($isFree && $reason !== '') {
                 $baseNote .= ' Alasan gratis: ' . $reason;
@@ -2338,7 +2601,10 @@ class AdminController extends Controller
                     route('user.bookings', [], false)
                 ));
             }
-        });
+            });
+        } catch (\RuntimeException $e) {
+            return back()->withInput()->with('error', $e->getMessage());
+        }
 
         if ($isFree) {
             return back()->with('success', 'Perpanjangan gratis berhasil diproses. Jam selesai diperbarui ke ' . $newEnd . '.');

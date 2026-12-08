@@ -337,6 +337,13 @@ class BookingController extends BaseApiController
                 ]);
             }
 
+            $bookingStart = Carbon::parse($locked->booking_date->toDateString() . ' ' . substr((string) $locked->start_time, 0, 5));
+            if (now()->greaterThanOrEqualTo($bookingStart)) {
+                throw ValidationException::withMessages([
+                    'hours' => 'Perpanjangan hanya bisa dilakukan sebelum jadwal booking dimulai.',
+                ]);
+            }
+
             $originalPayment = Payment::where('booking_id', $locked->id)
                 ->whereNull('booking_extension_id')
                 ->whereIn(DB::raw('LOWER(status)'), ['lunas', 'selesai', 'settlement', 'capture', 'success'])

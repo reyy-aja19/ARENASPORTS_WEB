@@ -96,6 +96,17 @@ class AppServiceProvider extends ServiceProvider
 
                 $pendingReviewCount = \App\Models\Review::whereIn('lapangan_id', $courtIds)->whereNull('reply_message')->count();
                 $pendingPaymentCount = \App\Models\Payment::whereHas('booking.lapangan', fn ($q) => $q->whereIn('id', $courtIds))->where('status', '!=', 'Lunas')->count();
+                $pendingBookingCount = \App\Models\Booking::whereIn('lapangan_id', $courtIds)
+                    ->where(function ($q) {
+                        $q->whereIn('status', ['Menunggu', 'Pending'])
+                          ->orWhereHas('payment', fn($p) => $p->whereRaw("LOWER(status) in ('menunggu','pending','menunggu pembayaran','menunggu konfirmasi','unpaid')"));
+                    })->count();
+                $pendingVenueApplicationsCount = $isSuperadmin
+                    ? \App\Models\VenueApplication::whereIn('status', ['pending', 'Pending', 'Menunggu', 'menunggu'])->count()
+                    : 0;
+                $pendingWithdrawalsCount = $isSuperadmin
+                    ? \App\Models\VenueWithdrawal::whereIn('status', ['pending', 'Pending', 'Menunggu', 'menunggu'])->count()
+                    : 0;
 
                 $dbNotifs = $adminUser ? $adminUser->unreadNotifications()->latest()->take(10)->get()->map(function ($n) {
                     return [
@@ -122,7 +133,7 @@ class AppServiceProvider extends ServiceProvider
                                 'type' => 'review',
                                 'icon' => 'fa-regular fa-message',
                                 'label' => 'Review belum dibalas',
-                                'meta' => ($review->user?->name ?? 'User') . ' • ' . ($review->lapangan?->nama ?? 'Lapangan') . ' • rating ' . $review->rating . '/5',
+                                'meta' => ($review->user?->name ?? 'User') . ' - ' . ($review->lapangan?->nama ?? 'Lapangan') . ' - rating ' . $review->rating . '/5',
                                 'time' => optional($review->created_at)->diffForHumans(),
                                 'sort_at' => optional($review->created_at)?->timestamp ?? 0,
                                 'url' => route('admin.reviews'),
@@ -138,7 +149,7 @@ class AppServiceProvider extends ServiceProvider
                                 'type' => 'payment',
                                 'icon' => 'fa-solid fa-wallet',
                                 'label' => 'Pembayaran belum diverifikasi',
-                                'meta' => ($payment->user?->name ?? 'User') . ' • ' . ($payment->booking?->lapangan?->nama ?? 'Lapangan'),
+                                'meta' => ($payment->user?->name ?? 'User') . ' - ' . ($payment->booking?->lapangan?->nama ?? 'Lapangan'),
                                 'time' => optional($payment->created_at)->diffForHumans(),
                                 'sort_at' => optional($payment->created_at)?->timestamp ?? 0,
                                 'url' => route('admin.payments'),
@@ -149,10 +160,13 @@ class AppServiceProvider extends ServiceProvider
                     ->values();
 
                 $unreadDbCount = $adminUser ? $adminUser->unreadNotifications()->count() : 0;
-                $totalNotificationCount = $pendingReviewCount + $pendingPaymentCount + $unreadDbCount;
+                $totalNotificationCount = $pendingReviewCount + $pendingPaymentCount + $pendingBookingCount + $pendingVenueApplicationsCount + $pendingWithdrawalsCount + $unreadDbCount;
 
                 $view->with('pendingReviewCount', $pendingReviewCount);
                 $view->with('pendingPaymentCount', $pendingPaymentCount);
+                $view->with('pendingBookingCount', $pendingBookingCount);
+                $view->with('pendingVenueApplicationsCount', $pendingVenueApplicationsCount);
+                $view->with('pendingWithdrawalsCount', $pendingWithdrawalsCount);
                 $view->with('totalNotificationCount', $totalNotificationCount);
                 $view->with('notifications', $notifications);
             }

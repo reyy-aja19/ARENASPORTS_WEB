@@ -81,7 +81,7 @@
         <small style="color:#64748b;display:block;margin-top:8px">Filter ini membantu memilih booking sesuai venue/lapangan yang Anda kelola.</small>
     </form>
 
-    <form id="openMatchForm" class="surface compact-form openmatch-form-mobile" action="{{ route('admin.openmatches.store') }}" method="POST">
+    <form id="openMatchForm" class="surface compact-form openmatch-form-mobile" action="{{ route('admin.openmatches.store') }}" method="POST" enctype="multipart/form-data">
         @csrf
         <h3>Buat Open Match Komunitas</h3>
         <div class="openmatch-form-section">Detail Pertandingan</div>
@@ -136,6 +136,23 @@
                 <small style="color:#64748b;display:block;margin-top:6px;line-height:1.6">Wajib dipilih jika tidak menggunakan booking terkait.</small>
             </div>
         </div>
+        <div class="form-group">
+            <label>Foto Card Open Match</label>
+            <div style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap">
+                <div id="adminOmPreview" style="width:140px;height:96px;border-radius:12px;border:1px dashed #cfe0d6;background:#f7fbf9;display:grid;place-items:center;overflow:hidden;color:#7a8a82;font-size:12px;text-align:center;padding:8px">Preview foto</div>
+                <div style="flex:1;min-width:220px">
+                    <select class="select-ui" name="cover_image_source" id="adminOmCoverSource" style="margin-bottom:8px">
+                        <option value="default">Gunakan foto lapangan (default)</option>
+                        <option value="upload">Upload foto sendiri</option>
+                    </select>
+                    <input class="input-ui" type="file" name="cover_image" id="adminOmCoverInput" accept="image/jpeg,image/png,image/webp">
+                    <small style="color:#64748b;display:block;margin-top:6px;line-height:1.6">JPG/JPEG/PNG/WebP, maks 3MB. Jika tidak upload, sistem pakai foto lapangan/venue.</small>
+                </div>
+            </div>
+        </div>
+        <div class="grid-4">
+            <div class="form-group" style="grid-column:span 2"><label>WhatsApp Host (opsional)</label><input class="input-ui" name="contact_phone" value="{{ old('contact_phone') }}" placeholder="Contoh: 628123456789"></div>
+        </div>
         <div class="form-group"><label>Deskripsi Tambahan</label><textarea class="textarea-ui" name="deskripsi" placeholder="Ketikkan detail lawan, level, aturan main, atau kebutuhan tambahan."></textarea></div>
         <div style="display:flex; justify-content:flex-end;"><button class="btn-ui btn-green"><i class="fa-solid fa-paper-plane"></i> Publikasikan Open Match</button></div>
     </form>
@@ -148,7 +165,13 @@
                 $statusLabels = ['Open' => 'Mencari Pemain', 'Penuh' => 'Penuh', 'Selesai' => 'Selesai', 'Dibatalkan' => 'Dibatalkan'];
             @endphp
             <div class="openmatch-card mobile-match-card" data-search-item data-jenis="{{ $match->jenis }}" data-status="{{ $match->display_status }}">
-                <div class="match-avatar"><i class="fa-solid fa-people-group"></i></div>
+                @if($match->cover_image_url)
+                    <div style="width:100%;aspect-ratio:16/9;border-radius:12px;overflow:hidden;margin-bottom:12px;border:1px solid #e5ece8;background:#f3f7f5">
+                        <img src="{{ $match->cover_image_url }}" alt="{{ $match->title }}" style="width:100%;height:100%;object-fit:cover;display:block">
+                    </div>
+                @else
+                    <div class="match-avatar"><i class="fa-solid fa-people-group"></i></div>
+                @endif
                 <div class="openmatch-card-head">
                     <div>
                         <h3>{{ $match->title }}</h3>
@@ -172,7 +195,7 @@
                 @endif
                 @if($match->deskripsi)<div class="openmatch-desc">{{ $match->deskripsi }}</div>@endif
                 <details class="openmatch-edit"><summary>Edit</summary>
-                    <form action="{{ route('admin.openmatches.update', $match) }}" method="POST" class="openmatch-inline-form">@csrf @method('PUT')
+                    <form action="{{ route('admin.openmatches.update', $match) }}" method="POST" class="openmatch-inline-form" enctype="multipart/form-data">@csrf @method('PUT')
                         <div class="grid-4">
                             <div class="form-group"><label>Judul</label><input class="input-ui" name="title" value="{{ $match->title }}" required></div>
                             <div class="form-group"><label>Jenis</label><select class="select-ui" name="jenis">@foreach(['Futsal','Badminton','Basket','Voli'] as $jenis)<option value="{{ $jenis }}" {{ $match->jenis === $jenis ? 'selected' : '' }}>{{ $jenis }}</option>@endforeach</select></div>
@@ -192,7 +215,21 @@
                             <div class="form-group" style="grid-column:span 2;"><label>Booking Lapangan Terkait (Opsional)</label><select class="select-ui" name="booking_id"><option value="">Tanpa booking terkait</option>@foreach($bookings as $booking)@php $slotLabel = $booking->slots && $booking->slots->count() ? $booking->slots->pluck('start_time')->map(fn($t)=>substr((string)$t,0,5))->implode(', ') : substr((string)$booking->start_time,0,5).'-'.substr((string)$booking->end_time,0,5); @endphp<option value="{{ $booking->id }}" {{ $match->booking_id == $booking->id ? 'selected' : '' }}>#{{ $booking->id }} - {{ $booking->lapangan?->venue?->name ? $booking->lapangan?->venue?->name . ' / ' : '' }}{{ $booking->lapangan?->nama }} - {{ $booking->user?->name }} - {{ optional($booking->booking_date)->format('d M Y') }} ({{ $slotLabel }})</option>@endforeach</select><small style="color:#64748b;display:block;margin-top:4px">Host otomatis dari pemilik booking jika dipilih.</small></div>
                             <div class="form-group" style="grid-column:span 2;"><label>Lapangan (jika tanpa booking)</label><select class="select-ui" name="lapangan_id"><option value="">— Pilih lapangan —</option>@foreach(($courts ?? collect()) as $court)<option value="{{ $court->id }}" {{ (int) ($match->lapangan_id ?? $match->booking?->lapangan_id) === (int) $court->id ? 'selected' : '' }}>{{ $court->venue?->name ? $court->venue->name . ' / ' : '' }}{{ $court->nama }}</option>@endforeach</select></div>
                         </div>
-                        <div class="form-group"><label>Deskripsi</label><textarea class="textarea-ui" name="deskripsi">{{ $match->deskripsi }}</textarea></div>
+                        <div class="form-group" style="grid-column:span 2;">
+                            <label>Foto Card</label>
+                            @if($match->cover_image_url)
+                                <div style="margin-bottom:8px"><img src="{{ $match->cover_image_url }}" alt="Cover" style="width:140px;height:90px;object-fit:cover;border-radius:10px;border:1px solid #dbe7e1"></div>
+                            @endif
+                            <select class="select-ui" name="cover_image_source" style="margin-bottom:8px">
+                                <option value="keep">Pertahankan foto saat ini</option>
+                                <option value="default">Gunakan foto lapangan (default)</option>
+                                <option value="upload">Upload foto baru</option>
+                            </select>
+                            <input class="input-ui" type="file" name="cover_image" accept="image/jpeg,image/png,image/webp">
+                            <small style="color:#64748b;display:block;margin-top:6px">JPG/JPEG/PNG/WebP, maks 3MB.</small>
+                        </div>
+                        <div class="form-group" style="grid-column:span 2"><label>WhatsApp Host</label><input class="input-ui" name="contact_phone" value="{{ $match->contact_phone }}" placeholder="628..."></div>
+                        <div class="form-group" style="grid-column:1/-1"><label>Deskripsi</label><textarea class="textarea-ui" name="deskripsi">{{ $match->deskripsi }}</textarea></div>
                         <div class="btn-row wrap"><button class="btn-ui btn-green" type="submit">Simpan</button></div>
                     </form>
                 </details>
@@ -235,6 +272,24 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     select.addEventListener('change', sync);
     sync();
+});
+</script>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const input = document.getElementById('adminOmCoverInput');
+    const preview = document.getElementById('adminOmPreview');
+    if (input && preview) {
+        input.addEventListener('change', function () {
+            const file = this.files && this.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function (e) {
+                preview.innerHTML = '<img src="' + e.target.result + '" alt="Preview" style="width:100%;height:100%;object-fit:cover">';
+            };
+            reader.readAsDataURL(file);
+        });
+    }
 });
 </script>
 @endsection

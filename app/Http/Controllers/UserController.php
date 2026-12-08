@@ -225,13 +225,16 @@ class UserController extends Controller
 
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:120'],
+            'venue' => ['nullable', 'string', 'max:120'],
+            'lokasi' => ['nullable', 'string', 'max:120'],
             'jenis' => ['nullable', 'in:Futsal,Badminton'],
             'min_price' => ['nullable', 'numeric', 'min:0'],
             'max_price' => ['nullable', 'numeric', 'min:0'],
             'date' => ['nullable', 'date'],
             'start_time' => ['nullable', 'date_format:H:i'],
             'duration' => ['nullable', 'integer', 'min:1', 'max:8'],
-            'sort' => ['nullable', 'in:nearest,price_asc,price_desc,rating,popular,newest'],
+            'status' => ['nullable', 'in:tersedia,penuh'],
+            'sort' => ['nullable', 'in:nearest,price_asc,price_desc,rating,popular,newest,name_asc,name_desc'],
         ]);
 
         $date = $filters['date'] ?? null;
@@ -240,17 +243,20 @@ class UserController extends Controller
         $sort = $filters['sort'] ?? ($date && $startTime ? 'nearest' : 'newest');
 
         $query = Lapangan::with(['venue', 'priceRules'])
-            ->withCount(['bookings' => function ($booking) {
-                $booking->whereIn('status', ['Lunas', 'Selesai']);
-            }])
+            ->withCount([
+                'bookings' => function ($booking) {
+                    $booking->whereIn('status', ['Lunas', 'Selesai']);
+                },
+                'reviews as reviews_count' => function ($review) {
+                    $review->where('is_visible', true);
+                },
+            ])
             ->withAvg(['reviews' => function ($review) {
                 $review->where('is_visible', true);
             }], 'rating')
             ->bookable();
 
-        if ($date && $startTime) {
-            $endTime = Carbon::parse($startTime)->addHours($duration)->format('H:i');
-
+        if ($date) {
             $query->with(['bookings' => function ($booking) use ($date) {
                 $booking->whereDate('booking_date', $date)
                     ->whereIn('status', ['Menunggu', 'DP', 'Lunas'])
@@ -272,6 +278,24 @@ class UserController extends Controller
             });
         }
 
+        if (!empty($filters['venue'])) {
+            $venueTerm = trim((string) $filters['venue']);
+            $query->whereHas('venue', function ($venue) use ($venueTerm) {
+                $venue->where('name', 'like', "%{$venueTerm}%");
+            });
+        }
+
+        if (!empty($filters['lokasi'])) {
+            $lokasiTerm = trim((string) $filters['lokasi']);
+            $query->where(function ($sub) use ($lokasiTerm) {
+                $sub->where('lokasi', 'like', "%{$lokasiTerm}%")
+                    ->orWhereHas('venue', function ($venue) use ($lokasiTerm) {
+                        $venue->where('address', 'like', "%{$lokasiTerm}%")
+                            ->orWhere('city', 'like', "%{$lokasiTerm}%");
+                    });
+            });
+        }
+
         if (!empty($filters['jenis'])) {
             $query->where('jenis', $filters['jenis']);
         }
@@ -282,37 +306,94 @@ class UserController extends Controller
         $userLat = $request->session()->get('user_lat');
         $userLng = $request->session()->get('user_lng');
 
-        $courts = $courts->filter(function (Lapangan $court) use (
-            $pricing,
-            $date,
-            $startTime,
-            $duration
-        ) {
-            if ($date && !$pricing->isOperatingDay($court->venue, $date)) {
-                return false;
-            }
-
-            if ($date && $startTime) {
-                if (!$pricing->withinOperatingHours($court->venue, $startTime, $duration)) {
-                    return false;
-                }
-
-                $endTime = Carbon::parse($startTime)->addHours($duration)->format('H:i');
-
-                foreach (($court->bookings ?? collect()) as $booking) {
-                    if ($booking->start_time < $endTime && $booking->end_time > $startTime) {
-                        return false;
-                    }
-                }
-            }
-
-            return true;
-        })->map(function (Lapangan $court) use ($pricing, $date, $startTime, $duration) {
+        $courts = $courts->map(function (Lapangan $court) use ($pricing, $date, $startTime, $duration) {
             $court->effective_price = ($date && $startTime)
                 ? $pricing->quote($court, $date, $startTime, $duration)['total']
                 : $pricing->minimumPrice($court);
 
+            $isBookable = (bool) $court->is_bookable;
+            $isAvailable = $isBookable;
+            $availabilityLabel = $isBookable ? 'Tersedia' : 'Tidak Tersedia';
+            $availabilityReason = $isBookable ? null : 'Lapangan sedang tidak dapat dipesan.';
+
+            if ($date && !$pricing->isOperatingDay($court->venue, $date)) {
+                $isAvailable = false;
+                $availabilityLabel = 'Penuh';
+                $availabilityReason = 'Venue tidak beroperasi pada tanggal dipilih.';
+            }
+
+            if ($date && $startTime) {
+                $endTime = Carbon::parse($startTime)->addHours($duration)->format('H:i');
+                $withinHours = $pricing->withinOperatingHours($court->venue, $startTime, $duration);
+
+                $hasConflict = false;
+                foreach (($court->bookings ?? collect()) as $booking) {
+                    $bs = substr((string) $booking->start_time, 0, 5);
+                    $be = substr((string) $booking->end_time, 0, 5);
+                    if ($bs < $endTime && $be > $startTime) {
+                        $hasConflict = true;
+                        break;
+                    }
+                }
+
+                if (!$withinHours || $hasConflict) {
+                    $isAvailable = false;
+                    $availabilityLabel = 'Penuh';
+                    $availabilityReason = !$withinHours
+                        ? 'Di luar jam operasional.'
+                        : 'Jadwal pada waktu yang dipilih sudah terisi.';
+                } elseif ($isBookable) {
+                    $isAvailable = true;
+                    $availabilityLabel = 'Tersedia';
+                }
+            } elseif ($date && $isBookable) {
+                // Tanpa jam spesifik: tandai penuh hanya jika tidak ada slot kosong sama sekali di jam operasional.
+                $open = substr((string) ($court->venue?->operating_hours_start ?? '08:00'), 0, 5);
+                $close = substr((string) ($court->venue?->operating_hours_end ?? '23:00'), 0, 5);
+                $cursor = strtotime($open);
+                $closeTs = strtotime($close);
+                $hasFreeSlot = false;
+                while ($cursor !== false && $closeTs !== false && $cursor < $closeTs) {
+                    $s = date('H:i', $cursor);
+                    $e = date('H:i', $cursor + 3600);
+                    $conflict = false;
+                    foreach (($court->bookings ?? collect()) as $booking) {
+                        $bs = substr((string) $booking->start_time, 0, 5);
+                        $be = substr((string) $booking->end_time, 0, 5);
+                        if ($bs < $e && $be > $s) { $conflict = true; break; }
+                    }
+                    if (!$conflict) { $hasFreeSlot = true; break; }
+                    $cursor += 3600;
+                }
+                if (!$hasFreeSlot) {
+                    $isAvailable = false;
+                    $availabilityLabel = 'Penuh';
+                    $availabilityReason = 'Jadwal pada tanggal dipilih sudah penuh.';
+                }
+            }
+
+            $court->availability_status = $availabilityLabel;
+            $court->is_available = $isAvailable;
+            $court->availability_reason = $availabilityReason;
+            $court->reviews_count = (int) ($court->reviews_count ?? 0);
+            $court->avg_rating = $court->reviews_avg_rating !== null ? (float) $court->reviews_avg_rating : null;
+
             return $court;
+        })->filter(function (Lapangan $court) use ($filters, $date, $startTime) {
+            // Jika user mencari slot spesifik, sembunyikan yang tidak bisa dipakai pada slot itu.
+            if ($date && $startTime && !$court->is_available) {
+                // tetap tampilkan untuk filter "penuh" agar informatif
+                if (($filters['status'] ?? '') !== 'penuh') {
+                    return false;
+                }
+            }
+            if (($filters['status'] ?? '') === 'tersedia') {
+                return (bool) $court->is_available;
+            }
+            if (($filters['status'] ?? '') === 'penuh') {
+                return !$court->is_available;
+            }
+            return true;
         });
 
         if (!empty($filters['min_price'])) {
@@ -358,12 +439,30 @@ class UserController extends Controller
             'price_desc' => $courts->sortByDesc('effective_price'),
             'rating' => $courts->sortByDesc(fn ($court) => (float) ($court->reviews_avg_rating ?? 0)),
             'popular' => $courts->sortByDesc('bookings_count'),
+            'name_asc' => $courts->sortBy(fn ($court) => strtolower((string) $court->nama)),
+            'name_desc' => $courts->sortByDesc(fn ($court) => strtolower((string) $court->nama)),
             default => $courts->sortByDesc('created_at'),
         };
 
         $courts = $courts->values();
 
-        return view('user.courts', compact('user', 'courts', 'filters', 'sort', 'date', 'startTime', 'duration'));
+        $venueOptions = \App\Models\Venue::where('status', 'Aktif')
+            ->whereHas('lapangans', fn ($q) => $q->where(function ($inner) {
+                $inner->where('operational_status', 'Beroperasi')->orWhereNull('operational_status');
+            }))
+            ->orderBy('name')
+            ->pluck('name');
+
+        $locationOptions = Lapangan::with('venue')
+            ->bookable()
+            ->get()
+            ->map(fn ($c) => trim((string) ($c->display_location ?: ($c->venue?->city ?? ''))))
+            ->filter()
+            ->unique()
+            ->sort()
+            ->values();
+
+        return view('user.courts', compact('user', 'courts', 'filters', 'sort', 'date', 'startTime', 'duration', 'venueOptions', 'locationOptions'));
     }
 
 public function courtDetail(
@@ -563,12 +662,17 @@ public function courtDetail(
             }
 
             $paymentStatus = ($finalTotal <= 0) ? 'Lunas' : 'Menunggu';
+            $paymentExpiredAt = null;
+            if ($finalTotal > 0) {
+                $paymentExpiredAt = $method === 'Cash' ? now()->addMinutes(60) : now()->addMinutes(15);
+            }
             $payment = Payment::create([
                 'booking_id' => $booking->id,
                 'user_id' => $user->id,
                 'method' => $finalTotal <= 0 ? 'Voucher' : $method,
                 'amount' => $finalTotal,
                 'status' => $paymentStatus,
+                'expired_at' => $paymentExpiredAt,
                 'paid_at' => $finalTotal <= 0 ? now() : null,
                 'transaction_id' => $finalTotal <= 0 ? 'VOUCHER-' . strtoupper(Str::random(8)) : null,
             ]);
@@ -666,8 +770,8 @@ public function courtDetail(
             $effective = strtolower($booking->effective_status);
             $paymentStatus = strtolower((string) ($booking->payment?->status ?? ''));
 
-            if (in_array($effective, ['dibatalkan', 'batal', 'gagal', 'expired'], true)
-                || in_array($paymentStatus, ['gagal', 'failed', 'deny', 'cancel', 'expire', 'expired'], true)) {
+            if (in_array($effective, ['dibatalkan', 'batal', 'gagal', 'expired', 'kedaluwarsa'], true)
+                || in_array($paymentStatus, ['gagal', 'failed', 'deny', 'cancel', 'expire', 'expired', 'kedaluwarsa'], true)) {
                 return 'dibatalkan';
             }
 
@@ -768,6 +872,16 @@ public function courtDetail(
                     ' berhasil dibatalkan.',
                 route('user.bookings', [], false)
             ));
+
+            $locked->loadMissing('lapangan.venue.owner');
+            $venueOwner = $locked->lapangan?->venue?->owner ?? \App\Models\User::find($locked->lapangan?->owner_admin_id ?? 0);
+            if ($venueOwner && (int) $venueOwner->id !== (int) $user->id) {
+                $venueOwner->notify(new ArenaUserNotification(
+                    'Booking Dibatalkan User',
+                    'Booking #' . $locked->id . ' lapangan ' . ($locked->lapangan?->nama ?? '-') . ' pada ' . optional($locked->booking_date)->format('d M Y') . ' dibatalkan oleh user.',
+                    route('admin.bookings', [], false)
+                ));
+            }
         });
 
         return redirect()
@@ -869,12 +983,20 @@ public function courtDetail(
                 ]);
             }
 
+            $bookingStart = \Carbon\Carbon::parse(
+                $lockedBooking->booking_date->toDateString() . ' ' . substr((string) $lockedBooking->start_time, 0, 8)
+            );
             $bookingEnd = \Carbon\Carbon::parse(
                 $lockedBooking->booking_date->toDateString() . ' ' . substr((string) $lockedBooking->end_time, 0, 8)
             );
             if (now()->greaterThanOrEqualTo($bookingEnd)) {
                 throw \Illuminate\Validation\ValidationException::withMessages([
                     'hours' => 'Perpanjangan tidak bisa dilakukan karena waktu booking sudah selesai.',
+                ]);
+            }
+            if (now()->greaterThanOrEqualTo($bookingStart)) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'hours' => 'Perpanjangan hanya bisa dilakukan untuk booking yang belum mulai.',
                 ]);
             }
 
@@ -1010,6 +1132,11 @@ public function courtDetail(
                 $extensionNote = 'Perpanjangan menggunakan voucher gratis jam bermain.';
             }
 
+            $extensionExpiredAt = null;
+            if ($extensionStatus !== 'Lunas') {
+                $extensionExpiredAt = $paymentMethod === 'Tunai' ? now()->addMinutes(60) : now()->addMinutes(15);
+            }
+
             $extension = BookingExtension::create([
                 'booking_id' => $lockedBooking->id,
                 'user_id' => $user->id,
@@ -1020,6 +1147,7 @@ public function courtDetail(
                 'amount' => $amount,
                 'payment_method' => $paymentMethod,
                 'status' => $extensionStatus,
+                'expired_at' => $extensionExpiredAt,
                 'note' => $extensionNote,
                 'processed_at' => $extensionStatus === 'Lunas' ? now() : null,
             ]);
@@ -1035,6 +1163,7 @@ public function courtDetail(
                 'method' => $paymentMethod,
                 'amount' => $amount,
                 'status' => $paymentStatus,
+                'expired_at' => $extensionExpiredAt,
                 'paid_at' => $extensionStatus === 'Lunas' ? now() : null,
                 'transaction_id' => $extensionStatus === 'Lunas' ? 'VOUCHER-EXT-' . strtoupper(Str::random(8)) : null,
                 'reward_points_awarded' => $extensionStatus === 'Lunas',
@@ -1062,6 +1191,16 @@ public function courtDetail(
                     'discount_amount' => $quotedAmount,
                     'status' => 'Terpakai',
                 ]);
+            }
+
+            $lockedBooking->loadMissing('lapangan.venue.owner');
+            $venueOwner = $lockedBooking->lapangan?->venue?->owner ?? \App\Models\User::find($lockedBooking->lapangan?->owner_admin_id ?? 0);
+            if ($venueOwner && (int) $venueOwner->id !== (int) $user->id) {
+                $venueOwner->notify(new ArenaUserNotification(
+                    'Pengajuan Perpanjangan Booking',
+                    'User ' . ($user->name ?? 'User') . ' mengajukan perpanjangan ' . (int)$data['hours'] . ' jam untuk booking #' . $lockedBooking->id . ' (' . ($lockedBooking->lapangan?->nama ?? 'Lapangan') . ').',
+                    route('admin.bookings', [], false)
+                ));
             }
 
             return $extension;
@@ -1507,6 +1646,7 @@ public function courtDetail(
             'biaya_mode' => ['required', 'in:Gratis,Patungan'],
             'biaya_per_pemain' => ['nullable', 'integer', 'min:0', 'max:10000000', 'required_if:biaya_mode,Patungan'],
             'level' => ['nullable', 'string', 'max:50'],
+            'contact_phone' => ['nullable', 'string', 'max:30'],
             'deskripsi' => ['nullable', 'string', 'max:1500'],
             'cover_image_source' => ['nullable', 'in:default,upload'],
             'cover_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
@@ -1580,7 +1720,7 @@ public function courtDetail(
             'cover_image' => $coverImage,
             'biaya_per_pemain' => $biayaPerPemain,
             'level' => $data['level'] ?? null,
-            'contact_phone' => $user->phone,
+            'contact_phone' => $data['contact_phone'] ?? $user->phone,
             'status' => 'Open',
         ]);
 

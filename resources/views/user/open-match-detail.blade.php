@@ -8,7 +8,7 @@
     $host = $openMatch->booking?->user;
     $percent = $openMatch->jumlah_pemain > 0 ? min(100, round(($openMatch->jumlah_bergabung / $openMatch->jumlah_pemain) * 100)) : 0;
     $sortedParticipants = $openMatch->participants->sortBy(fn ($p) => strcasecmp((string) ($p->pivot?->role ?? ''), 'Host') === 0 ? 0 : 1);
-    $banner = $openMatch->resolved_lapangan?->foto ?? null;
+    $banner = $openMatch->cover_image_url ?: ($openMatch->resolved_lapangan?->foto ?? null);
     $remaining = (int) $openMatch->remaining_slots;
     $statusLabel = $openMatch->display_status;
     $statusClass = 'open';
@@ -121,10 +121,10 @@
                 <h2><i class="fa-solid fa-circle-info"></i> Detail Pertandingan</h2>
                 <p class="omd-sub">Informasi lengkap sebelum kamu bergabung ke open match ini.</p>
                 <div class="omd-info">
-                    <div class="omd-info-item"><div class="omd-icon"><i class="fa-solid fa-futbol"></i></div><div><div class="label">Cabang Olahraga</div><div class="value">{{ $openMatch->jenis }}</div><div class="muted">{{ $openMatch->registration_type_label }} ({{ $openMatch->is_group ? '1 kelompok = 1 slot' : '1 pemain = 1 slot' }})</div></div></div>
+                    <div class="omd-info-item"><div class="omd-icon"><i class="fa-solid fa-futbol"></i></div><div><div class="label">Cabang Olahraga</div><div class="value">{{ $openMatch->jenis }}</div><div class="muted">Level: {{ $openMatch->level ?: 'Semua level' }}</div></div></div>
+                    <div class="omd-info-item"><div class="omd-icon"><i class="fa-solid fa-users"></i></div><div><div class="label">Jenis Pendaftaran</div><div class="value">{{ $openMatch->registration_type_label }}</div><div class="muted">{{ $openMatch->is_group ? '1 kelompok = 1 slot' : '1 pemain = 1 slot' }}{{ $openMatch->is_group && $openMatch->host?->pivot?->team_name ? ' ? Host: '.$openMatch->host?->pivot?->team_name : '' }}</div></div></div>
                     <div class="omd-info-item"><div class="omd-icon"><i class="fa-solid fa-location-dot"></i></div><div><div class="label">Lokasi</div><div class="value">{{ $venueName }}</div><div class="muted">{{ $venueAddress }}</div></div></div>
-                    <div class="omd-info-item"><div class="omd-icon"><i class="fa-regular fa-calendar"></i></div><div><div class="label">Tanggal & Jam</div><div class="value">{{ $openMatch->tanggal?->translatedFormat('l, d M Y') ?? '-' }}</div><div class="muted">{{ substr((string) $openMatch->start_time, 0, 5) }} - {{ substr((string) $openMatch->end_time, 0, 5) }} WIB</div></div></div>
-                    <div class="omd-info-item"><div class="omd-icon"><i class="fa-regular fa-clock"></i></div><div><div class="label">Durasi / Level</div><div class="value">{{ $durationMinutes ? ($durationMinutes.' menit') : 'Sesuai jadwal' }}</div><div class="muted">Level: {{ $openMatch->level ?: 'Semua level' }}</div></div></div>
+                    <div class="omd-info-item"><div class="omd-icon"><i class="fa-regular fa-calendar"></i></div><div><div class="label">Tanggal & Jam</div><div class="value">{{ $openMatch->tanggal?->translatedFormat('l, d M Y') ?? '-' }}</div><div class="muted">{{ substr((string) $openMatch->start_time, 0, 5) }} - {{ substr((string) $openMatch->end_time, 0, 5) }} WIB{{ $durationMinutes ? ' ('.$durationMinutes.' menit)' : '' }}</div></div></div>
                 </div>
                 <div class="omd-progress" style="margin-top:14px">
                     <div class="omd-progress-head"><strong>{{ $openMatch->jumlah_bergabung }} dari {{ $openMatch->jumlah_pemain }} slot {{ $openMatch->capacity_label }} terisi</strong><span>{{ $percent }}%</span></div>
@@ -204,10 +204,17 @@
                 <div class="price">{{ $openMatch->is_free ? 'Gratis' : 'Rp ' . number_format((int) $openMatch->biaya_per_pemain, 0, ',', '.') }} @if(! $openMatch->is_free)<small>/ {{ $openMatch->is_group ? 'kelompok' : 'pemain' }}</small>@endif</div>
                 <div style="margin-top:14px">
                     <div class="omd-row"><span>Status</span><strong>{{ $statusLabel }}</strong></div>
+                    <div class="omd-row"><span>Jenis</span><strong>{{ $openMatch->registration_type_label }}</strong></div>
+                    <div class="omd-row"><span>Level</span><strong>{{ $openMatch->level ?: 'Semua level' }}</strong></div>
                     <div class="omd-row"><span>Sisa slot</span><strong>{{ $remaining }} {{ $openMatch->capacity_label }}</strong></div>
-                    <div class="omd-row"><span>Jadwal</span><strong>{{ $openMatch->tanggal?->format('d M Y') ?? '-' }}</strong></div>
-                    <div class="omd-row"><span>Pembayaran</span><strong>{{ $openMatch->is_free ? 'Tidak ada' : 'Ke host/venue (kesepakatan)' }}</strong></div>
+                    <div class="omd-row"><span>Target Slot</span><strong>{{ $openMatch->jumlah_pemain }} {{ $openMatch->capacity_label }}</strong></div>
+                    <div class="omd-row"><span>Jadwal</span><strong>{{ $openMatch->tanggal?->format('d M Y') ?? '-' }}, {{ substr((string) $openMatch->start_time, 0, 5) }}-{{ substr((string) $openMatch->end_time, 0, 5) }}</strong></div>
+                    <div class="omd-row"><span>Pembayaran</span><strong>{{ $openMatch->is_free ? 'Gratis / tidak ada' : 'Patungan ke host' }}</strong></div>
                 </div>
+                @if($openMatch->contact_phone)
+                    @php $wa = preg_replace('/[^0-9]/', '', (string) $openMatch->contact_phone); if (str_starts_with($wa, '0')) $wa = '62' . substr($wa, 1); @endphp
+                    <a href="https://wa.me/{{ $wa }}" target="_blank" rel="noopener" style="margin-top:12px;display:inline-flex;align-items:center;gap:8px;padding:11px 14px;border-radius:12px;background:#ecfdf3;color:#166534;border:1px solid #cfe7d8;text-decoration:none;font-weight:700;font-size:13px"><i class="fa-brands fa-whatsapp"></i> WhatsApp Host</a>
+                @endif
             </section>
 
             <section class="omd-card">

@@ -20,6 +20,7 @@ class Payment extends Model
         'midtrans_order_id',
         'snap_token',
         'status',
+        'expired_at',
         'paid_at',
         'reward_points_awarded',
     ];
@@ -27,6 +28,7 @@ class Payment extends Model
     protected function casts(): array
     {
         return [
+            'expired_at' => 'datetime',
             'paid_at' => 'datetime',
             'reward_points_awarded' => 'boolean',
         ];

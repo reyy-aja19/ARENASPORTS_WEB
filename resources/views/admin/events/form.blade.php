@@ -19,7 +19,7 @@
         </a>
     </div>
 
-    <form method="POST" action="{{ $event->exists ? route('admin.events.update', $event) : route('admin.events.store') }}">
+    <form method="POST" action="{{ $event->exists ? route('admin.events.update', $event) : route('admin.events.store') }}" enctype="multipart/form-data">
         @csrf
         @if($event->exists)
             @method('PUT')
@@ -145,14 +145,17 @@
         </div>
 
         <div class="ef-section">
-            <h4><i class="fa-solid fa-image"></i> Foto Event</h4>
-            <p>Foto akan tampil di card event. Anda bisa upload foto sendiri atau pakai foto default venue.</p>
+            <h4><i class="fa-solid fa-image"></i> Poster / Foto Event</h4>
+            <p>Poster akan tampil di card event. Anda bisa upload poster sendiri, pakai foto venue, ganti, atau hapus poster.</p>
             <div class="ef-grid">
                 <div class="form-group full">
-                    <label class="ef-label">Sumber foto</label>
+                    <label class="ef-label">Sumber poster</label>
                     <div style="display:flex;gap:16px;flex-wrap:wrap">
-                        <label style="display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600"><input type="radio" name="cover_image_source" value="default" {{ old('cover_image_source', 'default') === 'default' ? 'checked' : '' }}> Pakai foto default venue</label>
-                        <label style="display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600"><input type="radio" name="cover_image_source" value="upload" {{ old('cover_image_source') === 'upload' ? 'checked' : '' }}> Upload foto sendiri</label>
+                        <label style="display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600"><input type="radio" name="cover_image_source" value="default" {{ old('cover_image_source', 'default') === 'default' ? 'checked' : '' }}> Pakai foto venue/default</label>
+                        <label style="display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600"><input type="radio" name="cover_image_source" value="upload" {{ old('cover_image_source') === 'upload' ? 'checked' : '' }}> Upload / ganti poster sendiri</label>
+                        @if($event->exists)
+                            <label style="display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#b42318"><input type="radio" name="cover_image_source" value="remove" {{ old('cover_image_source') === 'remove' ? 'checked' : '' }}> Hapus poster</label>
+                        @endif
                     </div>
                 </div>
                 <div class="form-group" id="eventCoverDefaultWrap">
@@ -169,14 +172,17 @@
                     <small class="ef-help">Jika kosong, sistem pakai foto venue yang dipilih.</small>
                 </div>
                 <div class="form-group" id="eventCoverUploadWrap" style="display:none">
-                    <label class="ef-label">Upload foto event</label>
-                    <input class="input-ui" type="file" name="cover_image" accept="image/png,image/jpeg,image/webp">
-                    <small class="ef-help">JPG/PNG/WEBP, maks 3MB.</small>
+                    <label class="ef-label">Upload poster event</label>
+                    <input class="input-ui" type="file" name="cover_image" id="eventCoverInput" accept="image/png,image/jpeg,image/webp,.jpg,.jpeg,.png,.webp">
+                    <small class="ef-help">JPG/JPEG/PNG/WebP, maksimal 2MB.</small>
+                    <div id="eventCoverPreview" style="margin-top:10px;display:none">
+                        <img id="eventCoverPreviewImg" src="" alt="Preview poster" style="width:100%;max-width:320px;aspect-ratio:16/9;object-fit:cover;border-radius:12px;border:1px solid #e3ece6">
+                    </div>
                 </div>
                 @if($event->cover_image_url)
                     <div class="form-group full">
-                        <label class="ef-label">Foto saat ini</label>
-                        <img src="{{ $event->cover_image_url }}" alt="Foto event" style="width:100%;max-width:320px;aspect-ratio:16/9;object-fit:cover;border-radius:12px;border:1px solid #e3ece6">
+                        <label class="ef-label">Poster saat ini</label>
+                        <img src="{{ $event->cover_image_url }}" alt="Poster event" style="width:100%;max-width:320px;aspect-ratio:16/9;object-fit:cover;border-radius:12px;border:1px solid #e3ece6">
                     </div>
                 @endif
             </div>
@@ -225,6 +231,40 @@ document.addEventListener('DOMContentLoaded', function () {
     if (typeSelect) {
         typeSelect.addEventListener('change', syncEventType);
         syncEventType();
+    }
+});
+</script>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const radios = Array.from(document.querySelectorAll('input[name="cover_image_source"]'));
+    const defaultWrap = document.getElementById('eventCoverDefaultWrap');
+    const uploadWrap = document.getElementById('eventCoverUploadWrap');
+    const input = document.getElementById('eventCoverInput');
+    const preview = document.getElementById('eventCoverPreview');
+    const previewImg = document.getElementById('eventCoverPreviewImg');
+
+    function sync() {
+        const checked = radios.find(r => r.checked);
+        const val = checked ? checked.value : 'default';
+        if (defaultWrap) defaultWrap.style.display = val === 'default' ? '' : 'none';
+        if (uploadWrap) uploadWrap.style.display = val === 'upload' ? '' : 'none';
+    }
+
+    radios.forEach(r => r.addEventListener('change', sync));
+    sync();
+
+    if (input && preview && previewImg) {
+        input.addEventListener('change', function () {
+            const file = this.files && this.files[0];
+            if (!file) { preview.style.display = 'none'; return; }
+            const reader = new FileReader();
+            reader.onload = function (e) {
+                previewImg.src = e.target.result;
+                preview.style.display = '';
+            };
+            reader.readAsDataURL(file);
+        });
     }
 });
 </script>

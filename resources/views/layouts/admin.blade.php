@@ -80,8 +80,16 @@
             </a>
 
             @if($isSuperAdmin)
-                <a class="sidebar-link {{ request()->routeIs('admin.venue-applications*') ? 'active' : '' }}" href="{{ route('admin.venue-applications') }}"><span class="menu-icon"><i class="fa-solid fa-store"></i></span><span class="label">Request Admin Venue</span></a>
-                <a class="sidebar-link {{ request()->routeIs('admin.venue-withdrawals*') ? 'active' : '' }}" href="{{ route('admin.venue-withdrawals') }}"><span class="menu-icon"><i class="fa-solid fa-money-bill-transfer"></i></span><span class="label">Penarikan Venue</span></a>
+                <a class="sidebar-link {{ request()->routeIs('admin.venue-applications*') ? 'active' : '' }}" href="{{ route('admin.venue-applications') }}">
+                    <span class="menu-icon"><i class="fa-solid fa-store"></i></span>
+                    <span class="label">Request Admin Venue</span>
+                    @if(($pendingVenueApplicationsCount ?? 0) > 0)<span class="menu-badge">{{ $pendingVenueApplicationsCount }}</span>@endif
+                </a>
+                <a class="sidebar-link {{ request()->routeIs('admin.venue-withdrawals*') ? 'active' : '' }}" href="{{ route('admin.venue-withdrawals') }}">
+                    <span class="menu-icon"><i class="fa-solid fa-money-bill-transfer"></i></span>
+                    <span class="label">Penarikan Venue</span>
+                    @if(($pendingWithdrawalsCount ?? 0) > 0)<span class="menu-badge">{{ $pendingWithdrawalsCount }}</span>@endif
+                </a>
                 <a class="sidebar-link {{ request()->routeIs('admin.users*') ? 'active' : '' }}"
                    href="{{ route('admin.users') }}">
                     <span class="menu-icon"><i class="fa-solid fa-circle-user"></i></span>
@@ -105,11 +113,6 @@
                     <span class="menu-icon"><i class="fa-solid fa-building-circle-check"></i></span>
                     <span class="label">Manajemen Venue</span>
                 </a>
-                <a class="sidebar-link {{ request()->routeIs('admin.venue-profile*') ? 'active' : '' }}"
-                   href="{{ route('admin.venue-profile') }}">
-                    <span class="menu-icon"><i class="fa-solid fa-store"></i></span>
-                    <span class="label">Profil Venue</span>
-                </a>
                 <a class="sidebar-link {{ request()->routeIs('admin.media-check*') ? 'active' : '' }}"
                    href="{{ route('admin.media-check') }}">
                     <span class="menu-icon"><i class="fa-solid fa-cloud"></i></span>
@@ -123,6 +126,9 @@
             <i class="fa-solid fa-calendar-check"></i>
         </span>
         <span class="label">Manajemen Booking</span>
+        @if(($pendingBookingCount ?? 0) > 0)
+            <span class="menu-badge">{{ $pendingBookingCount }}</span>
+        @endif
     </a>
 @endif
 

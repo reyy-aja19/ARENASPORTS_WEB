@@ -148,8 +148,26 @@
                                 <span>-</span>
                             @endif
                         </div>
+                        <div class="va-data"><small>Koordinat</small>
+                            @if(is_numeric($app->latitude) && is_numeric($app->longitude))
+                                <strong>{{ $app->latitude }}, {{ $app->longitude }}</strong>
+                                <div style="margin-top:6px">
+                                    <a href="https://www.google.com/maps?q={{ $app->latitude }},{{ $app->longitude }}" target="_blank" rel="noopener" class="va-doc"><i class="fa-solid fa-location-dot"></i> Buka di Google Maps</a>
+                                </div>
+                            @else
+                                <span>-</span>
+                            @endif
+                        </div>
                         <div class="va-data wide"><small>Deskripsi venue & fasilitas</small><span>{{ $app->description ?: '-' }}</span></div>
                     </div>
+
+                    @if(is_numeric($app->latitude) && is_numeric($app->longitude))
+                        <div style="margin-top:18px">
+                            <p class="va-section-label">Peta Lokasi yang Diajukan</p>
+                            <div id="appMap{{ $app->id }}" style="height:260px;border:1px solid #d5dee7;border-radius:14px;overflow:hidden;background:#f7faf8"></div>
+                            <small style="display:block;margin-top:8px;color:#6b7c75">Marker menunjukkan titik lokasi yang diajukan calon pengelola.</small>
+                        </div>
+                    @endif
 
                     <div style="margin-top:18px">
                         <p class="va-section-label">Dokumen dan foto pendukung</p>
@@ -209,4 +227,29 @@
         <div>{{ $applications->links() }}</div>
     @endif
 </div>
+
+@php
+    $mapApps = collect(method_exists($applications, 'getCollection') ? $applications->getCollection() : $applications)
+        ->filter(fn($a) => is_numeric($a->latitude) && is_numeric($a->longitude))
+        ->map(fn($a) => ['id' => $a->id, 'lat' => (float) $a->latitude, 'lng' => (float) $a->longitude])
+        ->values();
+@endphp
+@if($mapApps->isNotEmpty())
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    if (typeof L === 'undefined') return;
+    const items = @json($mapApps);
+    items.forEach(function(item){
+        const el = document.getElementById('appMap' + item.id);
+        if (!el) return;
+        const map = L.map(el).setView([item.lat, item.lng], 16);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+        L.marker([item.lat, item.lng]).addTo(map);
+        setTimeout(function(){ map.invalidateSize(); }, 150);
+    });
+});
+</script>
+@endif
 @endsection

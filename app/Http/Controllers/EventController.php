@@ -30,8 +30,8 @@ class EventController extends Controller
             'venue_id' => ['nullable', 'integer', 'exists:venues,id'],
             'deskripsi' => ['nullable', 'string', 'max:5000'],
             'status' => ['required', 'in:Publikasi,Draft,Dibatalkan'],
-            'cover_image_source' => ['nullable', 'in:default,upload'],
-            'cover_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
+            'cover_image_source' => ['nullable', 'in:default,upload,remove'],
+            'cover_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'cover_image_default' => ['nullable', 'string', 'max:500'],
         ]);
     }
@@ -39,6 +39,11 @@ class EventController extends Controller
     private function resolveCoverImage(Request $r, ?Event $event = null): ?string
     {
         $source = $r->input('cover_image_source', 'default');
+
+        if ($source === 'remove') {
+            return null;
+        }
+
         if ($source === 'upload' && $r->hasFile('cover_image')) {
             return \App\Services\MediaStorage::store($r->file('cover_image'), 'events/covers');
         }

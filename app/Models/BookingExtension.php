@@ -19,6 +19,7 @@ class BookingExtension extends Model
         'amount',
         'payment_method',
         'status',
+        'expired_at',
         'note',
         'processed_at',
     ];
@@ -27,6 +28,7 @@ class BookingExtension extends Model
     {
         return [
             'amount' => 'decimal:2',
+            'expired_at' => 'datetime',
             'processed_at' => 'datetime',
         ];
     }
