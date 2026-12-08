@@ -831,6 +831,11 @@ Route::middleware([CekLogin::class, 'role:superadmin,venue_admin'])
             'paymentVerify'
         ])->name('payments.verify');
 
+        Route::post('/payments/{payment}/reject', [
+            AdminController::class,
+            'paymentReject'
+        ])->name('payments.reject');
+
         Route::post('/payments/{payment}/sync', [
             AdminController::class,
             'paymentSync'

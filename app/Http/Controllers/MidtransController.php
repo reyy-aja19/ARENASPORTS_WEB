@@ -108,6 +108,10 @@ class MidtransController extends Controller
             'callbacks' => [
                 'finish' => route('user.payments.status', $payment),
             ],
+            'expiry' => [
+                'unit' => 'minutes',
+                'duration' => 5,
+            ],
             'item_details' => [[
                 'id' => 'booking-' . $booking->id,
                 'price' => $amount,
@@ -203,11 +207,23 @@ class MidtransController extends Controller
 
         $booking = Booking::findOrFail($extension->booking_id);
 
+        $bookingStatus = strtolower((string) $booking->status);
+        if (in_array($bookingStatus, ['dibatalkan', 'batal', 'ditolak', 'expired', 'kedaluwarsa', 'selesai', 'gagal'], true)) {
+            abort(409, 'Perpanjangan tidak bisa dibayar karena booking sudah selesai atau dibatalkan.');
+        }
+
         abort_unless(
-            $booking->status === 'Lunas',
+            $bookingStatus === 'lunas',
             409,
             'Booking awal belum lunas atau sudah tidak aktif.'
         );
+
+        $bookingEnd = \Carbon\Carbon::parse(
+            $booking->booking_date->toDateString() . ' ' . substr((string) $booking->end_time, 0, 8)
+        );
+        if (now()->greaterThanOrEqualTo($bookingEnd)) {
+            abort(409, 'Perpanjangan tidak bisa dibayar karena waktu booking sudah selesai.');
+        }
 
         $payment = Payment::where('booking_extension_id', $extension->id)
             ->where('booking_id', $booking->id)
@@ -265,6 +281,10 @@ class MidtransController extends Controller
             ]),
             'callbacks' => [
                 'finish' => route('user.payments.status', $payment),
+            ],
+            'expiry' => [
+                'unit' => 'minutes',
+                'duration' => 5,
             ],
             'item_details' => [[
                 'id' => 'extension-' . $extension->id,
@@ -335,11 +355,10 @@ class MidtransController extends Controller
 
     private function redirectToReceipt(Payment $payment, ?string $message = null): RedirectResponse
     {
-        $payment->loadMissing('booking');
-
-        $redirect = $payment->booking
-            ? redirect()->route('user.bookings.ticket', $payment->booking)
-            : redirect()->route('user.payments.success', $payment);
+        // Selalu arahkan ke halaman status/struk pembayaran terlebih dahulu.
+        // Dari halaman ini user bisa melihat status berhasil/gagal/menunggu,
+        // lalu lanjut ke tiket (jika lunas).
+        $redirect = redirect()->route('user.payments.success', $payment);
 
         return $message ? $redirect->with('success', $message) : $redirect;
     }
@@ -445,7 +464,7 @@ class MidtransController extends Controller
     }
 
     /**
-     * SINKRONISASI STATUS SETELAH POPUP SNAP DITUTUP.
+     * SINKRONISASI STATUS SETELAH POPUP SNAP DITUTUP / HALAMAN STATUS PEMBAYARAN.
      */
     public function paymentStatus(
         Request $request,
@@ -454,10 +473,12 @@ class MidtransController extends Controller
         $this->authorizePayment($request, $payment);
 
         $payment->refresh();
+        $syncError = null;
         if (strtolower((string) $payment->method) === 'midtrans' && ! $this->paymentIsPaid($payment)) {
             try {
-                $this->refreshPaymentFromMidtrans($payment);
+                $this->refreshPaymentFromMidtrans($payment, true);
             } catch (Throwable $e) {
+                $syncError = $e->getMessage();
                 Log::warning('Gagal sinkronisasi status Midtrans saat return.', [
                     'payment_id' => $payment->id,
                     'message' => $e->getMessage(),
@@ -467,24 +488,32 @@ class MidtransController extends Controller
         }
 
         if ($this->paymentIsPaid($payment)) {
-            return $this->redirectToReceipt($payment, 'Pembayaran berhasil diterima.');
+            return redirect()
+                ->route('user.payments.success', $payment)
+                ->with('success', 'Pembayaran berhasil diterima.');
         }
 
-        if (str_starts_with(strtolower((string) $payment->status), 'menunggu')) {
+        $status = strtolower((string) $payment->status);
+        if (in_array($status, ['menunggu', 'pending', 'menunggu pembayaran'], true)) {
+            $message = 'Pembayaran masih menunggu / sedang diproses. Jika Anda sudah membayar (mis. DANA/QRIS), tunggu beberapa saat lalu klik "Cek Status Pembayaran".';
+            if ($syncError && str_contains(strtolower($syncError), "transaction doesn't exist")) {
+                $message .= ' Sistem belum menemukan transaksi ini di Midtrans. Pastikan MIDTRANS Server Key/Mode (Sandbox/Production) sesuai dengan transaksi yang dibuat.';
+            }
+
             return redirect()
-                ->route('user.bookings')
-                ->with(
-                    'success',
-                    'Pembayaran masih diproses/menunggu. Status akan diperbarui otomatis setelah notifikasi Midtrans diterima.'
-                );
+                ->route('user.payments.success', $payment)
+                ->with('warning', $message);
         }
+
+        $label = match ($status) {
+            'kedaluwarsa', 'expired' => 'Pembayaran kedaluwarsa. Silakan buat pembayaran baru.',
+            'gagal', 'deny', 'cancel', 'dibatalkan' => 'Pembayaran gagal atau dibatalkan.',
+            default => 'Pembayaran belum selesai.',
+        };
 
         return redirect()
-            ->route('user.bookings')
-            ->with(
-                'error',
-                'Pembayaran belum selesai atau gagal. Silakan coba lagi.'
-            );
+            ->route('user.payments.success', $payment)
+            ->with('error', $label);
     }
 
     /**

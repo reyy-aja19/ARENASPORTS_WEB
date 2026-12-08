@@ -856,9 +856,25 @@ public function courtDetail(
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            if ($lockedBooking->status !== 'Lunas') {
+            $status = strtolower((string) $lockedBooking->status);
+            if (in_array($status, ['dibatalkan', 'batal', 'ditolak', 'expired', 'kedaluwarsa', 'selesai', 'gagal'], true)) {
                 throw \Illuminate\Validation\ValidationException::withMessages([
-                    'hours' => 'Perpanjangan hanya tersedia untuk booking yang sudah lunas.',
+                    'hours' => 'Perpanjangan tidak bisa dilakukan untuk booking yang sudah selesai atau dibatalkan.',
+                ]);
+            }
+
+            if ($status !== 'lunas') {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'hours' => 'Perpanjangan hanya tersedia untuk booking yang sudah lunas dan masih aktif/belum mulai.',
+                ]);
+            }
+
+            $bookingEnd = \Carbon\Carbon::parse(
+                $lockedBooking->booking_date->toDateString() . ' ' . substr((string) $lockedBooking->end_time, 0, 8)
+            );
+            if (now()->greaterThanOrEqualTo($bookingEnd)) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'hours' => 'Perpanjangan tidak bisa dilakukan karena waktu booking sudah selesai.',
                 ]);
             }
 
@@ -1492,6 +1508,9 @@ public function courtDetail(
             'biaya_per_pemain' => ['nullable', 'integer', 'min:0', 'max:10000000', 'required_if:biaya_mode,Patungan'],
             'level' => ['nullable', 'string', 'max:50'],
             'deskripsi' => ['nullable', 'string', 'max:1500'],
+            'cover_image_source' => ['nullable', 'in:default,upload'],
+            'cover_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
+            'cover_image_default' => ['nullable', 'string', 'max:500'],
         ]);
 
         $booking = Booking::with(['lapangan.venue'])
@@ -1534,6 +1553,19 @@ public function courtDetail(
             $biayaPerPemain = (int) ceil(((int) $booking->total_price) / max(1, (int) $data['jumlah_pemain']));
         }
 
+        $coverImage = null;
+        $coverSource = $data['cover_image_source'] ?? 'default';
+        if ($coverSource === 'upload' && $request->hasFile('cover_image')) {
+            $coverImage = \App\Services\MediaStorage::store($request->file('cover_image'), 'open-matches/covers');
+        } else {
+            $defaultCover = trim((string) ($data['cover_image_default'] ?? ''));
+            if ($defaultCover !== '') {
+                $coverImage = $defaultCover;
+            } else {
+                $coverImage = $booking->lapangan?->foto;
+            }
+        }
+
         $match = OpenMatch::create([
             'booking_id' => $booking->id,
             'title' => $data['title'],
@@ -1545,6 +1577,7 @@ public function courtDetail(
             'jumlah_pemain' => $data['jumlah_pemain'],
             'jumlah_bergabung' => 1,
             'deskripsi' => $data['deskripsi'] ?? null,
+            'cover_image' => $coverImage,
             'biaya_per_pemain' => $biayaPerPemain,
             'level' => $data['level'] ?? null,
             'contact_phone' => $user->phone,

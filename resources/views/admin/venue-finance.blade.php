@@ -41,6 +41,195 @@
         border: 1px solid #f4cccc;
     }
 
+    /* === BANK / E-WALLET PICKER === */
+    .marketplace-form-grid > .bank-field {
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+        font-weight: 700;
+        font-size: 12px;
+        color: #46594e;
+    }
+
+    .bank-picker {
+        position: relative;
+    }
+
+    .bank-picker .bank-picker-control {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-height: 46px;
+        padding: 0 10px 0 12px;
+        border: 1px solid #dce8df;
+        border-radius: 12px;
+        background: #fff;
+        transition: border-color .18s ease, box-shadow .18s ease;
+    }
+
+    .bank-picker .bank-picker-control:focus-within {
+        border-color: #16a34a;
+        box-shadow: 0 0 0 3px rgba(22, 163, 74, .14);
+    }
+
+    .bank-picker .bank-picker-control > i {
+        color: #0f9c40;
+        font-size: 14px;
+        flex: 0 0 auto;
+    }
+
+    .marketplace-form-grid .bank-picker-input {
+        flex: 1;
+        min-width: 0;
+        width: 100%;
+        padding: 12px 0 !important;
+        border: 0 !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        background: transparent !important;
+    }
+
+    .bank-picker-toggle {
+        display: grid;
+        place-items: center;
+        flex: 0 0 auto;
+        width: 28px;
+        height: 28px;
+        border: 0;
+        border-radius: 8px;
+        background: transparent;
+        color: #64748b;
+        cursor: pointer;
+        transition: background .16s ease, color .16s ease;
+    }
+
+    .bank-picker-toggle:hover {
+        background: #f0fdf4;
+        color: #15803d;
+    }
+
+    .bank-picker-toggle i {
+        transition: transform .2s ease;
+    }
+
+    .bank-picker.is-open .bank-picker-toggle i {
+        transform: rotate(180deg);
+    }
+
+    .bank-picker-panel {
+        position: absolute;
+        z-index: 60;
+        top: calc(100% + 6px);
+        right: 0;
+        left: 0;
+        max-height: 300px;
+        overflow-y: auto;
+        padding: 8px;
+        border: 1px solid #dbe7e0;
+        border-radius: 14px;
+        background: #fff;
+        box-shadow: 0 18px 42px rgba(16, 120, 58, .16);
+        opacity: 0;
+        visibility: hidden;
+        transform: translateY(-6px);
+        transition: opacity .16s ease, transform .16s ease, visibility .16s;
+    }
+
+    .bank-picker.is-open .bank-picker-panel {
+        opacity: 1;
+        visibility: visible;
+        transform: translateY(0);
+    }
+
+    .bank-group + .bank-group {
+        margin-top: 6px;
+        padding-top: 6px;
+        border-top: 1px dashed #e6f0e9;
+    }
+
+    .bank-group[hidden] {
+        display: none;
+    }
+
+    .bank-group-label {
+        padding: 6px 10px;
+        color: #94a3a0;
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: .08em;
+        text-transform: uppercase;
+    }
+
+    .bank-option {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        padding: 8px 10px;
+        border: 0;
+        border-radius: 10px;
+        background: transparent;
+        color: #173c26;
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+        transition: background .14s ease;
+    }
+
+    .bank-option[hidden] {
+        display: none;
+    }
+
+    .bank-option:hover,
+    .bank-option.is-active {
+        background: #f0fdf4;
+    }
+
+    .bank-option.is-selected {
+        background: #e8f8ee;
+    }
+
+    .bank-badge {
+        display: grid;
+        place-items: center;
+        flex: 0 0 auto;
+        width: 40px;
+        height: 30px;
+        border-radius: 9px;
+        background: linear-gradient(135deg, #e9f9ef, #d7f2e1);
+        color: #0b7a3b;
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: .02em;
+    }
+
+    .bank-option .bank-name {
+        flex: 1;
+        font-size: 13px;
+        font-weight: 700;
+    }
+
+    .bank-option .bank-check {
+        color: #16a34a;
+        font-size: 12px;
+        opacity: 0;
+    }
+
+    .bank-option.is-selected .bank-check {
+        opacity: 1;
+    }
+
+    .bank-picker-empty {
+        padding: 14px 12px;
+        color: #64748b;
+        font-size: 12px;
+        text-align: center;
+    }
+
+    .bank-picker-empty[hidden] {
+        display: none;
+    }
+
     @media (max-width: 640px) {
         .venue-save-button {
             width: 100%;
@@ -77,7 +266,7 @@
     </div>
 </div>
 
-<div class="panel-card" style="margin-bottom:22px">
+<div class="panel-card" style="margin-bottom:22px;overflow:visible;position:relative;z-index:2">
     <div class="panel-title">Ajukan Penarikan</div>
     <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px;font-size:13px;color:#475569">
         <span>Saldo tersedia: <strong style="color:#15803d">Rp {{ number_format($balance,0,',','.') }}</strong></span>
@@ -91,12 +280,59 @@
             <input type="number" name="amount" min="10000" max="{{ $balance }}" value="{{ old('amount') }}" required>
             <small style="color:#64748b">Minimal Rp 10.000, maksimal sesuai saldo tersedia.</small>
         </label>
-        <label>Bank / E-Wallet
-            <input name="bank_name" list="bank-options" value="{{ old('bank_name', $latestWithdrawal?->bank_name) }}" placeholder="Contoh: BCA / BRI / Mandiri / GoPay / DANA" required>
-            <datalist id="bank-options">
-                <option value="BCA"><option value="BRI"><option value="BNI"><option value="Mandiri"><option value="BSI"><option value="CIMB Niaga"><option value="Permata"><option value="SeaBank"><option value="GoPay"><option value="OVO"><option value="DANA"><option value="ShopeePay">
-            </datalist>
-        </label>
+        <div class="bank-field">
+            <label for="bank_name">Bank / E-Wallet</label>
+            <div class="bank-picker" data-bank-picker>
+                <div class="bank-picker-control">
+                    <i class="fa-solid fa-building-columns"></i>
+                    <input
+                        type="text"
+                        name="bank_name"
+                        id="bank_name"
+                        class="bank-picker-input"
+                        value="{{ old('bank_name', $latestWithdrawal?->bank_name) }}"
+                        placeholder="Pilih atau ketik bank / e-wallet"
+                        autocomplete="off"
+                        role="combobox"
+                        aria-expanded="false"
+                        aria-controls="bank-picker-panel"
+                        aria-autocomplete="list"
+                        required
+                    >
+                    <button type="button" class="bank-picker-toggle" aria-label="Buka pilihan bank atau e-wallet" tabindex="-1">
+                        <i class="fa-solid fa-chevron-down"></i>
+                    </button>
+                </div>
+                <div class="bank-picker-panel" id="bank-picker-panel" role="listbox" aria-label="Pilihan bank atau e-wallet">
+                    @php
+                        $bankGroups = [
+                            'Bank' => ['BCA', 'BRI', 'BNI', 'Mandiri', 'BSI', 'CIMB Niaga', 'Permata', 'Danamon', 'BTN', 'Bank Mega', 'Bank Jago', 'SeaBank', 'Bank Neo Commerce', 'Blu', 'Allo Bank', 'Bank Sinarmas', 'Bank Muamalat', 'OCBC', 'Panin Bank', 'Bank DKI'],
+                            'E-Wallet' => ['GoPay', 'OVO', 'DANA', 'ShopeePay', 'LinkAja', 'Jenius', 'Sakuku'],
+                        ];
+                    @endphp
+                    @foreach($bankGroups as $groupLabel => $banks)
+                        <div class="bank-group">
+                            <div class="bank-group-label">{{ $groupLabel }}</div>
+                            @foreach($banks as $bank)
+                                @php
+                                    $badgeSource = preg_replace('/^Bank\s+/i', '', $bank);
+                                    $badge = strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $badgeSource), 0, 3));
+                                @endphp
+                                <button type="button" class="bank-option" role="option" data-name="{{ $bank }}" aria-selected="false">
+                                    <span class="bank-badge">{{ $badge }}</span>
+                                    <span class="bank-name">{{ $bank }}</span>
+                                    <i class="fa-solid fa-check bank-check"></i>
+                                </button>
+                            @endforeach
+                        </div>
+                    @endforeach
+                    <div class="bank-picker-empty" hidden>
+                        Tidak ada hasil. Kamu tetap bisa mengetik nama bank/e-wallet secara manual.
+                    </div>
+                </div>
+            </div>
+            <small style="color:#64748b">Pilih dari daftar atau ketik manual jika tidak ada.</small>
+        </div>
         <label>Nomor Rekening / Akun
             <input name="account_number" value="{{ old('account_number', $latestWithdrawal?->account_number) }}" placeholder="Masukkan nomor rekening atau akun e-wallet" required>
         </label>
@@ -175,6 +411,178 @@
         @endforelse
     </tbody></table></div>
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('[data-bank-picker]').forEach(function (picker) {
+        var input = picker.querySelector('.bank-picker-input');
+        var toggle = picker.querySelector('.bank-picker-toggle');
+        var panel = picker.querySelector('.bank-picker-panel');
+        var options = Array.prototype.slice.call(panel.querySelectorAll('.bank-option'));
+        var groups = Array.prototype.slice.call(panel.querySelectorAll('.bank-group'));
+        var empty = panel.querySelector('.bank-picker-empty');
+        var activeIndex = -1;
+
+        function isOpen() {
+            return picker.classList.contains('is-open');
+        }
+
+        function visibleOptions() {
+            return options.filter(function (option) {
+                return !option.hidden;
+            });
+        }
+
+        function syncSelection() {
+            var value = input.value.trim().toLowerCase();
+
+            options.forEach(function (option) {
+                var selected = option.getAttribute('data-name').toLowerCase() === value;
+                option.classList.toggle('is-selected', selected);
+                option.setAttribute('aria-selected', selected ? 'true' : 'false');
+            });
+        }
+
+        function setActive(index) {
+            var visible = visibleOptions();
+            options.forEach(function (option) {
+                option.classList.remove('is-active');
+            });
+
+            activeIndex = index;
+            var active = visible[index];
+
+            if (active) {
+                active.classList.add('is-active');
+                if (typeof active.scrollIntoView === 'function') {
+                    active.scrollIntoView({ block: 'nearest' });
+                }
+            }
+        }
+
+        function applyFilter() {
+            var query = input.value.trim().toLowerCase();
+            var count = 0;
+
+            options.forEach(function (option) {
+                var match = query === '' || option.getAttribute('data-name').toLowerCase().indexOf(query) !== -1;
+                option.hidden = !match;
+                if (match) {
+                    count++;
+                }
+            });
+
+            groups.forEach(function (group) {
+                group.hidden = group.querySelectorAll('.bank-option:not([hidden])').length === 0;
+            });
+
+            empty.hidden = count > 0;
+            setActive(-1);
+            syncSelection();
+        }
+
+        function open() {
+            picker.classList.add('is-open');
+            input.setAttribute('aria-expanded', 'true');
+            applyFilter();
+        }
+
+        function close() {
+            picker.classList.remove('is-open');
+            input.setAttribute('aria-expanded', 'false');
+            setActive(-1);
+        }
+
+        function choose(option) {
+            input.value = option.getAttribute('data-name');
+            syncSelection();
+            close();
+            input.focus();
+        }
+
+        toggle.addEventListener('click', function (event) {
+            event.preventDefault();
+            if (isOpen()) {
+                close();
+            } else {
+                open();
+                input.focus();
+            }
+        });
+
+        input.addEventListener('focus', function () {
+            if (!isOpen()) {
+                open();
+            }
+        });
+
+        input.addEventListener('click', function () {
+            if (!isOpen()) {
+                open();
+            }
+        });
+
+        input.addEventListener('input', function () {
+            if (!isOpen()) {
+                open();
+            } else {
+                applyFilter();
+            }
+        });
+
+        input.addEventListener('keydown', function (event) {
+            if (!isOpen() && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+                event.preventDefault();
+                open();
+                return;
+            }
+
+            var visible = visibleOptions();
+
+            if (event.key === 'ArrowDown') {
+                event.preventDefault();
+                setActive(activeIndex + 1 >= visible.length ? 0 : activeIndex + 1);
+            } else if (event.key === 'ArrowUp') {
+                event.preventDefault();
+                setActive(activeIndex - 1 < 0 ? visible.length - 1 : activeIndex - 1);
+            } else if (event.key === 'Enter') {
+                if (isOpen() && activeIndex >= 0 && visible[activeIndex]) {
+                    event.preventDefault();
+                    choose(visible[activeIndex]);
+                }
+            } else if (event.key === 'Escape') {
+                close();
+            } else if (event.key === 'Tab') {
+                close();
+            }
+        });
+
+        options.forEach(function (option) {
+            option.addEventListener('mousedown', function (event) {
+                event.preventDefault();
+            });
+            option.addEventListener('click', function () {
+                choose(option);
+            });
+        });
+
+        document.addEventListener('click', function (event) {
+            if (!picker.contains(event.target)) {
+                close();
+            }
+        });
+
+        document.addEventListener('keydown', function (event) {
+            if (event.key === 'Escape' && isOpen()) {
+                close();
+            }
+        });
+
+        applyFilter();
+    });
+});
+</script>
+
 @else
     <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:60vh;text-align:center;">
         <div class="venue-alert venue-alert-error" style="max-width:400px;margin-bottom:20px;">

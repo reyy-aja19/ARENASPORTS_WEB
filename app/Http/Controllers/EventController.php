@@ -30,7 +30,35 @@ class EventController extends Controller
             'venue_id' => ['nullable', 'integer', 'exists:venues,id'],
             'deskripsi' => ['nullable', 'string', 'max:5000'],
             'status' => ['required', 'in:Publikasi,Draft,Dibatalkan'],
+            'cover_image_source' => ['nullable', 'in:default,upload'],
+            'cover_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
+            'cover_image_default' => ['nullable', 'string', 'max:500'],
         ]);
+    }
+
+    private function resolveCoverImage(Request $r, ?Event $event = null): ?string
+    {
+        $source = $r->input('cover_image_source', 'default');
+        if ($source === 'upload' && $r->hasFile('cover_image')) {
+            return \App\Services\MediaStorage::store($r->file('cover_image'), 'events/covers');
+        }
+
+        $default = trim((string) $r->input('cover_image_default', ''));
+        if ($default !== '') {
+            return $default;
+        }
+
+        if ($event) {
+            return $event->cover_image;
+        }
+
+        $venueId = $r->integer('venue_id');
+        if ($venueId) {
+            $venue = Venue::find($venueId);
+            return $venue?->cover_image ?: $venue?->photo;
+        }
+
+        return null;
     }
 
     private function isSuperadmin(Request $r): bool
@@ -73,6 +101,8 @@ class EventController extends Controller
     {
         $data = $this->data($r);
         $data['created_by'] = $r->session()->get('admin_user_id');
+        $data['cover_image'] = $this->resolveCoverImage($r);
+        unset($data['cover_image_source'], $data['cover_image_default']);
         $event = Event::create($data);
 
         // Notifikasi realtime ke semua user jika status event Publikasi
@@ -110,7 +140,10 @@ class EventController extends Controller
         abort_unless($this->isSuperadmin($r) || (int) $event->created_by === (int) $r->session()->get('admin_user_id'), 403);
 
         $wasNotPublished = $event->status !== 'Publikasi';
-        $event->update($this->data($r));
+        $data = $this->data($r);
+        $data['cover_image'] = $this->resolveCoverImage($r, $event);
+        unset($data['cover_image_source'], $data['cover_image_default']);
+        $event->update($data);
 
         if ($wasNotPublished && $event->status === 'Publikasi') {
             User::where('role', 'user')->where('status', 'Aktif')->get()->each(function (User $user) use ($event) {

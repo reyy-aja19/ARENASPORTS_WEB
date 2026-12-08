@@ -125,7 +125,7 @@
                     <p style="margin:6px 0 0;font-size:13px;line-height:1.7">Buat booking lapangan terlebih dahulu dan pastikan status booking sudah DP atau Lunas.</p>
                 </div>
             @else
-                <form method="POST" action="{{ route('user.openmatches.store') }}" id="openMatchForm">
+                <form method="POST" action="{{ route('user.openmatches.store') }}" id="openMatchForm" enctype="multipart/form-data">
                     @csrf
                     <div class="omx-form-grid">
                         <div class="full">
@@ -167,7 +167,29 @@
                         <div><label for="jumlah_pemain" id="capacityLabel">Kapasitas slot pemain</label><input type="number" id="jumlah_pemain" name="jumlah_pemain" min="2" max="99" value="{{ old('jumlah_pemain', 10) }}" required><small id="capacityHint">Termasuk kamu sebagai host.</small></div>
                         <div><label for="level">Level permainan</label><select id="level" name="level">@foreach(['Santai','Pemula','Menengah','Mahir','Kompetitif'] as $level)<option value="{{ $level }}" {{ old('level') === $level ? 'selected' : '' }}>{{ $level }}</option>@endforeach</select></div>
                         <div class="full"><label>Biaya bermain</label><div class="omx-cost-box"><div class="omx-mode"><label><input type="radio" name="biaya_mode" value="Gratis" {{ old('biaya_mode', 'Gratis') === 'Gratis' ? 'checked' : '' }}> Gratis</label><label><input type="radio" name="biaya_mode" value="Patungan" {{ old('biaya_mode') === 'Patungan' ? 'checked' : '' }}> Patungan</label></div><div class="omx-cost-input" id="costInput" hidden><label for="biaya_per_pemain">Biaya patungan per pemain</label><input type="number" id="biaya_per_pemain" name="biaya_per_pemain" min="0" max="10000000" value="{{ old('biaya_per_pemain') }}" placeholder="0"><small id="costHint">Otomatis dihitung dari total booking dibagi target pemain.</small></div></div></div>
-                        <div class="full"><label for="deskripsi">Deskripsi & aturan (opsional)</label><textarea id="deskripsi" name="deskripsi" maxlength="1500" placeholder="Contoh: Pakai sepatu futsal, datang 15 menit sebelum mulai...">{{ old('deskripsi') }}</textarea></div>
+                        <div class="full">
+                            <label>Foto open match (opsional)</label>
+                            <div style="display:grid;gap:10px">
+                                <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#334155;margin:0">
+                                    <input type="radio" name="cover_image_source" value="default" {{ old('cover_image_source', 'default') === 'default' ? 'checked' : '' }} style="width:auto">
+                                    Gunakan foto default lapangan dari booking
+                                </label>
+                                <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#334155;margin:0">
+                                    <input type="radio" name="cover_image_source" value="upload" {{ old('cover_image_source') === 'upload' ? 'checked' : '' }} style="width:auto">
+                                    Upload foto sendiri
+                                </label>
+                                <div id="coverDefaultWrap" style="padding:10px 12px;border:1px solid #e3ece6;border-radius:10px;background:#f8fcfa">
+                                    <small style="display:block;color:#64748b;margin-bottom:8px">Foto default mengikuti lapangan yang dipilih pada booking.</small>
+                                    <img id="coverDefaultPreview" src="" alt="Preview foto default" style="width:100%;max-width:260px;aspect-ratio:16/9;object-fit:cover;border-radius:10px;border:1px solid #dbe5df;display:none;background:#eef5f0">
+                                    <div id="coverDefaultEmpty" style="font-size:12px;color:#7b8a83">Pilih booking untuk melihat foto default lapangan.</div>
+                                    <input type="hidden" name="cover_image_default" id="cover_image_default" value="{{ old('cover_image_default') }}">
+                                </div>
+                                <div id="coverUploadWrap" style="display:none">
+                                    <input type="file" id="cover_image" name="cover_image" accept="image/png,image/jpeg,image/webp">
+                                    <small>JPG/PNG/WEBP, maks 3MB.</small>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                     <button type="submit" class="omx-btn green" style="margin-top:18px;width:100%"><i class="fa-solid fa-bullhorn"></i> Publikasikan Open Match</button>
                 </form>
@@ -236,7 +258,7 @@
                     elseif ($statusLabel === 'Dibatalkan') { $statusClass = 'done'; }
                     elseif ($remaining > 0 && $remaining <= 2) { $statusLabel = 'Hampir Penuh'; $statusClass = 'hampir'; }
                     else { $statusLabel = 'Mencari Pemain'; $statusClass = 'open'; }
-                    $banner = $match->resolved_lapangan?->foto ?? null;
+                    $banner = $match->cover_image_url;
                     $venueName = $match->venue?->name ?? 'Venue';
                     $venueAddress = $match->venue_address ?? '-';
                     $participantAvatars = $match->participants->take(4);
@@ -244,7 +266,7 @@
                 <article class="omx-card">
                     <div class="omx-media">
                         @if($banner)
-                            <img src="{{ \App\Support\Media::url($banner) }}" alt="{{ $match->title }}" loading="lazy">
+                            <img src="{{ $banner }}" alt="{{ $match->title }}" loading="lazy">
                         @else
                             <div class="ph"><i class="fa-solid fa-futbol"></i></div>
                         @endif
@@ -329,7 +351,7 @@
                     $percent = $quota > 0 ? min(100, round(($regCount / $quota) * 100)) : 0;
                     $statusLabel = $event->display_status;
                     $statusClass = match($statusLabel){ 'Segera Dibuka' => 'draft', 'Penuh' => 'full', 'Selesai' => 'done', 'Dibatalkan' => 'cancel', default => 'open' };
-                    $banner = $event->venue?->image_url ?? null;
+                    $banner = $event->cover_image_url;
                     $fee = (int) ($event->registration_fee ?? 0);
                     $registration = $eventRegistrations[$event->id] ?? null;
                     $badgeStyle = match($statusClass){

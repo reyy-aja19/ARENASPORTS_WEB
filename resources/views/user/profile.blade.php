@@ -51,13 +51,10 @@
     ];
 @endphp
 
-<section class="pf-hero">
-    <div>
-        <div class="pf-kicker">PROFIL PENGGUNA</div>
-        <h1>Kelola akun ArenaSports kamu.</h1>
-        <p>Perbarui informasi pribadi, keamanan akun, dan pantau aktivitas booking serta reward kamu di satu tempat.</p>
-    </div>
-</section>
+<div style="margin-bottom:20px">
+    <h1 style="margin:0;font:800 28px/1.2 Manrope,DM Sans,sans-serif;color:#173326">Profil Saya</h1>
+    <p style="margin:8px 0 0;color:#64748b;font-size:14px">Kelola informasi akun, keamanan, dan aktivitas Anda.</p>
+</div>
 
 <div class="pf-stats">
     <div class="pf-stat"><div class="lbl">Total Booking</div><div class="val">{{ number_format($stats['bookings'] ?? 0) }}</div><div class="sub">Semua booking kamu</div></div>
@@ -76,11 +73,16 @@
             @method('PUT')
 
             <div class="pf-profile-head">
+                @php
+                    $nameParts = preg_split('/\s+/', trim((string) ($user->name ?? 'User')));
+                    $initial = strtoupper(mb_substr((string) ($nameParts[0] ?? 'U'), 0, 1));
+                @endphp
                 <div class="pf-photo">
                     @if($user->profile_photo_url)
                         <img id="profilePreview" src="{{ $user->profile_photo_url }}" alt="Foto profil">
+                        <div id="profilePlaceholder" style="display:none;width:100%;height:100%;place-items:center;font:800 30px/1 Manrope,DM Sans,sans-serif;color:#1f513d;background:linear-gradient(135deg,#e8f3ec,#d7e8dd);">{{ $initial }}</div>
                     @else
-                        <div id="profilePlaceholder"><i class="fa-solid fa-user"></i></div>
+                        <div id="profilePlaceholder" style="width:100%;height:100%;display:grid;place-items:center;font:800 30px/1 Manrope,DM Sans,sans-serif;color:#1f513d;background:linear-gradient(135deg,#e8f3ec,#d7e8dd);">{{ $initial }}</div>
                         <img id="profilePreview" src="" alt="Pratinjau foto profil" hidden>
                     @endif
                 </div>
@@ -226,11 +228,11 @@
         if (markRemoveBtn) markRemoveBtn.style.display = marked ? 'none' : 'inline-flex';
         if (undoRemoveBtn) undoRemoveBtn.style.display = marked ? 'inline-flex' : 'none';
         if (marked) {
-            if (preview) { preview.hidden = true; preview.removeAttribute('src'); }
-            if (placeholder) placeholder.hidden = false;
+            if (preview) { preview.hidden = true; preview.style.display = 'none'; preview.removeAttribute('src'); }
+            if (placeholder) { placeholder.hidden = false; placeholder.style.display = 'grid'; }
         } else if (hadOriginal) {
-            if (preview) { preview.src = originalSrc; preview.hidden = false; }
-            if (placeholder) placeholder.hidden = true;
+            if (preview) { preview.src = originalSrc; preview.hidden = false; preview.style.display = 'block'; }
+            if (placeholder) { placeholder.hidden = true; placeholder.style.display = 'none'; }
         }
     };
 
@@ -251,7 +253,8 @@
         if (undoRemoveBtn) undoRemoveBtn.style.display = 'none';
         preview.src = URL.createObjectURL(file);
         preview.hidden = false;
-        if (placeholder) placeholder.hidden = true;
+        preview.style.display = 'block';
+        if (placeholder) { placeholder.hidden = true; placeholder.style.display = 'none'; }
     });
 })();
 </script>

@@ -145,6 +145,44 @@
         </div>
 
         <div class="ef-section">
+            <h4><i class="fa-solid fa-image"></i> Foto Event</h4>
+            <p>Foto akan tampil di card event. Anda bisa upload foto sendiri atau pakai foto default venue.</p>
+            <div class="ef-grid">
+                <div class="form-group full">
+                    <label class="ef-label">Sumber foto</label>
+                    <div style="display:flex;gap:16px;flex-wrap:wrap">
+                        <label style="display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600"><input type="radio" name="cover_image_source" value="default" {{ old('cover_image_source', 'default') === 'default' ? 'checked' : '' }}> Pakai foto default venue</label>
+                        <label style="display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600"><input type="radio" name="cover_image_source" value="upload" {{ old('cover_image_source') === 'upload' ? 'checked' : '' }}> Upload foto sendiri</label>
+                    </div>
+                </div>
+                <div class="form-group" id="eventCoverDefaultWrap">
+                    <label class="ef-label">Pilih foto default venue</label>
+                    <select class="select-ui" name="cover_image_default" id="cover_image_default">
+                        <option value="">-- Otomatis dari venue terpilih --</option>
+                        @foreach(($venues ?? collect()) as $v)
+                            @php $vPhoto = $v->image_url ?? \App\Support\Media::url($v->cover_image ?: $v->photo); @endphp
+                            @if($vPhoto)
+                                <option value="{{ $vPhoto }}" data-venue-id="{{ $v->id }}" @selected(old('cover_image_default', $event->cover_image) === $vPhoto)>{{ $v->name }}</option>
+                            @endif
+                        @endforeach
+                    </select>
+                    <small class="ef-help">Jika kosong, sistem pakai foto venue yang dipilih.</small>
+                </div>
+                <div class="form-group" id="eventCoverUploadWrap" style="display:none">
+                    <label class="ef-label">Upload foto event</label>
+                    <input class="input-ui" type="file" name="cover_image" accept="image/png,image/jpeg,image/webp">
+                    <small class="ef-help">JPG/PNG/WEBP, maks 3MB.</small>
+                </div>
+                @if($event->cover_image_url)
+                    <div class="form-group full">
+                        <label class="ef-label">Foto saat ini</label>
+                        <img src="{{ $event->cover_image_url }}" alt="Foto event" style="width:100%;max-width:320px;aspect-ratio:16/9;object-fit:cover;border-radius:12px;border:1px solid #e3ece6">
+                    </div>
+                @endif
+            </div>
+        </div>
+
+        <div class="ef-section">
             <h4><i class="fa-solid fa-trophy"></i> Hadiah & Detail Event</h4>
             <p>Tampilkan daya tarik event seperti prize pool, aturan, dan informasi penting lainnya.</p>
             <div class="ef-grid">

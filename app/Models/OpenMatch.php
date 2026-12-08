@@ -36,6 +36,7 @@ class OpenMatch extends Model
         'jumlah_pemain',
         'jumlah_bergabung',
         'deskripsi',
+        'cover_image',
         'biaya_per_pemain',
         'level',
         'contact_phone',
@@ -115,6 +116,24 @@ class OpenMatch extends Model
     public function getRemainingSlotsAttribute(): int
     {
         return max(0, (int) $this->jumlah_pemain - (int) $this->jumlah_bergabung);
+    }
+
+    public function getCoverImageUrlAttribute(): ?string
+    {
+        $cover = trim((string) ($this->cover_image ?? ''));
+        if ($cover !== '') {
+            if (str_starts_with($cover, 'http://') || str_starts_with($cover, 'https://') || str_starts_with($cover, '/')) {
+                return $cover;
+            }
+            return \App\Support\Media::url($cover);
+        }
+
+        $lapanganPhoto = $this->resolved_lapangan?->foto ?? null;
+        if ($lapanganPhoto) {
+            return \App\Support\Media::url($lapanganPhoto);
+        }
+
+        return null;
     }
 
     public function getIsFullAttribute(): bool

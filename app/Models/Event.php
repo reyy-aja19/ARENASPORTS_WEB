@@ -31,6 +31,7 @@ class Event extends Model
         'registration_deadline',
         'venue_id',
         'deskripsi',
+        'cover_image',
         'status',
         'created_by',
     ];
@@ -96,6 +97,19 @@ class Event extends Model
     public function getIsFullAttribute(): bool
     {
         return (int) $this->kuota > 0 && $this->registration_count >= (int) $this->kuota;
+    }
+
+    public function getCoverImageUrlAttribute(): ?string
+    {
+        $cover = trim((string) ($this->cover_image ?? ''));
+        if ($cover !== '') {
+            if (str_starts_with($cover, 'http://') || str_starts_with($cover, 'https://') || str_starts_with($cover, '/')) {
+                return $cover;
+            }
+            return \App\Support\Media::url($cover);
+        }
+
+        return $this->venue?->image_url ?? null;
     }
 
     public function getIsFinishedAttribute(): bool

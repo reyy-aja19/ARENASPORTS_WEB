@@ -237,6 +237,33 @@
         gap: 22px !important;
     }
 
+    /* Venue pilihan di dashboard: lebih ringkas, mirip halaman cari venue */
+    .uh-page .uh-venue-cards-home {
+        grid-template-columns: repeat(3,minmax(0,1fr)) !important;
+        gap: 18px !important;
+    }
+    .uh-page .uh-venue-cards-home .vc-media {
+        aspect-ratio: 16 / 10 !important;
+    }
+    .uh-page .uh-venue-cards-home .vc-body {
+        padding: 14px !important;
+        gap: 8px !important;
+    }
+    .uh-page .uh-venue-cards-home .vc-name {
+        font-size: 16px !important;
+        min-height: 0 !important;
+    }
+    .uh-page .uh-venue-cards-home .vc-foot {
+        padding: 0 14px 14px !important;
+    }
+    @media (max-width: 1100px) {
+        .uh-page .uh-venue-cards-home { grid-template-columns: repeat(2,minmax(0,1fr)) !important; }
+    }
+    @media (max-width: 640px) {
+        .uh-page .uh-venue-cards-home { grid-template-columns: 1fr !important; gap: 14px !important; }
+        .uh-page .uh-venue-cards-home .vc-media { aspect-ratio: 16 / 9 !important; }
+    }
+
     .uh-page .uh-card {
         display: flex !important;
         flex-direction: column !important;
@@ -707,7 +734,7 @@
 
         <div class="uh-cards uh-venue-cards-home">
             @forelse($venues as $venue)
-                @include('user.partials.venue-card', ['venue' => $venue, 'variant' => 'compact'])
+                @include('user.partials.venue-card', ['venue' => $venue, 'variant' => 'detailed'])
             @empty
                 <div class="uh-empty" style="grid-column:1/-1">
                     <i class="fa-solid fa-store" style="font-size:30px;color:#168b50;margin-bottom:10px"></i>

@@ -1577,7 +1577,75 @@ class AdminController extends Controller
 
     public function payments(Request $request): View
     {
-        $payments = Payment::with(['user', 'booking.lapangan'])->whereHas('booking.lapangan', fn ($q) => $q->whereIn('id', $this->ownedCourtsQuery($request)->select('id')))->latest()->get();
+        $ownedCourtIds = $this->ownedCourtsQuery($request)->select('id');
+
+        $staleMidtransPayments = Payment::with(['booking', 'extension'])
+            ->whereHas('booking.lapangan', fn ($q) => $q->whereIn('id', $ownedCourtIds))
+            ->whereRaw('LOWER(method) = ?', ['midtrans'])
+            ->whereIn(DB::raw('LOWER(status)'), ['menunggu', 'pending', 'menunggu pembayaran'])
+            ->where('created_at', '<=', now()->subMinutes(5))
+            ->latest()
+            ->limit(20)
+            ->get();
+
+        foreach ($staleMidtransPayments as $stalePayment) {
+            try {
+                app(\App\Http\Controllers\MidtransController::class)->syncForAdmin($stalePayment);
+                $stalePayment->refresh();
+            } catch (\Throwable $e) {
+                Log::warning('Gagal sinkronisasi otomatis pembayaran Midtrans kedaluwarsa.', [
+                    'payment_id' => $stalePayment->id,
+                    'message' => $e->getMessage(),
+                ]);
+            }
+
+            $stalePayment->refresh();
+            $status = strtolower((string) $stalePayment->status);
+            $isStillPending = in_array($status, ['menunggu', 'pending', 'menunggu pembayaran'], true);
+
+            // Fallback lokal: jika sudah lewat 5 menit dan masih pending, batalkan agar tidak menggantung di panel admin.
+            if ($isStillPending && $stalePayment->created_at && $stalePayment->created_at->lte(now()->subMinutes(5))) {
+                DB::transaction(function () use ($stalePayment): void {
+                    $lockedPayment = Payment::whereKey($stalePayment->id)->lockForUpdate()->first();
+                    if (!$lockedPayment) {
+                        return;
+                    }
+
+                    $lockedStatus = strtolower((string) $lockedPayment->status);
+                    if (!in_array($lockedStatus, ['menunggu', 'pending', 'menunggu pembayaran'], true)) {
+                        return;
+                    }
+
+                    $lockedPayment->status = 'Dibatalkan';
+                    $lockedPayment->save();
+
+                    if ($lockedPayment->booking_extension_id) {
+                        $extension = BookingExtension::whereKey($lockedPayment->booking_extension_id)->lockForUpdate()->first();
+                        if ($extension && in_array(strtolower((string) $extension->status), ['menunggu', 'pending', 'menunggu pembayaran'], true)) {
+                            $extension->status = 'Dibatalkan';
+                            $extension->processed_at = $extension->processed_at ?? now();
+                            $note = trim((string) $extension->note);
+                            $extension->note = $note !== ''
+                                ? $note . ' Dibatalkan otomatis karena pembayaran Midtrans melewati batas 5 menit.'
+                                : 'Dibatalkan otomatis karena pembayaran Midtrans melewati batas 5 menit.';
+                            $extension->save();
+                        }
+                    } else {
+                        $booking = Booking::whereKey($lockedPayment->booking_id)->lockForUpdate()->first();
+                        if ($booking && in_array(strtolower((string) $booking->status), ['menunggu', 'pending', 'menunggu pembayaran', 'dp'], true)) {
+                            $booking->status = 'Dibatalkan';
+                            $booking->save();
+                        }
+                    }
+                }, 3);
+            }
+        }
+
+        $payments = Payment::with(['user', 'booking.lapangan', 'extension'])
+            ->whereHas('booking.lapangan', fn ($q) => $q->whereIn('id', $ownedCourtIds))
+            ->latest()
+            ->get();
+
         return view('admin.payments', $this->layoutData($request, compact('payments')));
     }
 
@@ -1785,6 +1853,88 @@ class AdminController extends Controller
             : 'Pembayaran tunai berhasil dikonfirmasi. Booking sekarang berstatus Lunas.';
 
         return back()->with('success', $msg);
+    }
+
+    public function paymentReject(Request $request, Payment $payment): RedirectResponse
+    {
+        $payment->loadMissing('booking.lapangan', 'booking.user', 'extension');
+        abort_unless($payment->booking, 404);
+        $this->ensureBookingAccess($request, $payment->booking);
+
+        $method = strtolower((string) $payment->method);
+        if (!in_array($method, ['cash', 'tunai'], true)) {
+            return back()->with('error', 'Pembayaran online tidak dapat ditolak secara manual dari panel ini.');
+        }
+
+        $isPaid = in_array(strtolower((string) $payment->status), [
+            'lunas', 'settlement', 'capture', 'success', 'paid', 'gratis'
+        ], true);
+        if ($isPaid) {
+            return back()->with('error', 'Pembayaran yang sudah lunas tidak dapat ditolak.');
+        }
+
+        $isExtension = !empty($payment->booking_extension_id);
+
+        DB::transaction(function () use ($payment, $isExtension, $request): void {
+            $lockedPayment = Payment::whereKey($payment->id)->lockForUpdate()->firstOrFail();
+            $booking = Booking::whereKey($lockedPayment->booking_id)->lockForUpdate()->firstOrFail();
+
+            $method = strtolower((string) $lockedPayment->method);
+            if (!in_array($method, ['cash', 'tunai'], true)) {
+                throw new \RuntimeException('Metode pembayaran bukan tunai.');
+            }
+
+            $status = strtolower((string) $lockedPayment->status);
+            if (in_array($status, ['lunas', 'settlement', 'capture', 'success', 'paid', 'gratis'], true)) {
+                throw new \RuntimeException('Pembayaran sudah lunas.');
+            }
+
+            $lockedPayment->status = 'Ditolak';
+            $lockedPayment->paid_at = null;
+            $lockedPayment->save();
+
+            if ($isExtension) {
+                $extension = BookingExtension::whereKey($lockedPayment->booking_extension_id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                if (!in_array($extension->status, ['Ditolak', 'Dibatalkan', 'Lunas'], true)) {
+                    $extension->status = 'Ditolak';
+                    $extension->processed_at = now();
+                    $extension->admin_user_id = $extension->admin_user_id ?: $request->session()->get('admin_user_id');
+                    $note = trim((string) $extension->note);
+                    $extension->note = $note !== ''
+                        ? $note . ' Pengajuan ditolak admin venue (pembayaran tunai tidak dikonfirmasi).'
+                        : 'Pengajuan ditolak admin venue (pembayaran tunai tidak dikonfirmasi).';
+                    $extension->save();
+                }
+
+                $booking->user?->notify(new ArenaUserNotification(
+                    'Pengajuan Perpanjangan Ditolak',
+                    'Pengajuan perpanjangan booking #' . $booking->id . ' ditolak oleh admin venue. Jadwal booking tidak berubah.',
+                    route('user.bookings', [], false),
+                    'warning',
+                    true
+                ));
+            } else {
+                $booking->status = 'Ditolak';
+                $booking->save();
+                $booking->user?->notify(new ArenaUserNotification(
+                    'Pembayaran Tunai Ditolak',
+                    'Pengajuan/pembayaran tunai untuk booking #' . $booking->id . ' ditolak oleh admin venue.',
+                    route('user.bookings', [], false),
+                    'warning',
+                    true
+                ));
+            }
+        }, 3);
+
+        return back()->with(
+            'success',
+            $isExtension
+                ? 'Pengajuan perpanjangan booking ditolak. Jadwal booking tetap tidak berubah.'
+                : 'Pembayaran tunai booking ditolak.'
+        );
     }
 
     public function paymentSync(Request $request, Payment $payment): RedirectResponse

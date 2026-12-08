@@ -38,7 +38,7 @@
                         $paymentStatus = strtolower((string) $payment->status);
                         $isFree = $paymentStatus === 'gratis' || ((float) $payment->amount <= 0 && in_array($paymentStatus, ['lunas','paid','success'], true));
                         $isPaid = $isFree || in_array($paymentStatus, ['lunas','settlement','capture','success','paid'], true);
-                        $isPending = in_array($paymentStatus, ['menunggu','pending'], true);
+                        $isPending = in_array($paymentStatus, ['menunggu','pending','menunggu konfirmasi'], true);
                         $isExtension = !empty($payment->booking_extension_id);
                     @endphp
                     <tr>
@@ -51,8 +51,17 @@
                         <td>@if($isFree)<span class="payment-pill paid" style="background:#ecfeff;color:#0f766e"><i class="fa-solid fa-gift"></i> Gratis</span>@elseif($isPaid)<span class="payment-pill paid"><i class="fa-solid fa-check"></i> Lunas</span>@elseif($isPending)<span class="payment-pill pending"><i class="fa-regular fa-clock"></i> {{ $payment->status }}</span>@elseif(in_array($paymentStatus,['kedaluwarsa','expired']))<span class="payment-pill other" style="background:#fff7ed;color:#b45309">{{ $payment->status }}</span>@else<span class="payment-pill other">{{ $payment->status }}</span>@endif</td>
                         <td class="payment-action">
                             @php($isCashLike = in_array(strtolower((string) $payment->method), ['cash', 'tunai'], true))
-                            @if($isCashLike && $paymentStatus === 'menunggu')
-                                <form method="POST" action="{{ route('admin.payments.verify', $payment) }}" onsubmit="return confirm('Konfirmasi bahwa uang tunai sudah diterima?')">@csrf<button type="submit" class="btn-ui btn-green"><i class="fa-solid fa-check"></i> Konfirmasi</button></form>
+                            @if($isCashLike && $isPending)
+                                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                                    <form method="POST" action="{{ route('admin.payments.verify', $payment) }}" onsubmit="return confirm('Konfirmasi bahwa uang tunai sudah diterima?')">
+                                        @csrf
+                                        <button type="submit" class="btn-ui btn-green"><i class="fa-solid fa-check"></i> Konfirmasi</button>
+                                    </form>
+                                    <form method="POST" action="{{ route('admin.payments.reject', $payment) }}" onsubmit="return confirm('{{ $isExtension ? 'Tolak pengajuan perpanjangan booking ini? Jadwal booking tidak akan berubah.' : 'Tolak pembayaran tunai ini?' }}')">
+                                        @csrf
+                                        <button type="submit" class="btn-ui btn-red"><i class="fa-solid fa-xmark"></i> Tolak</button>
+                                    </form>
+                                </div>
                             @elseif($isCashLike && $isPaid)
                                 <a class="btn-ui btn-green" href="{{ route('admin.payments.receipt', $payment) }}" target="_blank" rel="noopener"><i class="fa-solid fa-print"></i> Cetak Struk</a>
                             @elseif(!$isCashLike && $isPaid)
