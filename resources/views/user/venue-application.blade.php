@@ -727,7 +727,7 @@ function vaInit() {
                 title.textContent = r.display_name || r.label || 'Lokasi';
                 const coords = document.createElement('div');
                 coords.style.cssText = 'font-size:11px;color:#64748b';
-                coords.textContent = `${r.lat}, ${r.lon}`;
+                coords.textContent = `Lat ${Number(r.lat).toFixed(6)} · Long ${Number(r.lon).toFixed(6)} · ${r.source || 'OpenStreetMap'}`;
                 item.append(title, coords);
                 item.addEventListener('click', () => {
                     const la = parseFloat(r.lat);
