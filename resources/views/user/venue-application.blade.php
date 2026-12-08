@@ -446,7 +446,29 @@ function vaInit() {
     if (next) next.addEventListener('click', () => { if (validateStep(current)) showStep(current+1); });
     steps.forEach(s => s.addEventListener('click', () => { const target = Number(s.dataset.step); if (target < current) showStep(target); else if (target === current+1 && validateStep(current)) showStep(target); }));
     if (draftBtn) draftBtn.addEventListener('click', function() { draftInput.value = '1'; form.noValidate = true; form.querySelectorAll('[required]').forEach(f=>{ f.dataset.wasRequired='1'; f.required=false; }); });
-    if (form) form.addEventListener('submit', function(e){ if (draftInput.value !== '1' && !validateStep(current)) { e.preventDefault(); } });
+    if (form) form.addEventListener('submit', function(e){
+        if (draftInput.value !== '1' && !validateStep(current)) {
+            e.preventDefault();
+            return;
+        }
+
+        // PHP post_max_size dan Nginx client_max_body_size pada deployment
+        // ditetapkan 64 MB. Jika total file melewati batas ini, PHP dapat
+        // mengosongkan $_POST/$_FILES sehingga token CSRF ikut hilang dan
+        // Laravel menampilkan 419 Page Expired. Sisakan ruang untuk multipart.
+        const maxTotalUpload = 55 * 1024 * 1024;
+        const fileInputs = form.querySelectorAll('input[type="file"]');
+        let totalUpload = 0;
+        fileInputs.forEach(input => {
+            Array.from(input.files || []).forEach(file => { totalUpload += file.size; });
+        });
+
+        if (totalUpload > maxTotalUpload) {
+            e.preventDefault();
+            const totalMb = (totalUpload / 1024 / 1024).toFixed(2);
+            alert(`Total ukuran seluruh file adalah ${totalMb} MB. Maksimal 55 MB per pengiriman. Kurangi jumlah file atau kompres foto/dokumen, lalu coba kirim kembali.`);
+        }
+    });
     // reset draft flag on normal submit
     if (submitBtn) submitBtn.addEventListener('click', function(){ draftInput.value = '0'; form.noValidate = false; });
 
@@ -727,7 +749,7 @@ function vaInit() {
                 title.textContent = r.display_name || r.label || 'Lokasi';
                 const coords = document.createElement('div');
                 coords.style.cssText = 'font-size:11px;color:#64748b';
-                coords.textContent = `Lat ${Number(r.lat).toFixed(6)} · Long ${Number(r.lon).toFixed(6)} · ${r.source || 'OpenStreetMap'}`;
+                coords.textContent = `${r.lat}, ${r.lon}`;
                 item.append(title, coords);
                 item.addEventListener('click', () => {
                     const la = parseFloat(r.lat);
