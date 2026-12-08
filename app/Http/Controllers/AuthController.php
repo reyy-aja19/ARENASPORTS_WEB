@@ -116,10 +116,13 @@ public function register(Request $request, TurnstileService $turnstile)
     // 2. Validasi data registrasi
     $data = $request->validate([
         'name' => ['required', 'string', 'max:255'],
-        'email' => ['required', 'email', 'max:255', 'unique:users,email'],
+        'email' => ['required', 'string', 'email', 'max:255', 'regex:/^[^@\s]+@gmail\.com$/i', 'unique:users,email'],
         'phone' => ['nullable', 'string', 'max:50'],
         'password' => ['required', 'string', 'min:8', 'confirmed'],
     ]);
+
+    // Domain registrasi dibatasi ke Gmail; simpan email dalam huruf kecil.
+    $data['email'] = strtolower(trim($data['email']));
 
     // 3. Normalisasi nomor HP
     $phone = !empty($data['phone'])

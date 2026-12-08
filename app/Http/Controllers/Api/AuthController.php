@@ -22,11 +22,13 @@ class AuthController extends BaseApiController
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
+            'email' => ['required', 'string', 'email', 'max:255', 'regex:/^[^@\s]+@gmail\.com$/i', 'unique:users,email'],
             'phone' => ['nullable', 'string', 'max:50'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
             'device_name' => ['nullable', 'string', 'max:100'],
         ]);
+
+        $data['email'] = strtolower(trim($data['email']));
 
         $whatsapp = app(FonnteWhatsAppService::class);
         $phone = filled($data['phone'] ?? null)
