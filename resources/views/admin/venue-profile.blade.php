@@ -868,6 +868,25 @@
     </form>
 </div>
 
+<div class="venue-profile-card" style="margin-top:20px;border:1px solid #f4cccc;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;">
+        <div>
+            <strong style="color:#b91c1c;"><i class="fa-solid fa-triangle-exclamation"></i> Hapus Venue</strong>
+            <p style="margin:6px 0 0;color:#718078;font-size:13px;">
+                Venue beserta lapangan dan fotonya akan dihapus permanen. Venue yang sudah memiliki riwayat booking atau penarikan saldo tidak dapat dihapus.
+            </p>
+        </div>
+        <form method="POST" action="{{ route('admin.venue-profile.destroy') }}" onsubmit="return confirm('Hapus venue ini secara permanen? Lapangan dan foto venue juga akan terhapus.')">
+            @csrf
+            @method('DELETE')
+            <input type="hidden" name="venue_id" value="{{ $venue->id }}">
+            <button type="submit" class="btn-ui btn-red">
+                <i class="fa-solid fa-trash"></i> Hapus Venue
+            </button>
+        </form>
+    </div>
+</div>
+
 </div>
 
 

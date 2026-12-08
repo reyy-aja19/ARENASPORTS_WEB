@@ -17,10 +17,12 @@ use App\Models\Venue;
 use App\Models\VenueWithdrawal;
 use App\Notifications\ArenaUserNotification;
 use App\Services\MediaStorage;
+use App\Services\VenueDeletionService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class AdminController extends Controller
@@ -552,6 +554,24 @@ class AdminController extends Controller
         $courts = $venue->lapangans;
 
         return view('admin.venue-manage-show', $this->layoutData($request, compact('venue', 'courts')));
+    }
+
+    public function venueDelete(Request $request, Venue $venue): RedirectResponse
+    {
+        abort_unless($this->isSuperadmin($request), 403);
+
+        try {
+            app(VenueDeletionService::class)->delete($venue);
+        } catch (ValidationException $e) {
+            return back()->with(
+                'error',
+                collect($e->errors())->flatten()->first() ?: 'Venue tidak dapat dihapus.'
+            );
+        }
+
+        return redirect()
+            ->route('admin.venues.manage')
+            ->with('success', 'Venue berhasil dihapus.');
     }
 
     public function courts(Request $request): View

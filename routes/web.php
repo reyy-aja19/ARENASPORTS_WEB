@@ -539,6 +539,11 @@ Route::middleware([CekLogin::class, 'role:superadmin,venue_admin'])
             'venueProfileUpdate'
         ])->name('venue-profile.update');
 
+        Route::delete('/venue-profile', [
+            MarketplaceController::class,
+            'venueDestroy'
+        ])->name('venue-profile.destroy');
+
         Route::get('/media-check', [AdminController::class, 'mediaCheck'])
             ->name('media-check');
 
@@ -635,6 +640,8 @@ Route::middleware([CekLogin::class, 'role:superadmin,venue_admin'])
                 ->name('venues.manage');
             Route::get('/venues-manage/{venue}', [AdminController::class, 'venueManageShow'])
                 ->name('venues.manage.show');
+            Route::delete('/venues-manage/{venue}', [AdminController::class, 'venueDelete'])
+                ->name('venues.manage.delete');
 
             // Chatbot
             Route::get('/chatbot-settings', [

@@ -12,7 +12,9 @@ use App\Models\VenueApplicationDocument;
 use App\Models\VenueWithdrawal;
 use App\Notifications\ArenaUserNotification;
 use App\Services\MediaStorage;
+use App\Services\VenueDeletionService;
 use Illuminate\Http\File;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -395,6 +397,33 @@ class MarketplaceController extends Controller
         }
 
         return back()->with('success', $message);
+    }
+
+    /**
+     * Hapus venue milik admin venue (atau venue pilihan Superadmin).
+     */
+    public function venueDestroy(Request $request): RedirectResponse
+    {
+        $user = $this->user($request);
+
+        abort_unless(in_array($user->role, ['venue_admin', 'superadmin'], true), 403);
+
+        $venue = $user->role === 'superadmin'
+            ? Venue::findOrFail($request->integer('venue_id'))
+            : $this->venue($user, $request->integer('venue_id') ?: null);
+
+        try {
+            app(VenueDeletionService::class)->delete($venue);
+        } catch (ValidationException $e) {
+            return back()->with(
+                'error',
+                collect($e->errors())->flatten()->first() ?: 'Venue tidak dapat dihapus.'
+            );
+        }
+
+        return redirect()
+            ->route('admin.venue-profile')
+            ->with('success', 'Venue berhasil dihapus.');
     }
 
     private function deleteVenueImage(?string $path): void
@@ -1240,7 +1269,15 @@ class MarketplaceController extends Controller
         }
 
         $filteredGross = $venue ? (int) (clone $historyQuery)->sum('amount') : 0;
-        $incomeHistory = $venue ? $historyQuery->paginate(10)->withQueryString() : \Illuminate\Pagination\LengthAwarePaginator::emptyPaginator();
+        $incomeHistory = $venue
+            ? $historyQuery->paginate(10)->withQueryString()
+            : new \Illuminate\Pagination\LengthAwarePaginator(
+                [],
+                0,
+                10,
+                (int) $request->query('page', 1),
+                ['path' => $request->url(), 'query' => $request->query()]
+            );
         $paymentMethods = $venue ? (clone $paidPaymentsQuery)
             ->whereNotNull('method')
             ->distinct()

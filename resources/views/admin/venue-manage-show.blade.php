@@ -10,9 +10,18 @@
             @if($venue->owner) · Owner: {{ $venue->owner->name }} @endif
         </p>
     </div>
-    <a href="{{ route('admin.venues.manage') }}" class="btn-ui btn-gray">
-        <i class="fa-solid fa-arrow-left"></i> Kembali
-    </a>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <form method="POST" action="{{ route('admin.venues.manage.delete', $venue) }}" onsubmit="return confirm('Hapus venue ini secara permanen? Lapangan di dalamnya juga akan dihapus.')">
+            @csrf
+            @method('DELETE')
+            <button class="btn-ui btn-red" type="submit">
+                <i class="fa-solid fa-trash"></i> Hapus Venue
+            </button>
+        </form>
+        <a href="{{ route('admin.venues.manage') }}" class="btn-ui btn-gray">
+            <i class="fa-solid fa-arrow-left"></i> Kembali
+        </a>
+    </div>
 </div>
 
 <div class="stats-grid" style="margin-bottom:20px;">

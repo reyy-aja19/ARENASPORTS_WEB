@@ -1,5 +1,52 @@
 @extends('layouts.admin',['title'=>'Saldo Venue','heading'=>'Saldo & Penarikan'])
 @section('content')
+<style>
+    .venue-save-button {
+        border: none;
+        border-radius: 11px;
+        background: linear-gradient(135deg, #0baa50, #07833c);
+        color: #ffffff;
+        padding: 14px 23px;
+        font-size: 14px;
+        font-weight: 750;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 9px;
+        box-shadow: 0 5px 13px rgba(8, 145, 63, .18);
+        transition: all .2s ease;
+    }
+
+    .venue-save-button:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 18px rgba(8, 145, 63, .25);
+    }
+
+    .venue-save-button:active {
+        transform: translateY(0);
+    }
+
+    .venue-alert {
+        padding: 14px 17px;
+        border-radius: 11px;
+        margin-bottom: 20px;
+        font-size: 13px;
+        font-weight: 600;
+    }
+
+    .venue-alert-error {
+        background: #fff0f0;
+        color: #bd3030;
+        border: 1px solid #f4cccc;
+    }
+
+    @media (max-width: 640px) {
+        .venue-save-button {
+            width: 100%;
+        }
+    }
+</style>
 @if($venue)
 @if(isset($venues) && $venues->count() > 1)
 <form method="GET" action="{{ route('admin.venue-finance') }}" style="margin-bottom:16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
@@ -131,7 +178,7 @@
 @else
     <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:60vh;text-align:center;">
         <div class="venue-alert venue-alert-error" style="max-width:400px;margin-bottom:20px;">
-            Anda belum memiliki venue. Silakan ajukan venue terlebih dahulu.
+            Anda belum memiliki venue. Silakan mengajukan venue terlebih dahulu untuk mengakses halaman ini.
         </div>
         <a href="{{ route('admin.venue-register') }}" class="venue-save-button" style="display:inline-block;">Daftarkan Venue Baru</a>
     </div>
