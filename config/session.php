@@ -4,7 +4,7 @@ use Illuminate\Support\Str;
 
 $sessionDriver = env('SESSION_DRIVER', 'database');
 
-if (env('APP_ENV') === 'production' && $sessionDriver === 'file') {
+if (! in_array(env('APP_ENV'), ['local', 'testing'], true) && $sessionDriver === 'file') {
     $sessionDriver = 'database';
 }
 
