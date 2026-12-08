@@ -11,6 +11,7 @@ use App\Http\Controllers\MarketplaceController;
 use App\Http\Controllers\UserNotificationController;
 use App\Http\Controllers\ChatbotController;
 use App\Http\Controllers\PasswordResetController;
+use App\Http\Controllers\VenueGeocodingController;
 use App\Http\Middleware\CekLogin;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
@@ -36,6 +37,10 @@ Route::get('/lang/{locale}', function (string $locale) {
     session(['locale' => $locale]);
     return redirect()->back();
 })->name('lang.switch');
+
+Route::get('/api/venue-geocoding/search', [VenueGeocodingController::class, 'search'])
+    ->middleware([CekLogin::class, 'throttle:20,1'])
+    ->name('venue-geocoding.search');
 
 Route::get('/dashboard', function () {
     if (!session('admin_logged_in') || !session('admin_user_id')) {

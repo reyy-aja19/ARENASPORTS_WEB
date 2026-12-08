@@ -724,14 +724,15 @@
         <div class="venue-form-group full-width">
             <label for="venueLocationSearch">Cari lokasi</label>
             <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-                <input type="text" id="venueLocationSearch" placeholder="Cari alamat di kota/provinsi venue..." style="flex:1 1 260px">
+                <input type="text" id="venueLocationSearch" placeholder="Cari nama venue, jalan, desa, kecamatan, atau alamat lengkap..." style="flex:1 1 260px">
                 <button type="button" class="vp-btn vp-btn-primary" id="venueLocationSearchBtn" style="padding:11px 18px"><i class="fa-solid fa-magnifying-glass"></i> Cari Lokasi</button>
                 <button type="button" class="vp-btn vp-btn-outline" id="venueCenterCity" style="padding:11px 16px;border-color:#cfe0d6;color:#1f5f43;background:#f7fbf9"><i class="fa-solid fa-map-location-dot"></i> Pusatkan ke Kota/Provinsi</button>
                 <button type="button" class="vp-btn vp-btn-outline" id="venueUseCurrentLocation" style="padding:11px 16px;border-color:#cfe0d6;color:#1f5f43"><i class="fa-solid fa-location-crosshairs"></i> Lokasi Saya</button>
                 <button type="button" class="vp-btn vp-btn-outline" id="venueResetLocation" style="padding:11px 16px"><i class="fa-solid fa-rotate-left"></i> Reset</button>
             </div>
-            <span class="venue-form-help">Pencarian dibatasi ke kota/provinsi venue. Jika alamat tidak ditemukan, klik peta atau geser marker untuk menentukan titik secara manual.</span>
-            <div id="venueMapStatus" style="margin-top:8px;font-size:12px;color:#5f7268;min-height:18px"></div>
+            <span class="venue-form-help">Pencarian mencoba alamat lengkap terlebih dahulu, lalu pencarian lebih luas di Indonesia. Jika tidak ditemukan, klik peta atau geser marker untuk menentukan titik secara manual.</span>
+            <div id="venueMapStatus" role="status" aria-live="polite" style="margin-top:8px;font-size:12px;color:#5f7268;min-height:18px"></div>
+            <div id="venueLocationResults" style="display:none;max-height:220px;overflow:auto;border:1px solid #d5e3da;border-radius:10px;margin-top:8px;background:#fff"></div>
         </div>
 
         <div class="venue-form-group full-width">
@@ -1034,9 +1035,9 @@ document.addEventListener('DOMContentLoaded', function () {
     const initialLat = parseFloat(latInput.value);
     const initialLng = parseFloat(lngInput.value);
     const hasInitial = Number.isFinite(initialLat) && Number.isFinite(initialLng);
-    const defaultCenter = [-6.200000, 106.816666]; // fallback Indonesia/Jakarta
+    const defaultCenter = [-2.5, 118.0]; // tampilan Indonesia, bukan koordinat venue
     const center = hasInitial ? [initialLat, initialLng] : defaultCenter;
-    const zoom = hasInitial ? 16 : 12;
+    const zoom = hasInitial ? 17 : 4;
 
     const map = L.map('venueEditMap').setView(center, zoom);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -1044,7 +1045,7 @@ document.addEventListener('DOMContentLoaded', function () {
         attribution: '&copy; OpenStreetMap contributors'
     }).addTo(map);
 
-    let marker = L.marker(center, { draggable: true }).addTo(map);
+    let marker = hasInitial ? L.marker(center, { draggable: true }).addTo(map) : null;
     if (!hasInitial) {
         // keep marker but don't force coords into inputs
         latInput.value = latInput.value || '';
@@ -1065,8 +1066,9 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         latInput.value = lat.toFixed(7);
         lngInput.value = lng.toFixed(7);
-        marker.setLatLng([lat, lng]);
-        if (pan) map.setView([lat, lng], Math.max(map.getZoom(), 16));
+        if (!marker) { marker = L.marker([lat, lng], { draggable: true }).addTo(map); marker.on('dragend', onMarkerDragEnd); }
+        else marker.setLatLng([lat, lng]);
+        if (pan) map.setView([lat, lng], Math.max(map.getZoom(), 17));
         if (message) setStatus(message, false);
     }
 
@@ -1077,13 +1079,14 @@ document.addEventListener('DOMContentLoaded', function () {
         setStatus('Belum ada koordinat. Klik peta atau gunakan pencarian/lokasi saat ini.', false);
     }
 
-    map.on('click', function (e) {
-        setCoords(e.latlng.lat, e.latlng.lng, false, 'Lokasi diperbarui dari peta. Klik Simpan untuk menyimpan perubahan.');
-    });
-
-    marker.on('dragend', function () {
+    function onMarkerDragEnd() {
+        if (!marker) return;
         const pos = marker.getLatLng();
-        setCoords(pos.lat, pos.lng, false, 'Lokasi diperbarui dari marker. Klik Simpan untuk menyimpan perubahan.');
+        setCoords(pos.lat, pos.lng, false, 'Koordinat diperbarui dari posisi marker. Periksa titik sebelum menyimpan.');
+    }
+    if (marker) marker.on('dragend', onMarkerDragEnd);
+    map.on('click', function (e) {
+        setCoords(e.latlng.lat, e.latlng.lng, false, 'Koordinat Latitude dan Longitude terisi otomatis dari titik peta.');
     });
 
     latInput.addEventListener('change', function () {
@@ -1116,47 +1119,74 @@ document.addEventListener('DOMContentLoaded', function () {
         const provOk = !provTokens.length || provTokens.some(t => hayNorm.includes(t));
         return cityOk && provOk;
     }
-    async function nominatimSearch(params) {
-        const url = 'https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=5&countrycodes=id&' + params.toString();
-        const res = await fetch(url, { headers: { 'Accept': 'application/json', 'Accept-Language': 'id-ID,id;en' } });
-        return await res.json();
+    const resultsBox = document.getElementById('venueLocationResults');
+    let activeSearchController = null;
+    function normalizeText(value) {
+        return (value || '').toString().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
     }
-
+    function resultText(r) { return [r.display_name, JSON.stringify(r.address || {})].join(' '); }
+    function resultScore(r, area) {
+        const hay = normalizeText(resultText(r)); let score = 0;
+        const city = areaTokens(area.city); const province = areaTokens(area.province);
+        city.forEach(t => { if (hay.includes(t)) score += 5; });
+        province.forEach(t => { if (hay.includes(t)) score += 3; });
+        if (normalizeText(resultText(r)).includes('indonesia')) score += 2;
+        return score;
+    }
+    const venueGeocodeEndpoint = @json(route('venue-geocoding.search'));
+    async function geocodeSearch(query, area) {
+        const raw = (query || '').trim();
+        const expanded = raw
+            .replace(/\bJl\.?\s*/gi, 'Jalan ')
+            .replace(/\bJln\.?\s*/gi, 'Jalan ')
+            .replace(/\bKec\.?\s*/gi, 'Kecamatan ')
+            .replace(/\bKab\.?\s*/gi, 'Kabupaten ')
+            .replace(/\s+/g, ' ').trim();
+        const context = [area?.city, area?.province].filter(Boolean).join(', ');
+        const params = new URLSearchParams({ q: expanded || raw, context });
+        const response = await fetch(`${venueGeocodeEndpoint}?${params.toString()}`, {
+            method: 'GET',
+            credentials: 'same-origin',
+            headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.message || `HTTP ${response.status}`);
+        if (!Array.isArray(payload.results)) throw new Error('Format hasil pencarian tidak valid.');
+        return payload.results;
+    }
+    function renderLocationResults(results, area) {
+        if (!resultsBox) return;
+        resultsBox.innerHTML = '';
+        if (!results.length) { resultsBox.style.display = 'none'; setStatus('Tidak ada hasil yang cocok. Coba nama desa/kecamatan atau pilih titik langsung pada peta.', true); return; }
+        results.slice(0, 6).forEach((r) => {
+            const item = document.createElement('button'); item.type = 'button';
+            item.style.cssText = 'display:block;width:100%;padding:11px 13px;text-align:left;border:0;border-bottom:1px solid #edf2ee;background:#fff;cursor:pointer;color:#244235';
+            const name = document.createElement('strong'); name.textContent = r.display_name || 'Lokasi ditemukan'; name.style.display = 'block';
+            const coords = document.createElement('small'); coords.textContent = `Lat ${Number(r.lat).toFixed(6)} · Long ${Number(r.lon).toFixed(6)} · ${r.source || 'OpenStreetMap'}`; coords.style.color = '#718078';
+            item.append(name, coords);
+            item.addEventListener('click', () => {
+                const lat = Number(r.lat), lng = Number(r.lon);
+                if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+                setCoords(lat, lng, true, 'Hasil lokasi dipilih. Periksa dan geser marker ke titik venue yang tepat sebelum menyimpan.');
+                if (searchInput) searchInput.value = r.display_name || '';
+                resultsBox.style.display = 'none';
+            });
+            resultsBox.appendChild(item);
+        });
+        resultsBox.style.display = 'block';
+        setStatus(`${results.length} hasil ditemukan. Pilih alamat yang benar; koordinat akan terisi otomatis.`, false);
+    }
     async function searchLocation() {
-        const q = (searchInput?.value || '').trim();
-        const area = getArea();
-        if (!q) { setStatus('Masukkan alamat atau nama lokasi dulu.', true); return; }
-        if (!area.city || !area.province) {
-            setStatus('Isi kota dan provinsi dulu agar pencarian dibatasi ke area venue.', true);
-            return;
-        }
-        setStatus(`Mencari "${q}" di ${area.city}, ${area.province}...`, false);
+        const q = (searchInput?.value || '').trim(); const area = getArea();
+        if (q.length < 3) { setStatus('Masukkan minimal 3 karakter untuk mencari lokasi.', true); return; }
+        if (activeSearchController) activeSearchController.abort();
+        setStatus('Mencari lokasi…', false); if (searchBtn) searchBtn.disabled = true;
         try {
-            const attempts = [
-                new URLSearchParams({ q: `${q}, ${area.city}, ${area.province}, Indonesia` }),
-                new URLSearchParams({ q: q, city: area.city, state: area.province, country: 'Indonesia' }),
-                new URLSearchParams({ q: `${q}, ${area.city}, Indonesia` }),
-            ];
-            let match = null;
-            for (const params of attempts) {
-                const data = await nominatimSearch(params);
-                if (Array.isArray(data) && data.length) {
-                    match = data.find(r => matchesArea(r, area))
-                        || data.find(r => matchesArea(r, {city: area.city, province:''}) || matchesArea(r, {city:'', province: area.province}))
-                        || data[0];
-                    if (match) break;
-                }
-            }
-            if (!match) {
-                setStatus(`Alamat tidak ditemukan di ${area.city}, ${area.province}. Coba kata kunci lain atau klik/geser marker di peta.`, true);
-                return;
-            }
-            const lat = parseFloat(match.lat);
-            const lng = parseFloat(match.lon);
-            setCoords(lat, lng, true, 'Lokasi ditemukan di area venue. Klik Simpan untuk menyimpan perubahan.');
+            const results = await geocodeSearch(q, area);
+            renderLocationResults(results, area);
         } catch (e) {
-            setStatus('Gagal mencari lokasi. Coba lagi.', true);
-        }
+            setStatus('Pencarian melewati batas waktu atau layanan tidak tersedia. Coba kata kunci lebih singkat, atau tentukan titik pada peta.', true);
+        } finally { if (searchBtn) searchBtn.disabled = false; }
     }
 
     async function centerToArea() {
@@ -1164,7 +1194,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!area.city || !area.province) { setStatus('Isi kota dan provinsi dulu.', true); return; }
         setStatus(`Memusatkan peta ke ${area.city}, ${area.province}...`, false);
         try {
-            const data = await nominatimSearch(new URLSearchParams({ q: `${area.city}, ${area.province}, Indonesia`, limit: '1' }));
+            const data = await geocodeSearch(`${area.city}, ${area.province}, Indonesia`, area);
             const match = Array.isArray(data) ? (data.find(r => matchesArea(r, area)) || data[0]) : null;
             if (!match) { setStatus(`Area ${area.city}, ${area.province} tidak ditemukan. Silakan klik peta manual.`, true); return; }
             const lat = parseFloat(match.lat); const lng = parseFloat(match.lon);
@@ -1182,6 +1212,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (e.key === 'Enter') { e.preventDefault(); searchLocation(); }
     });
     centerCityBtn && centerCityBtn.addEventListener('click', centerToArea);
+    if (!hasInitial && (getArea().city || getArea().province)) setTimeout(centerToArea, 350);
 
     currentBtn && currentBtn.addEventListener('click', function () {
         if (!navigator.geolocation) { setStatus('Browser tidak mendukung geolokasi.', true); return; }
@@ -1199,8 +1230,8 @@ document.addEventListener('DOMContentLoaded', function () {
         } else {
             latInput.value = '';
             lngInput.value = '';
-            marker.setLatLng(defaultCenter);
-            map.setView(defaultCenter, 12);
+            if (marker) { map.removeLayer(marker); marker = null; }
+            map.setView(defaultCenter, 4);
             setStatus('Koordinat dikosongkan. Klik peta untuk memilih lokasi.', false);
         }
     });

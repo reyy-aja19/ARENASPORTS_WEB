@@ -16,14 +16,13 @@
     $oldStarts = old('price_start_times');
     $oldEnds = old('price_end_times');
     $returnTo = old('return_to', request('return_to'));
-@endphp
-@if($returnTo)
-    <input type="hidden" name="return_to" value="{{ $returnTo }}">
-@endif
     $oldPrices = old('price_prices');
     $oldDays = old('price_days');
     $defaultCourtFacilities = ['Lampu penerangan','Net / jaring','Papan skor','Kursi penonton','Kotak P3K','Pendingin ruangan','Kipas angin'];
 @endphp
+@if($returnTo)
+    <input type="hidden" name="return_to" value="{{ $returnTo }}">
+@endif
 
 <style>
     .court-form-section{margin:22px 0 6px;padding-top:18px;border-top:1px dashed #e2ebe5}
