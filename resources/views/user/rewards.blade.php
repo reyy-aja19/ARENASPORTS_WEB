@@ -157,7 +157,7 @@
                 <span>poin</span>
             </div>
             <div class="rw-points-note">
-                Poin dihitung per venue/partner. Poin dari venue tertentu hanya bisa ditukar untuk reward venue yang sama. Poin global ArenaSports berlaku untuk reward global.
+                Poin dihitung per venue/partner. Reward venue tertentu memakai saldo venue tersebut, sedangkan reward Global ArenaSports dapat ditukar menggunakan total poin gabungan Anda.
             </div>
             @if($pointBalances->count() > 0)
                 <div class="rw-balance-list">

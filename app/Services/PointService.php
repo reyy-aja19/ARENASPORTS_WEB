@@ -33,11 +33,15 @@ class PointService
     /**
      * Ambil saldo yang relevan untuk reward.
      * - Reward venue: saldo venue tersebut.
-     * - Reward global: saldo global legacy (venue_scope_id=0).
+     * - Reward global ArenaSports: total gabungan seluruh saldo poin user (semua venue + global).
      */
     public function balanceForReward(User $user, Reward $reward): int
     {
-        return $this->balanceFor($user, $reward->venue_id ? (int) $reward->venue_id : null);
+        if ($reward->venue_id) {
+            return $this->balanceFor($user, (int) $reward->venue_id);
+        }
+
+        return $this->totalBalance($user);
     }
 
     public function awardBookingPoints(User $user, ?int $venueId, int $points = self::DEFAULT_BOOKING_POINTS): void
@@ -77,29 +81,81 @@ class PointService
 
     /**
      * Potong poin untuk reward. Harus dipanggil dalam transaksi dengan row lock user/balance.
+     * - Reward venue: potong dari saldo scope venue tersebut.
+     * - Reward global ArenaSports: potong dari total gabungan saldo user (semua scope), aman untuk poin yang tersebar di beberapa venue.
      */
     public function debitForReward(User $lockedUser, Reward $reward, int $points): UserPointBalance
     {
-        $venueId = $reward->venue_id ? (int) $reward->venue_id : null;
-        $scopeId = $this->scopeIdForVenue($venueId);
-
-        $balance = UserPointBalance::where('user_id', $lockedUser->id)
-            ->where('venue_scope_id', $scopeId)
-            ->lockForUpdate()
-            ->first();
-
-        $available = (int) ($balance?->balance ?? 0);
-        if ($available < $points) {
-            $label = $venueId ? 'venue ini' : 'ArenaSports (global)';
-            abort(422, 'Poin untuk ' . $label . ' tidak mencukupi.');
+        if ($points <= 0) {
+            abort(422, 'Nominal poin tidak valid.');
         }
 
-        $balance->decrement('balance', $points);
-        $balance->increment('spent_total', $points);
+        $venueId = $reward->venue_id ? (int) $reward->venue_id : null;
+
+        if ($venueId) {
+            $scopeId = $this->scopeIdForVenue($venueId);
+            $balance = UserPointBalance::where('user_id', $lockedUser->id)
+                ->where('venue_scope_id', $scopeId)
+                ->lockForUpdate()
+                ->first();
+
+            $available = (int) ($balance?->balance ?? 0);
+            if ($available < $points) {
+                abort(422, 'Poin untuk venue ini tidak mencukupi.');
+            }
+
+            $balance->decrement('balance', $points);
+            $balance->increment('spent_total', $points);
+
+            $lockedUser->forceFill(['points' => $this->totalBalance($lockedUser)])->save();
+
+            return $balance;
+        }
+
+        // Global reward: gunakan total gabungan semua scope milik user.
+        $balances = UserPointBalance::where('user_id', $lockedUser->id)
+            ->lockForUpdate()
+            ->orderByRaw('CASE WHEN venue_scope_id = 0 THEN 0 ELSE 1 END')
+            ->orderByDesc('balance')
+            ->orderBy('id')
+            ->get();
+
+        $available = (int) $balances->sum('balance');
+        if ($available < $points) {
+            abort(422, 'Poin untuk ArenaSports (global) belum mencukupi.');
+        }
+
+        $remaining = $points;
+        $primaryBalance = null;
+
+        foreach ($balances as $balance) {
+            if ($remaining <= 0) {
+                break;
+            }
+
+            $rowBalance = (int) $balance->balance;
+            if ($rowBalance <= 0) {
+                continue;
+            }
+
+            $deduct = min($rowBalance, $remaining);
+            $balance->decrement('balance', $deduct);
+            $balance->increment('spent_total', $deduct);
+            $remaining -= $deduct;
+
+            if ($primaryBalance === null) {
+                $primaryBalance = $balance;
+            }
+        }
+
+        if ($remaining > 0 || $primaryBalance === null) {
+            // Safety net: should not happen because we checked total above under row locks.
+            abort(422, 'Poin untuk ArenaSports (global) belum mencukupi.');
+        }
 
         $lockedUser->forceFill(['points' => $this->totalBalance($lockedUser)])->save();
 
-        return $balance;
+        return $primaryBalance;
     }
 
     public function resolveVenueIdForBooking(?Booking $booking): ?int

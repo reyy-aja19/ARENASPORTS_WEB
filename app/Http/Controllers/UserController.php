@@ -1992,11 +1992,10 @@ public function courtDetail(
         $totalSpentPoints = (int) $redemptions->sum('points_spent');
         $totalRedeemed = $redemptions->count();
 
-        // For UI: map scope balance per reward
+        // For UI: map saldo yang berlaku per reward (global = total gabungan, venue = saldo venue).
         $rewardBalances = [];
         foreach ($rewards as $reward) {
-            $scopeId = $pointService->scopeIdForVenue($reward->venue_id ? (int) $reward->venue_id : null);
-            $rewardBalances[$reward->id] = (int) ($pointBalances->firstWhere('venue_scope_id', $scopeId)?->balance ?? 0);
+            $rewardBalances[$reward->id] = $pointService->balanceForReward($user, $reward);
         }
 
         $tab = (string) $request->query('tab', 'catalog');
