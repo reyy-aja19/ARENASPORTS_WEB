@@ -17,10 +17,6 @@
 @endphp
 
 <style>
-.courts-grid.u-cards{display:grid;grid-template-columns:repeat(1,minmax(0,1fr));gap:18px}
-@media(min-width:640px){.courts-grid.u-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(min-width:1024px){.courts-grid.u-cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(min-width:1400px){.courts-grid.u-cards{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .cf-bar{display:flex;gap:10px;align-items:center;margin-bottom:14px;flex-wrap:wrap}
 .cf-search{flex:1 1 280px;display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #dcece1;border-radius:14px;padding:10px 14px;box-shadow:0 6px 18px rgba(13,81,55,.04)}
 .cf-search i{color:#168653}
@@ -193,133 +189,28 @@
     </div>
 @endif
 
-<div class="u-cards courts-grid">
+<div class="court-card-grid">
     @forelse($courts as $court)
         @php
-            $courtPhotos = $court->gallery_urls;
-            $rating = $court->avg_rating ?? $court->reviews_avg_rating;
-            $reviewsCount = (int) ($court->reviews_count ?? 0);
             $isAvailable = (bool) ($court->is_available ?? $court->is_bookable);
-            $availability = $court->availability_status ?? ($isAvailable ? 'Tersedia' : 'Penuh');
+            $availability = $court->availability_status ?? ($isAvailable ? 'Tersedia' : 'Tidak Tersedia');
             $price = (int) ($court->effective_price ?? $court->min_price ?? $court->harga ?? 0);
             $isSlotSearch = !empty($date) && !empty($startTime);
-            $hasRealRating = $reviewsCount > 0 && $rating !== null;
         @endphp
-
-        <article class="u-card">
-            <div class="u-card-img u-court-gallery" data-user-slider>
-                <div class="u-gallery-track">
-                    @forelse($courtPhotos as $photo)
-                        <img
-                            class="u-gallery-slide {{ $loop->first ? 'active' : '' }}"
-                            src="{{ $photo }}"
-                            alt="{{ $court->nama }} foto {{ $loop->iteration }}"
-                            loading="{{ $loop->first ? 'eager' : 'lazy' }}"
-                        >
-                    @empty
-                        <div class="u-gallery-empty" style="display:grid;place-items:center;min-height:220px;background:linear-gradient(135deg,#e8f7ef,#f4faf7);color:#6a8a7a">
-                            <div style="text-align:center">
-                                <i class="fa-solid fa-image" style="font-size:34px;display:block;margin-bottom:8px"></i>
-                                <span style="font-size:12px;font-weight:700">Foto belum tersedia</span>
-                            </div>
-                        </div>
-                    @endforelse
-                </div>
-
-                @if(count($courtPhotos) > 1)
-                    <button type="button" class="u-gallery-arrow prev" data-user-prev aria-label="Foto sebelumnya"><i class="fa-solid fa-chevron-left"></i></button>
-                    <button type="button" class="u-gallery-arrow next" data-user-next aria-label="Foto berikutnya"><i class="fa-solid fa-chevron-right"></i></button>
-                    <span class="u-gallery-count"><span data-user-current>1</span> / {{ count($courtPhotos) }}</span>
-                @endif
-
-                <span class="u-tag" style="position:absolute;top:10px;left:10px;background:{{ $isAvailable ? '#ecfdf3' : '#fff1f2' }};color:{{ $isAvailable ? '#087747' : '#be123c' }};font-weight:800;font-size:11px;z-index:2;border:1px solid {{ $isAvailable ? '#bde7cf' : '#fecdd3' }}">
-                    <i class="fa-solid {{ $isAvailable ? 'fa-circle-check' : 'fa-circle-xmark' }}"></i> {{ $availability }}
-                </span>
-            </div>
-
-            <div class="u-card-body">
-                <div class="u-row" style="gap:6px;align-items:flex-start">
-                    <span class="u-tag">{{ $court->jenis }}</span>
-                    @if($court->area_type)
-                        <span class="u-tag" style="background:#f2f8f4;color:#29523a">{{ $court->area_type }}</span>
-                    @endif
-                    <span class="u-meta" style="margin-left:auto;white-space:nowrap">
-                        <i class="fa-solid fa-star" style="color:#efa927"></i>
-                        @if($hasRealRating)
-                            {{ number_format((float) $rating, 1) }}
-                            <span style="color:#7a8a82">({{ $reviewsCount }} ulasan)</span>
-                        @else
-                            <span style="color:#7a8a82">Belum ada ulasan</span>
-                        @endif
-                    </span>
-                </div>
-
-                <h3 style="margin-top:12px;margin-bottom:2px">{{ $court->nama }}</h3>
-
-                <div class="u-meta" style="margin-top:8px">
-                    <i class="fa-solid fa-building"></i>
-                    <span>
-                        @if($court->venue)
-                            <a href="{{ route('user.venues.show', $court->venue) }}" style="color:#16a36b;font-weight:700;text-decoration:none;">
-                                {{ $court->venue->name }}
-                            </a>
-                        @else
-                            <span style="color:#94a3b8">{{ __('Belum terhubung dengan venue') }}</span>
-                        @endif
-                    </span>
-                </div>
-
-                <div class="u-meta" style="margin-top:7px">
-                    <i class="fa-solid fa-location-dot"></i>
-                    {{ \Illuminate\Support\Str::limit($court->display_location ?: ($court->venue?->city ?: 'Lokasi belum diisi'), 55) }}
-                    @if(isset($court->distance_km) && $court->distance_km !== null)
-                        <span class="u-tag" style="margin-left:5px">{{ number_format($court->distance_km, 1) }} km</span>
-                    @endif
-                </div>
-
-                <div class="u-meta" style="margin-top:7px;align-items:flex-start">
-                    <i class="fa-solid fa-list-check" style="margin-top:2px"></i>
-                    <span>{{ !empty($court->court_facilities_list) ? \Illuminate\Support\Str::limit(implode(', ', array_slice($court->court_facilities_list, 0, 4)), 70) : 'Fasilitas belum diisi' }}</span>
-                </div>
-
-                @if($isSlotSearch)
-                    <div class="u-meta" style="margin-top:7px;color:{{ $isAvailable ? '#0f766e' : '#b42318' }}">
-                        <i class="fa-regular fa-calendar-check"></i>
-                        <span>{{ $isAvailable ? 'Tersedia untuk jadwal dipilih' : ($court->availability_reason ?: 'Tidak tersedia untuk jadwal dipilih') }}</span>
-                    </div>
-                @endif
-
-                <div style="margin-top:14px;padding-top:12px;border-top:1px solid #edf2ef;display:flex;align-items:flex-end;justify-content:space-between;gap:10px;flex-wrap:wrap">
-                    <div>
-                        <div class="u-meta" style="font-size:11px;margin-bottom:2px">Mulai dari</div>
-                        <div class="u-price" style="margin-top:0">
-                            Rp {{ number_format((int) $price, 0, ',', '.') }}
-                            <span class="u-meta">/ jam</span>
-                        </div>
-                        @if($isSlotSearch)
-                            <div class="u-meta" style="font-size:11px;margin-top:4px">Estimasi {{ $duration }} jam: Rp {{ number_format((int) $price, 0, ',', '.') }}</div>
-                        @endif
-                    </div>
-                </div>
-
-                @if($isAvailable)
-                    <a class="u-btn" style="display:block;text-align:center;text-decoration:none;margin-top:14px;" href="{{ route('courts.detail', $court) }}">
-                        {{ __('Lihat Detail') }}
-                    </a>
-                @else
-                    <div style="display:grid;gap:8px;margin-top:14px">
-                        <span class="u-btn" style="display:block;text-align:center;text-decoration:none;background:#e7ece9;color:#6b7b71;cursor:default">
-                            {{ __('Penuh / Tidak Tersedia') }}
-                        </span>
-                        <a class="u-btn ghost" style="display:block;text-align:center;text-decoration:none;" href="{{ route('courts.detail', $court) }}">
-                            {{ __('Lihat Detail') }}
-                        </a>
-                    </div>
-                @endif
-            </div>
-        </article>
+        <x-court-card
+            :court="$court"
+            :show-venue="true"
+            :show-address="true"
+            :status="$availability"
+            :status-tone="$isAvailable ? 'available' : 'unavailable'"
+            :price="$price"
+            :is-slot-search="$isSlotSearch"
+            :duration="$duration"
+            :availability-reason="$court->availability_reason"
+            :distance-km="$court->distance_km"
+        />
     @empty
-        <div class="u-panel u-empty">
+        <div class="u-panel u-empty" style="grid-column:1/-1">
             <i class="fa-solid fa-magnifying-glass"></i>
             <strong>{{ __('Lapangan tidak ditemukan') }}</strong>
             {{ __('Coba ubah kata kunci, harga, tanggal, jam, atau jenis olahraga.') }}

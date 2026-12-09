@@ -25,15 +25,7 @@
     .an-empty strong{display:block;margin-bottom:4px;color:#254b37;font-size:15px}
 
     /* Pagination */
-    .an-pagination nav{display:flex;justify-content:center;margin-top:20px}
-    .an-pagination .pagination{display:flex;flex-wrap:wrap;gap:6px;list-style:none;padding:0;margin:0}
-    .an-pagination .page-item .page-link,
-    .an-pagination .page-item span{display:inline-flex;align-items:center;justify-content:center;min-width:38px;height:38px;padding:0 12px;border-radius:10px;border:1px solid #dce8e0;background:#fff;color:#17633e;font-size:13px;font-weight:700;text-decoration:none}
-    .an-pagination .page-item.active .page-link,
-    .an-pagination .page-item.active span{background:#17633e;color:#fff;border-color:#17633e}
-    .an-pagination .page-item.disabled .page-link,
-    .an-pagination .page-item.disabled span{opacity:.45;color:#8a968e}
-    .an-pagination .page-item .page-link:hover{background:#f2f8f4}
+    .an-pagination{margin-top:20px}
     @media(max-width:640px){.an-card{flex-wrap:wrap}.an-controls{width:100%;padding-left:56px}.an-actions{width:100%}.an-actions form{flex:1}.an-actions .an-btn{width:100%;justify-content:center}}
 </style>
 
@@ -101,6 +93,6 @@
 </div>
 
 <div class="an-pagination">
-    {{ $items->links() }}
+    {{ $items->links('vendor.pagination.arenasports') }}
 </div>
 @endsection

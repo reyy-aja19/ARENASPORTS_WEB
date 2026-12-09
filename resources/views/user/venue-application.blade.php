@@ -95,6 +95,32 @@
 .va-field small{font-size:11px;color:#64748b;line-height:1.5}
 .va-sports{display:flex;gap:13px;flex-wrap:wrap}
 .va-sports label{font-weight:500;display:flex;align-items:center;gap:6px;font-size:13px;color:#334155}
+.va-choices{display:flex;flex-wrap:wrap;gap:8px}
+.va-choice{position:relative;display:inline-flex;align-items:center;cursor:pointer;margin:0}
+.va-choice input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.va-choice span{display:inline-flex;align-items:center;gap:6px;padding:8px 13px;border:1px solid #d5e4db;border-radius:999px;background:#f8fbf9;color:#3d5c4b;font-size:12px;font-weight:700;line-height:1.2;transition:background .18s ease,border-color .18s ease,color .18s ease,box-shadow .18s ease}
+.va-choice span:hover{border-color:#9dc9b1;color:#146b43}
+.va-choice input:checked + span{background:#168653;border-color:#168653;color:#fff;box-shadow:0 4px 12px rgba(22,134,83,.18)}
+.va-choice input:focus-visible + span{outline:2px solid #168653;outline-offset:2px}
+.va-add-row{display:flex;align-items:stretch;gap:10px;margin-top:12px;flex-wrap:wrap}
+.va-add-field{position:relative;flex:1 1 240px;display:flex;align-items:center;min-width:0}
+.va-add-field > i{position:absolute;left:14px;color:#168653;font-size:13px;pointer-events:none;z-index:1}
+.va-add-field input{width:100%;height:46px;border:1px solid #d5dee7;border-radius:11px;padding:0 14px 0 38px;background:#fff;color:#1e293b;font:inherit;font-size:14px;outline:none;transition:border-color .18s ease,box-shadow .18s ease}
+.va-add-field input::placeholder{color:#9aa8a0}
+.va-add-field input:focus{border-color:#168653;box-shadow:0 0 0 3px rgba(22,134,83,.12)}
+.va-add-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:46px;padding:0 18px;border:0;border-radius:11px;background:#168653;color:#fff;font:inherit;font-size:13px;font-weight:800;white-space:nowrap;cursor:pointer;flex:0 0 auto;transition:background .18s ease,box-shadow .18s ease}
+.va-add-btn:hover{background:#116d43;box-shadow:0 6px 16px rgba(17,109,67,.2)}
+.va-map-search{display:flex;align-items:stretch;gap:10px;flex-wrap:wrap}
+.va-map-search .va-add-field{flex:1 1 280px}
+.va-map-tools{display:flex;align-items:stretch;gap:9px;flex-wrap:wrap;margin-top:10px}
+.va-btn-soft{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:42px;padding:0 14px;border:1px solid #d6ebdd;border-radius:11px;background:#eef8f1;color:#17623c;font:inherit;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap;transition:background .18s ease,border-color .18s ease}
+.va-btn-soft:hover{background:#e3f4e9;border-color:#b9dcc6}
+.va-btn-accent{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:42px;padding:0 14px;border:1px solid #168653;border-radius:11px;background:#fff;color:#0f7a4a;font:inherit;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap;transition:background .18s ease,border-color .18s ease,color .18s ease}
+.va-btn-accent:hover{background:#168653;border-color:#168653;color:#fff}
+.va-btn-accent:disabled{opacity:.7;cursor:wait}
+.va-btn-reset{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:42px;padding:0 14px;border:1px solid #dbe5de;border-radius:11px;background:#fff;color:#4b6658;font:inherit;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap;transition:background .18s ease,border-color .18s ease}
+.va-btn-reset:hover{background:#f4f8f5;border-color:#b9cfc1}
+@media(max-width:560px){.va-add-row,.va-map-search{flex-direction:column}.va-add-btn,.va-map-search .va-add-btn{width:100%}.va-map-tools{display:grid;grid-template-columns:1fr}.va-map-tools button{width:100%}}
 .va-alert{padding:15px;border-radius:12px;background:#f0fdf4;border:1px solid #bbf7d0;margin-bottom:18px}
 .va-error{background:#fef2f2;border:1px solid #fecaca;color:#991b1b;padding:13px;border-radius:10px;margin-bottom:16px}
 .va-status{display:inline-block;padding:6px 10px;border-radius:999px;background:#fff7df;color:#8a5b00;font-size:12px;font-weight:800}
@@ -264,19 +290,23 @@
                         <div class="va-field"><label>Link Google Maps <small style="font-weight:400;color:#94a3b8">(Opsional jika isi koordinat)</small></label><input type="url" name="google_maps_url" value="{{ old('google_maps_url', $sourceApp->google_maps_url ?? '') }}" placeholder="https://maps.google.com/..."></div>
                         <div class="va-field full"><label>Peta Lokasi Venue <span style="color:#dc2626">*</span></label>
                             <div class="va-field" style="margin-bottom:8px;position:relative">
-                                <div style="display:flex;gap:10px;flex-wrap:wrap">
-                                    <input type="text" id="venueAddressSearch" placeholder="Cari nama venue, jalan, desa, kecamatan, atau alamat lengkap..." style="flex:1 1 260px;border:1px solid #cfe0d6;border-radius:12px;padding:11px 14px;background:#fbfefd;color:#1e293b;font:inherit">
-                                    <button type="button" id="btnSearchVenueMap" style="padding:11px 18px;border:none;border-radius:12px;background:#0f7a4a;color:#fff;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:8px;box-shadow:0 6px 16px rgba(15,122,74,.18)"><i class="fa-solid fa-magnifying-glass"></i> Cari Lokasi</button>
+                                <div class="va-map-search">
+                                    <div class="va-add-field">
+                                        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                                        <input type="text" id="venueAddressSearch" placeholder="Cari nama venue, jalan, desa, kecamatan, atau alamat lengkap...">
+                                    </div>
+                                    <button type="button" id="btnSearchVenueMap" class="va-add-btn"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Cari Lokasi</button>
                                 </div>
                                 <div id="venueSearchResults" style="position:absolute;z-index:1000;background:#fff;border:1px solid #d5dee7;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.12);max-height:260px;overflow-y:auto;display:none;width:calc(100% - 2px);margin-top:6px"></div>
                                 <small style="color:#64748b;display:block;margin-top:8px"><i class="fa-solid fa-circle-info" style="color:#0f7a4a"></i> Pencarian memakai lebih dari satu layanan peta. Provinsi dan kota membantu mempersempit hasil, tetapi tidak wajib untuk mencari. Jika tidak ditemukan, klik peta atau geser marker.</small>
                                 <div id="venueMapStatus" style="margin-top:6px;font-size:12px;color:#64748b;min-height:18px"></div>
                             </div>
                             <div id="venueMap" style="height:300px;border:1px solid #d5dee7;border-radius:10px;margin-bottom:8px"></div>
-                            <div style="display:flex;gap:10px;align-items:center;margin-bottom:4px;flex-wrap:wrap">
-                                <button type="button" id="btnUseMyLocation" style="padding:10px 16px;border:1px solid #cfe0d6;border-radius:12px;background:#fff;color:#1f5f43;font-weight:700;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:8px"><i class="fa-solid fa-location-crosshairs"></i> Lokasi Saya</button>
-                                <button type="button" id="btnCenterCity" style="padding:10px 16px;border:1px solid #cfe0d6;border-radius:12px;background:#f3faf6;color:#1f5f43;font-weight:700;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:8px"><i class="fa-solid fa-map-location-dot"></i> Pusatkan ke Kota/Provinsi</button>
-                                <small style="color:#64748b;flex:1;text-align:right">Klik pada peta atau seret penanda untuk menentukan titik lokasi</small>
+                            <div class="va-map-tools">
+                                <button type="button" id="btnUseMyLocation" class="va-btn-accent"><i class="fa-solid fa-location-crosshairs" aria-hidden="true"></i> Lokasi Saya</button>
+                                <button type="button" id="btnCenterCity" class="va-btn-soft"><i class="fa-solid fa-map-location-dot" aria-hidden="true"></i> Pusatkan ke Kota/Provinsi</button>
+                                <button type="button" id="btnResetVenueMap" class="va-btn-reset"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Reset</button>
+                                <small style="color:#64748b;flex:1;text-align:right;align-self:center">Klik pada peta atau seret penanda untuk menentukan titik lokasi</small>
                             </div>
                         </div>
                         <div class="va-field"><label>Latitude <small style="font-weight:400;color:#94a3b8">(Otomatis dari peta)</small></label><input type="text" name="latitude" id="inputLatitude" value="{{ old('latitude', $sourceApp->latitude ?? '') }}" placeholder="-6.200000"></div>
@@ -295,17 +325,20 @@
                                 $defaultSports = ['Futsal','Badminton'];
                                 $customSports = collect($sportsValues)->filter(fn($s) => !in_array($s, $defaultSports, true))->values();
                             @endphp
-                            <div class="va-sports" id="sports-list">
+                            <div class="va-choices" id="sports-list">
                                 @foreach($defaultSports as $sport)
-                                    <label><input type="checkbox" name="sports[]" value="{{ $sport }}" @checked(in_array($sport, $sportsValues, true))> {{ $sport }}</label>
+                                    <label class="va-choice"><input type="checkbox" name="sports[]" value="{{ $sport }}" @checked(in_array($sport, $sportsValues, true))><span>{{ $sport }}</span></label>
                                 @endforeach
                                 @foreach($customSports as $sport)
-                                    <label class="custom-sport-item"><input type="checkbox" name="sports[]" value="{{ $sport }}" checked> {{ $sport }}</label>
+                                    <label class="va-choice custom-sport-item"><input type="checkbox" name="sports[]" value="{{ $sport }}" checked><span>{{ $sport }}</span></label>
                                 @endforeach
                             </div>
-                            <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap;align-items:center">
-                                <input type="text" id="customSportInput" placeholder="Tambah cabang olahraga lain..." maxlength="50" style="flex:1 1 220px;border:1px solid #cfe0d6;border-radius:12px;padding:11px 14px;background:#fbfefd;color:#1e293b;font:inherit;outline:none">
-                                <button type="button" id="addSportBtn" style="padding:11px 18px;border:none;border-radius:12px;background:#0f7a4a;color:#fff;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:8px;box-shadow:0 6px 16px rgba(15,122,74,.18)"><i class="fa-solid fa-plus"></i> Tambah Cabang</button>
+                            <div class="va-add-row">
+                                <div class="va-add-field">
+                                    <i class="fa-solid fa-medal" aria-hidden="true"></i>
+                                    <input type="text" id="customSportInput" placeholder="Tambah cabang olahraga lain..." maxlength="50">
+                                </div>
+                                <button type="button" id="addSportBtn" class="va-add-btn"><i class="fa-solid fa-plus" aria-hidden="true"></i> Tambah Cabang</button>
                             </div>
                             <small style="color:#6b7c75;display:block;margin-top:8px"><i class="fa-solid fa-circle-info" style="color:#0f7a4a"></i> Default: Futsal & Badminton. Anda bisa menambah cabang lain jika tersedia.</small>
                         </div>
@@ -318,15 +351,25 @@
                             </select>
                         </div>
                         <div class="va-field full"><label>Fasilitas <span style="color:#dc2626">*</span></label>
-                            <div class="va-facility-list" id="facility-list">
-                                @foreach($facilityValues as $fac)
-                                    <div class="va-facility-row">
-                                        <input type="text" name="facilities[]" value="{{ $fac }}" maxlength="80" placeholder="Nama fasilitas">
-                                        <button type="button" class="va-remove-facility" onclick="removeFacility(this)"><i class="fa-solid fa-trash"></i></button>
-                                    </div>
+                            @php
+                                $defaultFacilities = ['Parkir motor','Parkir mobil','Toilet','Musholla','Ruang ganti','Ruang tunggu','Tribun','Lampu malam','WiFi','Kantin','Penyewaan perlengkapan'];
+                                $customFacilities = collect($facilityValues)->filter(fn($f) => !in_array($f, $defaultFacilities, true))->values();
+                            @endphp
+                            <div class="va-choices" id="facility-list">
+                                @foreach($defaultFacilities as $fac)
+                                    <label class="va-choice"><input type="checkbox" name="facilities[]" value="{{ $fac }}" @checked(in_array($fac, $facilityValues, true))><span>{{ $fac }}</span></label>
+                                @endforeach
+                                @foreach($customFacilities as $fac)
+                                    <label class="va-choice custom-facility-item"><input type="checkbox" name="facilities[]" value="{{ $fac }}" checked><span>{{ $fac }}</span></label>
                                 @endforeach
                             </div>
-                            <button type="button" id="add-facility" style="margin-top:10px;padding:11px 18px;border:none;border-radius:12px;background:#0f7a4a;color:#fff;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:8px;box-shadow:0 6px 16px rgba(15,122,74,.18)"><i class="fa-solid fa-plus"></i> Tambah Fasilitas</button>
+                            <div class="va-add-row">
+                                <div class="va-add-field">
+                                    <i class="fa-solid fa-list-check" aria-hidden="true"></i>
+                                    <input type="text" id="customFacilityInput" placeholder="Tambah fasilitas lain..." maxlength="80">
+                                </div>
+                                <button type="button" id="add-facility" class="va-add-btn"><i class="fa-solid fa-plus" aria-hidden="true"></i> Tambah Fasilitas</button>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -560,8 +603,8 @@ function vaInit() {
         const exists = Array.from(list.querySelectorAll('input[name="sports[]"]')).some(i => i.value.toLowerCase() === val.toLowerCase());
         if (exists) { input.value=''; return; }
         const label = document.createElement('label');
-        label.className = 'custom-sport-item';
-        label.innerHTML = '<input type="checkbox" name="sports[]" value="'+val.replace(/"/g,'&quot;')+'" checked> '+val.replace(/</g,'&lt;').replace(/>/g,'&gt;');
+        label.className = 'va-choice custom-sport-item';
+        label.innerHTML = '<input type="checkbox" name="sports[]" value="'+val.replace(/"/g,'&quot;')+'" checked><span>'+val.replace(/</g,'&lt;').replace(/>/g,'&gt;')+'</span>';
         list.appendChild(label);
         input.value='';
     });
@@ -569,10 +612,22 @@ function vaInit() {
         if(e.key==='Enter'){ e.preventDefault(); document.getElementById('addSportBtn')?.click(); }
     });
 
-    document.getElementById('add-facility')?.addEventListener('click', function() {
-        const row = document.createElement('div'); row.className='va-facility-row';
-        row.innerHTML = '<input type="text" name="facilities[]" maxlength="80" placeholder="Nama fasilitas"><button type="button" class="va-remove-facility" onclick="removeFacility(this)"><i class="fa-solid fa-trash"></i></button>';
-        facilityList.appendChild(row); row.querySelector('input').focus();
+    const customFacilityInput = document.getElementById('customFacilityInput');
+    function addFacilityChip() {
+        if (!facilityList || !customFacilityInput) return;
+        const val = customFacilityInput.value.trim();
+        if (!val) return;
+        const exists = Array.from(facilityList.querySelectorAll('input[name="facilities[]"]')).some(i => i.value.toLowerCase() === val.toLowerCase());
+        if (exists) { customFacilityInput.value = ''; return; }
+        const label = document.createElement('label');
+        label.className = 'va-choice custom-facility-item';
+        label.innerHTML = '<input type="checkbox" name="facilities[]" value="'+val.replace(/"/g,'&quot;')+'" checked><span>'+val.replace(/</g,'&lt;').replace(/>/g,'&gt;')+'</span>';
+        facilityList.appendChild(label);
+        customFacilityInput.value = '';
+    }
+    document.getElementById('add-facility')?.addEventListener('click', addFacilityChip);
+    customFacilityInput?.addEventListener('keydown', function(e){
+        if(e.key==='Enter'){ e.preventDefault(); addFacilityChip(); }
     });
 
     // File preview
@@ -684,7 +739,7 @@ function vaInit() {
                         useMyLocationBtn.disabled = false;
                     },
                     function(err) {
-                        alert('Tidak dapat mengambil lokasi Anda: ' + err.message);
+                        setMapStatus('Tidak dapat mengambil lokasi: ' + err.message + '. Pastikan izin lokasi aktif.', true);
                         useMyLocationBtn.innerHTML = origText;
                         useMyLocationBtn.disabled = false;
                     },
@@ -782,6 +837,23 @@ function vaInit() {
         function hideResults() { resultsBox.style.display = 'none'; }
 
         const venueGeocodeEndpoint = @json(route('venue-geocoding.search'));
+        async function fetchNominatimDirect(raw, area) {
+            const q = [raw, area?.city, area?.province, 'Indonesia'].filter(Boolean).join(', ');
+            const url = 'https://nominatim.openstreetmap.org/search?' + new URLSearchParams({
+                format: 'jsonv2', addressdetails: '1', limit: '8',
+                'accept-language': 'id', countrycodes: 'id', q
+            }).toString();
+            const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const rows = await res.json();
+            if (!Array.isArray(rows)) throw new Error('Format hasil pencarian tidak valid.');
+            return rows.map(r => ({
+                name: r.name || r.display_name || 'Lokasi',
+                display_name: r.display_name || r.name || 'Lokasi',
+                lat: parseFloat(r.lat), lon: parseFloat(r.lon),
+                source: 'OpenStreetMap', address: r.address || {}
+            })).filter(r => Number.isFinite(r.lat) && Number.isFinite(r.lon));
+        }
         async function geocodeSearch(query, area) {
             const raw = (query || '').trim();
             const expanded = raw
@@ -792,14 +864,36 @@ function vaInit() {
                 .replace(/\s+/g, ' ').trim();
             const context = [area?.city, area?.province].filter(Boolean).join(', ');
             const params = new URLSearchParams({ q: expanded || raw, context });
-            const response = await fetch(`${venueGeocodeEndpoint}?${params.toString()}`, {
-                method: 'GET',
-                credentials: 'same-origin',
-                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
-            });
+            let response;
+            try {
+                response = await fetch(`${venueGeocodeEndpoint}?${params.toString()}`, {
+                    method: 'GET',
+                    credentials: 'same-origin',
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+                });
+            } catch (networkError) {
+                // Server tidak bisa menjangkau layanan peta: coba langsung dari browser.
+                const direct = await fetchNominatimDirect(expanded || raw, area);
+                if (direct.length) return direct;
+                throw networkError;
+            }
             const payload = await response.json().catch(() => ({}));
-            if (!response.ok) throw new Error(payload.message || `HTTP ${response.status}`);
+            const directFallback = async () => {
+                try {
+                    const direct = await fetchNominatimDirect(expanded || raw, area);
+                    return direct.length ? direct : null;
+                } catch (_) { return null; }
+            };
+            if (!response.ok) {
+                const direct = await directFallback();
+                if (direct) return direct;
+                throw new Error(payload.message || `HTTP ${response.status}`);
+            }
             if (!Array.isArray(payload.results)) throw new Error('Format hasil pencarian tidak valid.');
+            if (payload.results.length === 0) {
+                const direct = await directFallback();
+                if (direct) return direct;
+            }
             return payload.results;
         }
         async function searchScoped() {
@@ -841,8 +935,14 @@ function vaInit() {
         }
 
         if (searchInput && resultsBox) {
+            let searchTimer = null;
             searchInput.addEventListener('input', function() {
                 resultsBox.style.display = 'none';
+                clearTimeout(searchTimer);
+                const value = searchInput.value.trim();
+                if (value.length >= 3) {
+                    searchTimer = setTimeout(function(){ searchScoped(); }, 450);
+                }
             });
 
             searchInput.addEventListener('keydown', function(e) {
@@ -865,6 +965,26 @@ function vaInit() {
         // When province/city changes, recenter map to area (without deleting manual marker coords)
         if (provinceSelect) provinceSelect.addEventListener('change', function(){ setTimeout(centerToArea, 200); });
         if (citySelect) citySelect.addEventListener('change', function(){ if (citySelect.value) setTimeout(centerToArea, 100); });
+
+        // Reset marker & koordinat ke kondisi awal
+        const resetMapBtn = document.getElementById('btnResetVenueMap');
+        if (resetMapBtn) resetMapBtn.addEventListener('click', function() {
+            if (marker) { map.removeLayer(marker); marker = null; }
+            if (hasInitialCoords) {
+                latInput.value = initLat.toFixed(6);
+                lngInput.value = initLng.toFixed(6);
+                updateCoords(L.latLng(initLat, initLng));
+                map.setView([initLat, initLng], 17);
+                setMapStatus('Lokasi dikembalikan ke koordinat awal.', false);
+            } else {
+                latInput.value = '';
+                lngInput.value = '';
+                map.setView([-2.5, 118.0], 4);
+                setMapStatus('Koordinat dikosongkan. Klik peta untuk memilih lokasi.', false);
+            }
+            if (searchInput) searchInput.value = '';
+            if (resultsBox) resultsBox.style.display = 'none';
+        });
 
         // Jika pengajuan belum memiliki koordinat, pusatkan peta ke kota/provinsi terpilih agar tidak mulai dari Jakarta.
         const hasExistingCoords = Number.isFinite(parseFloat(latInput.value)) && Number.isFinite(parseFloat(lngInput.value));

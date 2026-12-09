@@ -190,7 +190,15 @@
                 <div class="u-field">
                     <label for="email">{{ __('Alamat email') }}</label>
 
-                    <input id="email" type="email" name="email" value="{{ old('email') }}" placeholder="nama@email.com" required autocomplete="email">
+                    <input id="email" type="email" name="email" value="{{ old('email') }}" placeholder="nama@gmail.com" required autocomplete="email" inputmode="email" pattern="^[^@\s]+@gmail\.com$" title="Gunakan alamat Gmail, contoh: nama@gmail.com">
+                    <div style="margin-top:7px;font-size:12px;color:#64748b;display:flex;align-items:flex-start;gap:7px;">
+                    </div>
+                    @error('email')
+                        <div style="margin-top:7px;font-size:12px;color:#dc2626;display:flex;align-items:flex-start;gap:7px;">
+                            <i class="fa-solid fa-circle-exclamation" style="margin-top:2px;"></i>
+                            <span>{{ $message }}</span>
+                        </div>
+                    @enderror
                 </div>
 
                 {{-- Nomor HP --}}
@@ -199,8 +207,6 @@
 
                     <input id="phone" type="tel" name="phone" value="{{ old('phone') }}" placeholder="Contoh: 081234567890" autocomplete="tel">
                     <div style="margin-top:8px;font-size:12px;color:#64748b;display:flex;align-items:center;gap:7px;">
-                        <i class="fa-solid fa-circle-info"></i>
-                        <span>Opsional, tapi disarankan agar pengelola mudah menghubungi jika ada kendala booking.</span>
                     </div>
                 </div>
 
@@ -288,7 +294,7 @@ document.addEventListener('DOMContentLoaded', function () {
         pwdHint.innerHTML = '<i class="fa-solid fa-circle-info"></i><span>Password minimal 8 karakter.</span>';
       } else if (short) {
         pwdHint.style.color = '#dc2626';
-        pwdHint.innerHTML = '<i class="fa-solid fa-circle-exclamation"></i><span>Password minimal 8 karakter (' + v.length + '/8).</span>';
+        pwdHint.innerHTML = '<i class="fa-solid fa-circle-exclamation"></i><span>Password minimal 8 karakter.</span>';
       } else {
         pwdHint.style.color = '#16a34a';
         pwdHint.innerHTML = '<i class="fa-solid fa-circle-check"></i><span>Password sudah memenuhi syarat.</span>';

@@ -17,6 +17,12 @@ class FcmChannel
             return;
         }
 
+        // Push FCM hanya untuk akun role user (mobile app). Admin/venue admin tidak menerima FCM.
+        $role = (string) ($notifiable->role ?? '');
+        if ($role !== 'user') {
+            return;
+        }
+
         $payload = $notification->toFcm($notifiable);
         if (! is_array($payload)) {
             return;

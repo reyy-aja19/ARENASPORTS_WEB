@@ -270,6 +270,7 @@ class BaseApiController extends Controller
             'amount' => (int) $payment->amount,
             'status' => $payment->status,
             'paid_at' => $payment->paid_at?->toIso8601String(),
+            'expired_at' => $payment->expired_at?->toIso8601String(),
             'transaction_id' => $payment->transaction_id,
             'midtrans_order_id' => $payment->midtrans_order_id,
             'has_snap_token' => filled($payment->snap_token),
@@ -325,6 +326,7 @@ class BaseApiController extends Controller
                     'status' => $extension->status,
                     'note' => $extension->note,
                     'created_at' => $extension->created_at?->toIso8601String(),
+                    'expired_at' => $extension->expired_at?->toIso8601String(),
                     'payment' => $this->paymentPayload($extension->payment),
                 ])->values()->all()
                 : [],
@@ -494,6 +496,7 @@ class BaseApiController extends Controller
     protected function notificationPayload($notification): array
     {
         $data = is_array($notification->data) ? $notification->data : [];
+        $extra = is_array($data['data'] ?? null) ? $data['data'] : [];
 
         return [
             'id' => $notification->id,
@@ -501,6 +504,9 @@ class BaseApiController extends Controller
             'message' => $data['message'] ?? '',
             'url' => $data['url'] ?? null,
             'type' => $data['type'] ?? Str::afterLast((string) $notification->type, '\\'),
+            'action' => $extra['action'] ?? null,
+            'reference_id' => $extra['reference_id'] ?? null,
+            'data' => $extra,
             'is_read' => $notification->read_at !== null,
             'time' => $notification->created_at?->diffForHumans(),
             'created_at' => $notification->created_at?->toIso8601String(),

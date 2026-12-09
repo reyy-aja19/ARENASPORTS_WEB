@@ -40,7 +40,7 @@
 <div class="stats-grid">
     @foreach($stats as $stat)
         <div class="stat-card anim-click">
-            <div class="stat-icon"><i class="fa-solid fa-chart-line"></i></div>
+            <div class="stat-icon"><i class="fa-solid {{ $stat['icon'] ?? 'fa-chart-line' }}"></i></div>
             <div class="label">{{ $stat['label'] }}</div>
             <div class="value">{{ $stat['value'] }}</div>
         </div>
@@ -80,7 +80,7 @@
         <div style="display:flex;gap:8px;"><button type="submit" class="btn-ui btn-green" style="flex:1;background:#15803d;color:white;border:0;">Terapkan Filter</button><a href="{{ route('admin.dashboard') }}" class="btn-ui btn-gray" style="text-decoration:none;">Reset</a></div>
     </form>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:20px;">
-        <div style="background:#ecfdf5;border:1px solid #bbf7d0;border-radius:14px;padding:16px;"><small style="color:#166534;">Total Pendapatan</small><div style="font-size:21px;font-weight:800;color:#14532d;margin-top:4px;">Rp {{ number_format($incomeTotal,0,',','.') }}</div></div>
+        <div style="background:#ecfdf5;border:1px solid #bbf7d0;border-radius:14px;padding:16px;"><small style="color:#166534;">Total Pendapatan Kotor (sesuai filter)</small><div style="font-size:21px;font-weight:800;color:#14532d;margin-top:4px;">Rp {{ number_format($incomeTotal,0,',','.') }}</div></div>
         <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:14px;padding:16px;"><small style="color:#166534;">Transaksi Berhasil</small><div style="font-size:21px;font-weight:800;color:#14532d;margin-top:4px;">{{ $incomeCount }}</div></div>
         <div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:14px;padding:16px;"><small style="color:#9a3412;">Transaksi Cash</small><div style="font-size:21px;font-weight:800;color:#9a3412;margin-top:4px;">{{ $incomeCashCount }}</div></div>
         <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:14px;padding:16px;"><small style="color:#1d4ed8;">Transaksi Midtrans</small><div style="font-size:21px;font-weight:800;color:#1d4ed8;margin-top:4px;">{{ $incomeMidtransCount }}</div></div>
@@ -99,7 +99,7 @@
             </tbody>
         </table>
     </div>
-    <div style="margin-top:16px;">{{ $incomeHistory->links() }}</div>
+    <div style="margin-top:16px;">{{ $incomeHistory->links('vendor.pagination.arenasports', ['itemLabel' => 'transaksi']) }}</div>
 </div>
 @endif
 

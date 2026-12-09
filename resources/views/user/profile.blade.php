@@ -32,6 +32,8 @@
 .pf-section-title{font:800 15px Manrope,DM Sans,sans-serif;color:#173326;margin:22px 0 14px;padding-top:22px;border-top:1px solid #edf2ee}
 .pf-btn{display:inline-flex;align-items:center;gap:8px;border:0;border-radius:14px;padding:12px 18px;background:#1f513d;color:#fff;font-weight:800;cursor:pointer;text-decoration:none}
 .pf-btn.ghost{background:#f2f7f3;color:#1f513d}
+.pf-btn.danger{background:#fff1f2;color:#b42318;border:1px solid #fecdd3}
+.pf-btn.danger:hover{background:#ffe4e6;border-color:#fda4af}
 .pf-info{display:flex;justify-content:space-between;gap:12px;padding:14px 0;border-bottom:1px solid #edf2ee;font-size:13px}
 .pf-info .lbl{color:#64748b}.pf-info .val{font-weight:700;color:#173326;text-align:right}
 .pf-note{margin-top:18px;padding:14px 16px;border-radius:16px;background:#f7fbf8;border:1px solid #e1ece4;display:flex;gap:12px;color:#355245;font-size:13px;line-height:1.7}
@@ -206,6 +208,18 @@
             </div>
         </form>
     </div>
+</section>
+
+<section class="pf-card" style="margin-top:22px">
+    <h2><i class="fa-solid fa-arrow-right-from-bracket"></i> Keluar dari Akun</h2>
+    <p class="lead">Akhiri sesi Anda di perangkat ini. Anda dapat masuk kembali kapan saja.</p>
+
+    <form method="POST" action="{{ route('logout.perform') }}" onsubmit="return confirm('Yakin ingin keluar dari akun?');">
+        @csrf
+        <button type="submit" class="pf-btn danger">
+            <i class="fa-solid fa-arrow-right-from-bracket"></i> Logout
+        </button>
+    </form>
 </section>
 @endsection
 

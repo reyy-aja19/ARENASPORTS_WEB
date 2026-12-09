@@ -831,8 +831,9 @@ class MarketplaceController extends Controller
             'Pengajuan Admin Venue Dikirim',
             'Pengajuan venue berhasil dikirim dan sedang menunggu pemeriksaan Superadmin.',
             route($targetRoute, [], false),
-            'info',
-            true
+            'venue_application',
+            true,
+            ['reference_id' => (string) $application->id, 'venue_application_id' => (string) $application->id, 'action' => 'venue_application_submitted']
         ));
 
         User::where('role', 'superadmin')
@@ -843,8 +844,9 @@ class MarketplaceController extends Controller
                     'Pengajuan Venue Baru',
                     'Ada pengajuan Admin Venue baru yang perlu diperiksa.',
                     route('admin.venue-applications', [], false),
-                    'info',
-                    true
+                    'venue_application',
+                    false,
+                    ['reference_id' => (string) $application->id, 'venue_application_id' => (string) $application->id, 'action' => 'venue_application_new_admin']
                 ));
             });
 
@@ -1028,7 +1030,7 @@ class MarketplaceController extends Controller
                 'to_status' => 'approved',
                 'note' => $data['admin_note'] ?? 'Pengajuan disetujui.',
             ]);
-            $user->notify(new ArenaUserNotification('Pengajuan Venue Disetujui', 'Pengajuan venue kamu telah disetujui. Akses Admin Venue sekarang aktif.', '/admin/dashboard', 'info', true));
+            $user->notify(new ArenaUserNotification('Pengajuan Venue Disetujui', 'Pengajuan venue kamu telah disetujui. Akses Admin Venue sekarang aktif.', '/admin/dashboard', 'venue_application', true, ['reference_id' => (string) $lockedApplication->id, 'venue_application_id' => (string) $lockedApplication->id, 'action' => 'venue_application_approved']));
         }, 3);
 
         return back()->with('success', 'Pengajuan disetujui. Venue telah diaktifkan dan akun pemilik memiliki akses Admin Venue.');
@@ -1046,7 +1048,7 @@ class MarketplaceController extends Controller
             $old = $locked->status;
             $locked->update(['status' => 'revision', 'admin_note' => $data['admin_note'], 'reviewed_by' => $request->session()->get('admin_user_id'), 'reviewed_at' => now()]);
             $locked->histories()->create(['actor_id' => $request->session()->get('admin_user_id'), 'from_status' => $old, 'to_status' => 'revision', 'note' => $data['admin_note']]);
-            $locked->user?->notify(new ArenaUserNotification('Pengajuan Venue Perlu Revisi', $data['admin_note'], route('user.venue-application', [], false), 'info', true));
+            $locked->user?->notify(new ArenaUserNotification('Pengajuan Venue Perlu Revisi', $data['admin_note'], route('user.venue-application', [], false), 'venue_application', true, ['reference_id' => (string) $locked->id, 'venue_application_id' => (string) $locked->id, 'action' => 'venue_application_revision']));
         }, 3);
         return back()->with('success', 'Permintaan revisi berhasil dikirim kepada pemohon.');
     }
@@ -1063,7 +1065,7 @@ class MarketplaceController extends Controller
             $old = $locked->status;
             $locked->update(['status' => 'rejected', 'admin_note' => $data['admin_note'], 'reviewed_by' => $request->session()->get('admin_user_id'), 'reviewed_at' => now()]);
             $locked->histories()->create(['actor_id' => $request->session()->get('admin_user_id'), 'from_status' => $old, 'to_status' => 'rejected', 'note' => $data['admin_note']]);
-            $locked->user?->notify(new ArenaUserNotification('Pengajuan Venue Ditolak', $data['admin_note'], route('user.venue-application', [], false), 'info', true));
+            $locked->user?->notify(new ArenaUserNotification('Pengajuan Venue Ditolak', $data['admin_note'], route('user.venue-application', [], false), 'venue_application', true, ['reference_id' => (string) $locked->id, 'venue_application_id' => (string) $locked->id, 'action' => 'venue_application_rejected']));
         }, 3);
         return back()->with('success', 'Pengajuan ditolak dan alasan telah dikirim kepada pemohon.');
     }
@@ -1455,8 +1457,9 @@ class MarketplaceController extends Controller
                     ' sebesar Rp ' . number_format((int) $withdrawal->amount, 0, ',', '.') .
                     ' kini berstatus ' . $status . '.',
                 route('admin.venue-finance', [], false),
-                'info',
-                true
+                'withdrawal',
+                true,
+                ['reference_id' => (string) $withdrawal->id, 'withdrawal_id' => (string) $withdrawal->id, 'action' => 'withdrawal_status_' . strtolower(str_replace(' ', '_', $status))]
             ));
         }
 

@@ -212,6 +212,180 @@
         outline-offset: 2px;
     }
 
+    /* Tombol & input aksi (tambah cabang, fasilitas, kontrol peta) */
+    .vp-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        height: 46px;
+        padding: 0 18px;
+        border: 1px solid transparent;
+        border-radius: 11px;
+        font: inherit;
+        font-size: 13px;
+        font-weight: 750;
+        line-height: 1;
+        cursor: pointer;
+        white-space: nowrap;
+        text-decoration: none;
+        transition: background .18s ease, border-color .18s ease, box-shadow .18s ease, color .18s ease;
+    }
+
+    .vp-btn:disabled {
+        opacity: .65;
+        cursor: wait;
+    }
+
+    .vp-btn-primary {
+        background: #0b8f45;
+        color: #fff;
+        box-shadow: 0 6px 16px rgba(11, 143, 69, .18);
+    }
+
+    .vp-btn-primary:hover {
+        background: #087a3a;
+        box-shadow: 0 8px 20px rgba(11, 143, 69, .24);
+    }
+
+    .vp-btn-outline {
+        background: #fff;
+        border-color: #d8e6dd;
+        color: #2f5740;
+    }
+
+    .vp-btn-outline:hover {
+        border-color: #0b9949;
+        color: #087d39;
+        background: #f6fbf8;
+    }
+
+    .vp-btn-soft {
+        background: #eef8f1;
+        border-color: #d6ebdd;
+        color: #17623c;
+    }
+
+    .vp-btn-soft:hover {
+        background: #e3f4e9;
+        border-color: #b9dcc6;
+    }
+
+    .vp-btn-primary-soft {
+        background: #fff;
+        border-color: #0b9949;
+        color: #087d39;
+    }
+
+    .vp-btn-primary-soft:hover {
+        background: #0b8f45;
+        border-color: #0b8f45;
+        color: #fff;
+    }
+
+    .venue-add-row {
+        display: flex;
+        align-items: stretch;
+        gap: 10px;
+        margin-top: 12px;
+        flex-wrap: wrap;
+    }
+
+    .venue-add-field {
+        position: relative;
+        flex: 1 1 240px;
+        display: flex;
+        align-items: center;
+        min-width: 0;
+    }
+
+    .venue-add-field > i {
+        position: absolute;
+        left: 14px;
+        color: #0b9949;
+        font-size: 13px;
+        pointer-events: none;
+        z-index: 1;
+    }
+
+    .venue-add-field input {
+        width: 100%;
+        height: 46px;
+        padding: 0 14px 0 38px;
+        border: 1px solid #dce7df;
+        border-radius: 11px;
+        background: #fff;
+        color: #253b2e;
+        font: inherit;
+        font-size: 14px;
+        outline: none;
+        transition: border-color .18s ease, box-shadow .18s ease;
+    }
+
+    .venue-add-field input::placeholder {
+        color: #a4b0a8;
+    }
+
+    .venue-add-field input:focus {
+        border-color: #0b9949;
+        box-shadow: 0 0 0 4px rgba(11, 153, 73, .09);
+    }
+
+    .venue-add-row .vp-btn {
+        flex: 0 0 auto;
+        height: 46px;
+    }
+
+    .venue-map-controls {
+        display: grid;
+        gap: 10px;
+    }
+
+    .venue-map-search {
+        display: flex;
+        align-items: stretch;
+        gap: 10px;
+        flex-wrap: wrap;
+    }
+
+    .venue-map-search .venue-add-field {
+        flex: 1 1 280px;
+    }
+
+    .venue-map-tools {
+        display: flex;
+        align-items: stretch;
+        gap: 9px;
+        flex-wrap: wrap;
+    }
+
+    .venue-map-tools .vp-btn {
+        height: 42px;
+        padding: 0 14px;
+        font-size: 12px;
+    }
+
+    @media (max-width: 560px) {
+        .venue-add-row,
+        .venue-map-search {
+            flex-direction: column;
+        }
+
+        .venue-add-row .vp-btn,
+        .venue-map-search .vp-btn {
+            width: 100%;
+        }
+
+        .venue-map-tools {
+            display: grid;
+            grid-template-columns: 1fr;
+        }
+
+        .venue-map-tools .vp-btn {
+            width: 100%;
+        }
+    }
+
     .venue-form-footer {
         grid-column: 1 / -1;
         display: flex;
@@ -622,9 +796,12 @@
                     </div>
                 @endforeach
             </div>
-            <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap;align-items:center">
-                <input type="text" id="customVenueSportInput" placeholder="Tambah cabang olahraga lain..." maxlength="50" style="flex:1 1 220px">
-                <button type="button" class="vp-btn vp-btn-primary" id="addVenueSportBtn" style="padding:11px 18px"><i class="fa-solid fa-plus"></i> Tambah Cabang</button>
+            <div class="venue-add-row">
+                <div class="venue-add-field">
+                    <i class="fa-solid fa-medal" aria-hidden="true"></i>
+                    <input type="text" id="customVenueSportInput" placeholder="Tambah cabang olahraga lain..." maxlength="50">
+                </div>
+                <button type="button" class="vp-btn vp-btn-primary" id="addVenueSportBtn"><i class="fa-solid fa-plus" aria-hidden="true"></i> Tambah Cabang</button>
             </div>
             @error('sports')
                 <span class="venue-field-error">{{ $message }}</span>
@@ -654,9 +831,12 @@
                     </div>
                 @endforeach
             </div>
-            <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap;align-items:center">
-                <input type="text" id="customVenueFacilityInput" placeholder="Tambah fasilitas lain..." maxlength="80" style="flex:1 1 220px">
-                <button type="button" class="vp-btn vp-btn-primary" id="addVenueFacilityBtn" style="padding:11px 18px"><i class="fa-solid fa-plus"></i> Tambah Fasilitas</button>
+            <div class="venue-add-row">
+                <div class="venue-add-field">
+                    <i class="fa-solid fa-list-check" aria-hidden="true"></i>
+                    <input type="text" id="customVenueFacilityInput" placeholder="Tambah fasilitas lain..." maxlength="80">
+                </div>
+                <button type="button" class="vp-btn vp-btn-primary" id="addVenueFacilityBtn"><i class="fa-solid fa-plus" aria-hidden="true"></i> Tambah Fasilitas</button>
             </div>
         </div>
 
@@ -723,12 +903,19 @@
 
         <div class="venue-form-group full-width">
             <label for="venueLocationSearch">Cari lokasi</label>
-            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-                <input type="text" id="venueLocationSearch" placeholder="Cari nama venue, jalan, desa, kecamatan, atau alamat lengkap..." style="flex:1 1 260px">
-                <button type="button" class="vp-btn vp-btn-primary" id="venueLocationSearchBtn" style="padding:11px 18px"><i class="fa-solid fa-magnifying-glass"></i> Cari Lokasi</button>
-                <button type="button" class="vp-btn vp-btn-outline" id="venueCenterCity" style="padding:11px 16px;border-color:#cfe0d6;color:#1f5f43;background:#f7fbf9"><i class="fa-solid fa-map-location-dot"></i> Pusatkan ke Kota/Provinsi</button>
-                <button type="button" class="vp-btn vp-btn-outline" id="venueUseCurrentLocation" style="padding:11px 16px;border-color:#cfe0d6;color:#1f5f43"><i class="fa-solid fa-location-crosshairs"></i> Lokasi Saya</button>
-                <button type="button" class="vp-btn vp-btn-outline" id="venueResetLocation" style="padding:11px 16px"><i class="fa-solid fa-rotate-left"></i> Reset</button>
+            <div class="venue-map-controls">
+                <div class="venue-map-search">
+                    <div class="venue-add-field">
+                        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                        <input type="text" id="venueLocationSearch" placeholder="Cari nama venue, jalan, desa, kecamatan, atau alamat lengkap...">
+                    </div>
+                    <button type="button" class="vp-btn vp-btn-primary" id="venueLocationSearchBtn"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Cari Lokasi</button>
+                </div>
+                <div class="venue-map-tools">
+                    <button type="button" class="vp-btn vp-btn-soft" id="venueCenterCity"><i class="fa-solid fa-map-location-dot" aria-hidden="true"></i> Pusatkan ke Kota/Provinsi</button>
+                    <button type="button" class="vp-btn vp-btn-primary-soft" id="venueUseCurrentLocation"><i class="fa-solid fa-location-crosshairs" aria-hidden="true"></i> Lokasi Saya</button>
+                    <button type="button" class="vp-btn vp-btn-outline" id="venueResetLocation"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Reset</button>
+                </div>
             </div>
             <span class="venue-form-help">Pencarian mencoba alamat lengkap terlebih dahulu, lalu pencarian lebih luas di Indonesia. Jika tidak ditemukan, klik peta atau geser marker untuk menentukan titik secara manual.</span>
             <div id="venueMapStatus" role="status" aria-live="polite" style="margin-top:8px;font-size:12px;color:#5f7268;min-height:18px"></div>
@@ -1134,6 +1321,23 @@ document.addEventListener('DOMContentLoaded', function () {
         return score;
     }
     const venueGeocodeEndpoint = @json(route('venue-geocoding.search'));
+    async function fetchNominatimDirect(raw, area) {
+        const q = [raw, area?.city, area?.province, 'Indonesia'].filter(Boolean).join(', ');
+        const url = 'https://nominatim.openstreetmap.org/search?' + new URLSearchParams({
+            format: 'jsonv2', addressdetails: '1', limit: '8',
+            'accept-language': 'id', countrycodes: 'id', q
+        }).toString();
+        const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const rows = await res.json();
+        if (!Array.isArray(rows)) throw new Error('Format hasil pencarian tidak valid.');
+        return rows.map(r => ({
+            name: r.name || r.display_name || 'Lokasi',
+            display_name: r.display_name || r.name || 'Lokasi',
+            lat: parseFloat(r.lat), lon: parseFloat(r.lon),
+            source: 'OpenStreetMap', address: r.address || {}
+        })).filter(r => Number.isFinite(r.lat) && Number.isFinite(r.lon));
+    }
     async function geocodeSearch(query, area) {
         const raw = (query || '').trim();
         const expanded = raw
@@ -1144,14 +1348,35 @@ document.addEventListener('DOMContentLoaded', function () {
             .replace(/\s+/g, ' ').trim();
         const context = [area?.city, area?.province].filter(Boolean).join(', ');
         const params = new URLSearchParams({ q: expanded || raw, context });
-        const response = await fetch(`${venueGeocodeEndpoint}?${params.toString()}`, {
-            method: 'GET',
-            credentials: 'same-origin',
-            headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
-        });
+        let response;
+        try {
+            response = await fetch(`${venueGeocodeEndpoint}?${params.toString()}`, {
+                method: 'GET',
+                credentials: 'same-origin',
+                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+            });
+        } catch (networkError) {
+            const direct = await fetchNominatimDirect(expanded || raw, area);
+            if (direct.length) return direct;
+            throw networkError;
+        }
         const payload = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(payload.message || `HTTP ${response.status}`);
+        const directFallback = async () => {
+            try {
+                const direct = await fetchNominatimDirect(expanded || raw, area);
+                return direct.length ? direct : null;
+            } catch (_) { return null; }
+        };
+        if (!response.ok) {
+            const direct = await directFallback();
+            if (direct) return direct;
+            throw new Error(payload.message || `HTTP ${response.status}`);
+        }
         if (!Array.isArray(payload.results)) throw new Error('Format hasil pencarian tidak valid.');
+        if (payload.results.length === 0) {
+            const direct = await directFallback();
+            if (direct) return direct;
+        }
         return payload.results;
     }
     function renderLocationResults(results, area) {
@@ -1169,6 +1394,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
                 setCoords(lat, lng, true, 'Hasil lokasi dipilih. Periksa dan geser marker ke titik venue yang tepat sebelum menyimpan.');
                 if (searchInput) searchInput.value = r.display_name || '';
+                const addressField = document.getElementById('address');
+                if (addressField && r.display_name) addressField.value = r.display_name;
                 resultsBox.style.display = 'none';
             });
             resultsBox.appendChild(item);
@@ -1211,16 +1438,31 @@ document.addEventListener('DOMContentLoaded', function () {
     searchInput && searchInput.addEventListener('keydown', function (e) {
         if (e.key === 'Enter') { e.preventDefault(); searchLocation(); }
     });
+    if (searchInput) {
+        let searchTimer = null;
+        searchInput.addEventListener('input', function () {
+            clearTimeout(searchTimer);
+            const value = searchInput.value.trim();
+            if (resultsBox) resultsBox.style.display = 'none';
+            if (value.length >= 3) searchTimer = setTimeout(searchLocation, 450);
+        });
+    }
     centerCityBtn && centerCityBtn.addEventListener('click', centerToArea);
     if (!hasInitial && (getArea().city || getArea().province)) setTimeout(centerToArea, 350);
 
     currentBtn && currentBtn.addEventListener('click', function () {
         if (!navigator.geolocation) { setStatus('Browser tidak mendukung geolokasi.', true); return; }
+        const originalHtml = currentBtn.innerHTML;
+        currentBtn.disabled = true;
+        currentBtn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i> Mengambil...';
         setStatus('Mengambil lokasi saat ini...', false);
+        function restoreCurrentBtn() { currentBtn.disabled = false; currentBtn.innerHTML = originalHtml; }
         navigator.geolocation.getCurrentPosition(function (pos) {
             setCoords(pos.coords.latitude, pos.coords.longitude, true, 'Lokasi saat ini digunakan. Klik Simpan untuk menyimpan perubahan.');
+            restoreCurrentBtn();
         }, function () {
             setStatus('Gagal mengambil lokasi saat ini. Pastikan izin lokasi aktif.', true);
+            restoreCurrentBtn();
         }, { enableHighAccuracy: true, timeout: 10000 });
     });
 

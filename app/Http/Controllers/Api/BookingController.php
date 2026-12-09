@@ -217,7 +217,10 @@ class BookingController extends BaseApiController
                 $isVoucherPaid ? 'Booking Berhasil (Voucher)' : 'Booking Berhasil Dibuat',
                 'Booking lapangan '.($lapangan->nama ?? '').' untuk '.$data['booking_date']
                     .($isVoucherPaid ? ' berhasil dikonfirmasi menggunakan voucher diskon.' : ' berhasil dibuat dan menunggu pembayaran/konfirmasi.'),
-                route('user.payments', [], false)
+                route('user.payments', [], false),
+                'booking',
+                false,
+                ['reference_id' => (string) $booking->id, 'booking_id' => (string) $booking->id, 'action' => $isVoucherPaid ? 'booking_confirmed' : 'booking_created']
             ));
 
             $venueOwner = $lapangan->venue?->owner ?? User::find($lapangan->owner_admin_id);
@@ -226,7 +229,10 @@ class BookingController extends BaseApiController
                 $venueOwner->notify(new ArenaUserNotification(
                     'Booking Baru Masuk',
                     'Ada booking baru untuk lapangan '.($lapangan->nama ?? '-').' pada '.$data['booking_date'].'.',
-                    route('admin.bookings', [], false)
+                    route('admin.bookings', [], false),
+                    'booking',
+                    false,
+                    ['reference_id' => (string) $booking->id, 'booking_id' => (string) $booking->id, 'action' => 'booking_created_admin']
                 ));
             }
 
@@ -251,6 +257,7 @@ class BookingController extends BaseApiController
 
     public function cancel(Request $request, Booking $booking)
     {
+        $user = $this->currentUser($request);
         $this->authorizeOwner($request, $booking);
 
         // Mirror the effective status logic from BaseApiController::bookingPayload.
@@ -268,7 +275,33 @@ class BookingController extends BaseApiController
             return $this->fail('Booking ini tidak bisa dibatalkan pada saat ini.', 422);
         }
 
+        $booking->loadMissing('lapangan.venue.owner');
         $booking->update(['status' => 'Dibatalkan']);
+
+        try {
+            $user->notify(new ArenaUserNotification(
+                'Booking Dibatalkan',
+                'Booking lapangan '.($booking->lapangan?->nama ?? '').' pada '.optional($booking->booking_date)->format('d M Y').' berhasil dibatalkan.',
+                route('user.bookings', [], false),
+                'booking',
+                false,
+                ['reference_id' => (string) $booking->id, 'booking_id' => (string) $booking->id, 'action' => 'booking_cancelled']
+            ));
+
+            $venueOwner = $booking->lapangan?->venue?->owner ?? User::find($booking->lapangan?->owner_admin_id ?? 0);
+            if ($venueOwner && (int) $venueOwner->id !== (int) $user->id) {
+                $venueOwner->notify(new ArenaUserNotification(
+                    'Booking Dibatalkan User',
+                    'Booking #'.$booking->id.' lapangan '.($booking->lapangan?->nama ?? '-').' dibatalkan oleh user.',
+                    route('admin.bookings', [], false),
+                    'booking',
+                    false,
+                    ['reference_id' => (string) $booking->id, 'booking_id' => (string) $booking->id]
+                ));
+            }
+        } catch (\Throwable $e) {
+            report($e);
+        }
 
         return $this->ok([
             'booking' => $this->bookingPayload($booking, true),
@@ -472,6 +505,21 @@ class BookingController extends BaseApiController
         });
 
         $isVoucher = ($extension->payment_method ?? '') === 'Voucher' && $extension->status === 'Lunas';
+
+        try {
+            $user->notify(new ArenaUserNotification(
+                $isVoucher ? 'Perpanjangan Booking Berhasil' : 'Pengajuan Perpanjangan Berhasil',
+                $isVoucher
+                    ? 'Perpanjangan booking #'.$booking->id.' berhasil dikonfirmasi menggunakan voucher.'
+                    : 'Pengajuan perpanjangan booking #'.$booking->id.' berhasil dibuat. Silakan lanjutkan pembayaran.',
+                route('user.bookings', [], false),
+                'booking_extension',
+                false,
+                ['reference_id' => (string) $extension->id, 'booking_id' => (string) $booking->id, 'extension_id' => (string) $extension->id, 'action' => $isVoucher ? 'extension_approved' : 'extension_requested']
+            ));
+        } catch (\Throwable $e) {
+            report($e);
+        }
 
         return $this->ok([
             'extension' => [

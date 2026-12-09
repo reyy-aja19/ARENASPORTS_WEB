@@ -154,7 +154,10 @@ class OpenMatchController extends BaseApiController
         $user->notify(new ArenaUserNotification(
             'Open Match Berhasil Dibuat',
             'Open Match '.$match->title.' berhasil dipublikasikan.',
-            route('user.openmatches', [], false)
+            route('user.openmatches', [], false),
+            'open_match',
+            false,
+            ['reference_id' => (string) $match->id, 'open_match_id' => (string) $match->id, 'action' => 'open_match_created']
         ));
 
         $match->load('booking.lapangan.venue');
@@ -210,8 +213,10 @@ class OpenMatchController extends BaseApiController
             $match->increment('jumlah_bergabung');
             $match->refresh();
 
+            $becameFull = false;
             if ($match->jumlah_bergabung >= $match->jumlah_pemain) {
                 $match->update(['status' => 'Penuh']);
+                $becameFull = true;
             }
 
             $host = Booking::with('user')->find($match->booking_id)?->user;
@@ -220,8 +225,22 @@ class OpenMatchController extends BaseApiController
                 $host->notify(new ArenaUserNotification(
                     'Pemain Baru Bergabung',
                     $user->name.' bergabung dengan Open Match '.$match->title.'.',
-                    route('user.openmatches', [], false)
+                    route('user.openmatches', [], false),
+                    'open_match',
+                    false,
+                    ['reference_id' => (string) $match->id, 'open_match_id' => (string) $match->id, 'action' => 'open_match_joined']
                 ));
+
+                if ($becameFull) {
+                    $host->notify(new ArenaUserNotification(
+                        'Slot Open Match Penuh',
+                        'Open Match '.$match->title.' sudah penuh.',
+                        route('user.openmatches', [], false),
+                        'open_match',
+                        false,
+                        ['reference_id' => (string) $match->id, 'open_match_id' => (string) $match->id, 'action' => 'open_match_full']
+                    ));
+                }
             }
 
             return 'ok';
@@ -381,7 +400,10 @@ class OpenMatchController extends BaseApiController
             $event->creator->notify(new ArenaUserNotification(
                 $isTeam ? 'Pendaftaran Tim Baru' : 'Pendaftaran Peserta Baru',
                 ($isTeam ? 'Tim ' : 'Peserta ').$registration->display_name.' mendaftar event '.$event->title.'.',
-                route('admin.events.registrations', $event, false)
+                route('admin.events.registrations', $event, false),
+                'event',
+                false,
+                ['reference_id' => (string) $event->id, 'event_id' => (string) $event->id, 'registration_id' => (string) $registration->id, 'action' => 'event_registered_admin']
             ));
         }
 

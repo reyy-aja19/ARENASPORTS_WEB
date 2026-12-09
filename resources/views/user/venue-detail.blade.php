@@ -128,30 +128,6 @@
     .vdp-cta p{margin:8px 0 16px;color:#6b7c72;font-size:12px;line-height:1.7}
     .vdp-cta .vdp-side-btn{margin-top:0}
 
-    .vdp-court-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
-    .vdp-court{display:flex;min-width:0;overflow:hidden;flex-direction:column;border:1px solid #e3ece6;border-radius:16px;background:#fff;box-shadow:0 5px 18px rgba(22,53,36,.05);transition:transform .2s,box-shadow .2s}
-    .vdp-court:hover{transform:translateY(-2px);box-shadow:0 10px 24px rgba(22,53,36,.09)}
-    .vdp-court-photo{position:relative;height:190px;overflow:hidden;background:linear-gradient(135deg,#e4f4e9,#bfdcc9)}
-    .vdp-court-photo img{width:100%;height:100%;display:block;object-fit:cover;transition:transform .35s}
-    .vdp-court:hover .vdp-court-photo img{transform:scale(1.03)}
-    .vdp-court-photo.empty{display:grid;place-items:center;color:#18804b;font-size:44px}
-    .vdp-court-status{position:absolute;top:12px;left:12px;padding:7px 10px;border-radius:8px;background:rgba(233,255,240,.96);color:#15803D;font-size:10px;font-weight:800;box-shadow:0 2px 8px rgba(0,0,0,.08)}
-    .vdp-court-status.warn{background:rgba(255,244,219,.96);color:#9a5b07}
-    .vdp-court-content{display:flex;flex:1;flex-direction:column;gap:10px;padding:16px}
-    .vdp-chips{display:flex;flex-wrap:wrap;gap:6px}
-    .vdp-chip{padding:6px 9px;border-radius:7px;background:#eff7f2;color:#356d4b;font-size:10px;font-weight:800}
-    .vdp-court-title{margin:0;color:#173b2b;font-size:18px;font-weight:850;letter-spacing:-.02em}
-    .vdp-court-meta{display:flex;align-items:flex-start;gap:8px;margin:0;color:#7a8881;font-size:11px;line-height:1.6}
-    .vdp-court-meta i{width:13px;margin-top:2px;color:#169056;flex:0 0 13px}
-    .vdp-court-rating{display:flex;align-items:center;gap:8px;color:#6f7e74;font-size:11px}
-    .vdp-court-rating .star{color:#f0a927}
-    .vdp-note{padding:10px 11px;border:1px solid #f1e0bc;border-radius:10px;background:#fff9ec;color:#7f5a1a;font-size:11px;line-height:1.6}
-    .vdp-price-row{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin-top:auto;padding-top:12px;border-top:1px solid #edf2ee}
-    .vdp-price{color:var(--vd-green);font-size:19px;font-weight:900;letter-spacing:-.02em}
-    .vdp-price small{display:block;margin-top:3px;color:#88958d;font-size:10px;font-weight:650;letter-spacing:0}
-    .vdp-book{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:40px;padding:0 14px;border-radius:10px;background:var(--vd-green);color:#fff!important;font-size:11px;font-weight:800;white-space:nowrap}
-    .vdp-book:hover{background:var(--vd-deep)}
-    .vdp-book.disabled{background:#e9efeb;color:#87948b!important;cursor:not-allowed}
     .vdp-empty{grid-column:1/-1;padding:38px 20px;border:1px dashed #bfd8c7;border-radius:16px;background:#f7fbf8;text-align:center;color:#7f8d85}
     .vdp-empty i{display:block;margin-bottom:12px;color:#5a9a71;font-size:34px}
     .vdp-empty strong{display:block;color:#355642;font-size:15px}
@@ -163,7 +139,6 @@
 
     @media(max-width:1050px){
         .vdp-layout{grid-template-columns:minmax(0,1fr) 290px;gap:18px}
-        .vdp-court-grid{grid-template-columns:1fr}
     }
     @media(max-width:860px){
         .vdp{padding:12px 16px 42px}
@@ -196,9 +171,6 @@
         .vdp-info-card{padding:14px}
         .vdp-info-grid,.vdp-company-grid{grid-template-columns:1fr}
         .vdp-gallery{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-        .vdp-court-photo{height:200px}
-        .vdp-price-row{flex-direction:column;align-items:flex-start}
-        .vdp-book{width:100%}
     }
     @media(prefers-reduced-motion:reduce){.vdp *{scroll-behavior:auto!important;transition:none!important}}
 </style>
@@ -418,70 +390,23 @@
                     </div>
                     <span class="vdp-count">{{ $courts->count() }} Lapangan</span>
                 </div>
-                <div class="vdp-court-grid">
+                <div class="court-card-grid">
                     @forelse($courts as $court)
                         @php
-                            $courtPhotos = $court->gallery_urls;
                             $isMaintenance = $court->is_under_maintenance;
                             $canBook = $court->is_bookable && $isOperating;
-                            $rating = $court->reviews_avg_rating;
+                            $cardStatus = $isMaintenance
+                                ? ($court->operational_status ?: 'Perawatan')
+                                : ($canBook ? ($court->operational_status ?: 'Beroperasi') : 'Tidak Tersedia');
+                            $cardTone = $canBook ? 'available' : ($isMaintenance ? 'warning' : 'unavailable');
                         @endphp
-                        <article class="vdp-court">
-                            <div class="vdp-court-photo {{ count($courtPhotos) ? '' : 'empty' }}">
-                                @if(count($courtPhotos))
-                                    <img src="{{ $courtPhotos[0] }}" alt="{{ $court->nama }}" loading="lazy" onerror="this.style.display='none';this.parentElement.classList.add('empty')">
-                                @else
-                                    <i class="fa-solid fa-futbol" aria-hidden="true"></i>
-                                @endif
-                                <span class="vdp-court-status {{ $canBook ? '' : 'warn' }}">{{ $court->operational_status ?: 'Beroperasi' }}</span>
-                            </div>
-                            <div class="vdp-court-content">
-                                <div class="vdp-chips">
-                                    <span class="vdp-chip">{{ $court->jenis }}</span>
-                                    @if($court->area_type)
-                                        <span class="vdp-chip">{{ $court->area_type }}</span>
-                                    @endif
-                                    @if($court->floor_type)
-                                        <span class="vdp-chip">{{ $court->floor_type }}</span>
-                                    @endif
-                                </div>
-                                <h3 class="vdp-court-title">{{ $court->nama }}</h3>
-                                <p class="vdp-court-meta">
-                                    <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
-                                    <span>{{ $court->display_location }}</span>
-                                </p>
-                                <div class="vdp-court-rating">
-                                    <span><i class="fa-solid fa-star star" aria-hidden="true"></i> {{ $rating ? number_format((float) $rating, 1) : 'Belum ada rating' }}</span>
-                                    <span>·</span>
-                                    <span>{{ (int) $court->bookings_count }} booking</span>
-                                </div>
-                                @if($court->court_facilities_list)
-                                    <p class="vdp-court-meta">
-                                        <i class="fa-solid fa-list-check" aria-hidden="true"></i>
-                                        <span>{{ implode(', ', array_slice($court->court_facilities_list, 0, 4)) }}</span>
-                                    </p>
-                                @endif
-                                @if($isMaintenance)
-                                    <div class="vdp-note">
-                                        <strong><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> {{ $court->operational_status }}</strong><br>
-                                        {{ $court->maintenance_note ?: 'Lapangan sedang dalam perawatan/perbaikan.' }}
-                                    </div>
-                                @elseif(!$canBook)
-                                    <div class="vdp-note">Lapangan ini sementara belum dapat dipesan.</div>
-                                @endif
-                                <div class="vdp-price-row">
-                                    <div class="vdp-price">
-                                        Rp {{ number_format($court->min_price, 0, ',', '.') }}
-                                        <small>Mulai dari / jam</small>
-                                    </div>
-                                    @if($canBook)
-                                        <a class="vdp-book" href="{{ route('courts.detail', $court) }}">Lihat Lapangan <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
-                                    @else
-                                        <span class="vdp-book disabled"><i class="fa-solid fa-ban" aria-hidden="true"></i> Tidak tersedia</span>
-                                    @endif
-                                </div>
-                            </div>
-                        </article>
+                        <x-court-card
+                            :court="$court"
+                            :status="$cardStatus"
+                            :status-tone="$cardTone"
+                            :price="$court->min_price"
+                            :availability-reason="$court->maintenance_note ?: (!$canBook ? 'Lapangan ini sementara belum dapat dipesan.' : null)"
+                        />
                     @empty
                         <div class="vdp-empty">
                             <i class="fa-solid fa-volleyball" aria-hidden="true"></i>

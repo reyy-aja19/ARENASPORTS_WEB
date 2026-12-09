@@ -20,12 +20,16 @@ class VenueGeocodingController extends Controller
         ]);
 
         $query = trim(preg_replace('/\s+/u', ' ', $validated['q']));
+        $query = trim($query, " \t\n\r\0\x0B,;.-");
         $context = trim($validated['context'] ?? '');
         $expanded = $this->expandAbbreviations($query);
+        $simplified = $this->simplifyAddress($expanded);
         $queries = array_values(array_unique(array_filter([
             $this->appendContext($expanded, $context),
+            $this->appendContext($simplified, $context),
             $expanded,
-            $this->simplifyAddress($expanded),
+            $simplified,
+            $simplified !== '' ? $simplified . ', Indonesia' : '',
         ], fn ($value) => $value !== '')));
 
         $cacheKey = 'venue-geocode:v8:' . hash('sha256', Str::lower(Str::ascii(implode('|', $queries))));
@@ -99,7 +103,7 @@ class VenueGeocodingController extends Controller
             'User-Agent' => 'ArenaSports venue geocoder (' . (config('app.url') ?: 'local application') . ')',
         ])->connectTimeout(5)->timeout(12)->get('https://nominatim.openstreetmap.org/search', [
             'format' => 'jsonv2', 'addressdetails' => 1, 'namedetails' => 1,
-            'limit' => 10, 'accept-language' => 'id,en', 'q' => $query,
+            'limit' => 10, 'accept-language' => 'id,en', 'countrycodes' => 'id', 'q' => $query,
         ]);
 
         if (!$response->successful()) throw new \RuntimeException('HTTP ' . $response->status());
@@ -126,8 +130,7 @@ class VenueGeocodingController extends Controller
             'User-Agent' => 'ArenaSports venue geocoder (' . (config('app.url') ?: 'local application') . ')',
         ])->connectTimeout(5)->timeout(12)->get('https://photon.komoot.io/api/', [
             'q' => $query, 'limit' => 10, 'lang' => 'en',
-        ]);
-        if (!$response->successful()) throw new \RuntimeException('HTTP ' . $response->status());
+        ]);        if (!$response->successful()) throw new \RuntimeException('HTTP ' . $response->status());
         $payload = $response->json();
         if (!is_array($payload) || !is_array($payload['features'] ?? null)) throw new \RuntimeException('Invalid JSON payload');
 

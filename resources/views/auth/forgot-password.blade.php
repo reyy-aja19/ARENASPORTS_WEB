@@ -26,6 +26,12 @@
         .alert{padding:12px 14px;border-radius:12px;margin-bottom:18px;font-size:13px;line-height:1.6}
         .alert-success{background:#dcfce7;color:#166534;border:1px solid #bbf7d0}
         .alert-error{background:#fee2e2;color:#991b1b;border:1px solid #fecaca}
+        @media(max-width:480px){
+            body{padding:16px}
+            .auth-card{padding:24px 18px;border-radius:18px}
+            .auth-card h1{font-size:24px}
+            .auth-icon{width:54px;height:54px;font-size:24px}
+        }
     </style>
 </head>
 <body>

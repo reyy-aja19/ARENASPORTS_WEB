@@ -311,8 +311,9 @@ class PaymentController extends BaseApiController
                 'Pembayaran Berhasil',
                 'Pembayaran booking #'.$booking->id.' berhasil. Anda mendapatkan 10 poin.',
                 route('user.bookings', [], false),
-                    'info',
-                    true
+                'payment',
+                true,
+                ['reference_id' => (string) $booking->id, 'booking_id' => (string) $booking->id, 'payment_id' => (string) $locked->id, 'action' => 'payment_success']
             ));
         }, 3);
     }
@@ -424,8 +425,9 @@ class PaymentController extends BaseApiController
                     'Perpanjangan booking #'.$booking->id.' berhasil dibayar. Jam selesai sekarang '
                         .substr((string) $extension->new_end_time, 0, 5).'.',
                     route('user.bookings', [], false),
-                        'info',
-                        true
+                    'booking_extension',
+                    true,
+                    ['reference_id' => (string) $booking->id, 'booking_id' => (string) $booking->id, 'extension_id' => (string) $extension->id, 'action' => 'extension_payment_success']
                 ));
             }
         }, 3);
@@ -460,8 +462,9 @@ class PaymentController extends BaseApiController
                         'Pembayaran perpanjangan booking #'.$extension->booking_id
                             .' gagal atau kedaluwarsa. Booking awal tetap berlaku.',
                         route('user.bookings', [], false),
-                            'info',
-                            true
+                        'booking_extension',
+                        true,
+                        ['reference_id' => (string) $extension->booking_id, 'booking_id' => (string) $extension->booking_id, 'extension_id' => (string) $extension->id, 'action' => 'extension_payment_failed']
                     ));
                 }
 
@@ -495,8 +498,9 @@ class PaymentController extends BaseApiController
                     'Pembayaran '.$label,
                     'Pembayaran booking #'.$booking->id.' '.strtolower($label).'.',
                     route('user.payments', [], false),
-                        'info',
-                        true
+                    'payment',
+                    true,
+                    ['reference_id' => (string) $booking->id, 'booking_id' => (string) $booking->id, 'payment_id' => (string) $locked->id, 'action' => 'payment_'.$transactionStatus]
                 ));
             }
         }, 3);

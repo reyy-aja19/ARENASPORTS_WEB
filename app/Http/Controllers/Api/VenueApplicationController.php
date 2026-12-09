@@ -98,7 +98,8 @@ class VenueApplicationController extends BaseApiController
             'business_license' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
             'venue_exterior_photo' => [$hasDocument('Foto Tampak Depan') ? 'nullable' : 'required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
             'venue_interior_photo' => [$hasDocument('Foto Bagian Dalam') ? 'nullable' : 'required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
-            'court_photos' => [$hasDocument('Foto Fasilitas Lapangan') ? 'nullable' : 'required', 'array', 'min:1', 'max:8'],
+            // Opsional (web form hanya memakai foto tampak depan & bagian dalam).
+            'court_photos' => ['nullable', 'array', 'max:8'],
             'court_photos.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
         ], [
             'applicant_relationship.required' => 'Pilih hubungan kamu dengan usaha.',
@@ -182,8 +183,9 @@ class VenueApplicationController extends BaseApiController
             'Pengajuan Admin Venue Dikirim',
             'Pengajuan venue berhasil dikirim dan sedang menunggu pemeriksaan Superadmin.',
             route('user.venue-application', [], false),
-            'info',
-            true
+            'venue_application',
+            true,
+            ['reference_id' => (string) $application->id, 'venue_application_id' => (string) $application->id, 'action' => 'venue_application_submitted']
         ));
 
         User::where('role', 'superadmin')
@@ -194,8 +196,9 @@ class VenueApplicationController extends BaseApiController
                     'Pengajuan Venue Baru',
                     'Ada pengajuan Admin Venue baru yang perlu diperiksa.',
                     route('admin.venue-applications', [], false),
-                    'info',
-                    true
+                    'venue_application',
+                    false,
+                    ['reference_id' => (string) $application->id, 'venue_application_id' => (string) $application->id, 'action' => 'venue_application_new_admin']
                 ));
             });
 

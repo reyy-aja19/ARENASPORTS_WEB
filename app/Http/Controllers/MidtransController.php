@@ -1061,8 +1061,9 @@ class MidtransController extends Controller
                         . ' berhasil dibayar. Jam selesai sekarang '
                         . $extension->new_end_time . '.',
                     route('user.bookings', [], false),
-                        'info',
-                        true
+                    'booking_extension',
+                    true,
+                    ['reference_id' => (string) $booking->id, 'booking_id' => (string) $booking->id, 'extension_id' => (string) $extension->id, 'action' => 'extension_payment_success']
                 ));
             }
 
@@ -1139,8 +1140,9 @@ class MidtransController extends Controller
                                 . $extension->booking_id
                                 . ' gagal atau kedaluwarsa. Booking awal tetap berlaku.',
                             route('user.bookings', [], false),
-                                'info',
-                                true
+                            'booking_extension',
+                            true,
+                            ['reference_id' => (string) $extension->booking_id, 'booking_id' => (string) $extension->booking_id, 'extension_id' => (string) $extension->id, 'action' => 'extension_payment_failed']
                         ));
                     }
                 }
@@ -1224,8 +1226,9 @@ class MidtransController extends Controller
                         'Pembayaran booking #' . $booking->id
                             . ' ' . strtolower($label) . '.',
                         route('user.bookings', [], false),
-                            'info',
-                            true
+                        'payment',
+                        true,
+                        ['reference_id' => (string) $booking->id, 'booking_id' => (string) $booking->id, 'action' => 'payment_' . $transactionStatus]
                     ));
                 }
             }
@@ -1317,8 +1320,9 @@ class MidtransController extends Controller
                 'Pembayaran booking #' . $booking->id
                     . ' berhasil. Anda mendapatkan 10 poin.',
                 route('user.bookings', [], false),
-                    'info',
-                    true
+                'payment',
+                true,
+                ['reference_id' => (string) $booking->id, 'booking_id' => (string) $booking->id, 'action' => 'payment_success']
             ));
         }, 3);
     }

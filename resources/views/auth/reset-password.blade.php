@@ -28,6 +28,12 @@
         .btn{width:100%;margin-top:8px;padding:13px 16px;border:0;border-radius:12px;background:#168653;color:#fff;font:700 14px 'DM Sans',sans-serif;cursor:pointer}
         .btn:hover{filter:brightness(.96)}
         .alert{padding:12px 14px;border-radius:12px;margin-bottom:18px;font-size:13px;line-height:1.6;background:#fee2e2;color:#991b1b;border:1px solid #fecaca}
+        @media(max-width:480px){
+            body{padding:16px}
+            .auth-card{padding:24px 18px;border-radius:18px}
+            .auth-card h1{font-size:24px}
+            .auth-icon{width:54px;height:54px;font-size:24px}
+        }
     </style>
 </head>
 <body>

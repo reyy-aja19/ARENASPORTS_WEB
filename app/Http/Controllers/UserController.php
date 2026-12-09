@@ -707,7 +707,10 @@ public function courtDetail(
                     ' jam ' . $slotLabel .
                     ($discountAmount > 0 ? ' dengan diskon Rp ' . number_format($discountAmount, 0, ',', '.') : '') .
                     ' berhasil dibuat.',
-                route('user.bookings', [], false)
+                route('user.bookings', [], false),
+                'booking',
+                false,
+                ['reference_id' => (string) $booking->id, 'booking_id' => (string) $booking->id, 'action' => 'booking_created']
             ));
 
             $venueOwner = $lapangan->venue?->owner
@@ -720,7 +723,10 @@ public function courtDetail(
                         ($lapangan->nama ?? '-') .
                         ' pada ' . $data['booking_date'] .
                         ' jam ' . $slotLabel . '.',
-                    route('admin.bookings', [], false)
+                    route('admin.bookings', [], false),
+                    'booking',
+                    false,
+                    ['reference_id' => (string) $booking->id, 'booking_id' => (string) $booking->id, 'action' => 'booking_created_admin']
                 ));
             }
 
@@ -861,16 +867,20 @@ public function courtDetail(
                 ->whereNull('booking_extension_id')
                 ->update(['status' => 'Gagal']);
 
-            OpenMatch::where('booking_id', $locked->id)
+            $cancelledMatches = OpenMatch::where('booking_id', $locked->id)
                 ->whereIn('status', ['Open', 'Penuh'])
-                ->update(['status' => 'Dibatalkan']);
+                ->get();
+            OpenMatch::whereIn('id', $cancelledMatches->pluck('id'))->update(['status' => 'Dibatalkan']);
 
             $user->notify(new ArenaUserNotification(
                 'Booking Dibatalkan',
                 'Booking lapangan ' . ($locked->lapangan?->nama ?? '') .
                     ' pada ' . optional($locked->booking_date)->format('d M Y') .
                     ' berhasil dibatalkan.',
-                route('user.bookings', [], false)
+                route('user.bookings', [], false),
+                'booking',
+                false,
+                ['reference_id' => (string) $locked->id, 'booking_id' => (string) $locked->id, 'action' => 'booking_cancelled']
             ));
 
             $locked->loadMissing('lapangan.venue.owner');
@@ -879,7 +889,10 @@ public function courtDetail(
                 $venueOwner->notify(new ArenaUserNotification(
                     'Booking Dibatalkan User',
                     'Booking #' . $locked->id . ' lapangan ' . ($locked->lapangan?->nama ?? '-') . ' pada ' . optional($locked->booking_date)->format('d M Y') . ' dibatalkan oleh user.',
-                    route('admin.bookings', [], false)
+                    route('admin.bookings', [], false),
+                    'booking',
+                    false,
+                    ['reference_id' => (string) $locked->id, 'booking_id' => (string) $locked->id, 'action' => 'booking_cancelled_admin']
                 ));
             }
         });
@@ -1199,7 +1212,10 @@ public function courtDetail(
                 $venueOwner->notify(new ArenaUserNotification(
                     'Pengajuan Perpanjangan Booking',
                     'User ' . ($user->name ?? 'User') . ' mengajukan perpanjangan ' . (int)$data['hours'] . ' jam untuk booking #' . $lockedBooking->id . ' (' . ($lockedBooking->lapangan?->nama ?? 'Lapangan') . ').',
-                    route('admin.bookings', [], false)
+                    route('admin.bookings', [], false),
+                    'booking_extension',
+                    false,
+                    ['reference_id' => (string) $lockedBooking->id, 'booking_id' => (string) $lockedBooking->id, 'extension_id' => (string) $extension->id, 'action' => 'extension_requested_admin']
                 ));
             }
 
@@ -1741,7 +1757,10 @@ public function courtDetail(
         $user->notify(new ArenaUserNotification(
             'Open Match Berhasil Dibuat',
             'Open Match ' . $match->title . ' berhasil dipublikasikan.',
-            route('user.openmatches', [], false)
+            route('user.openmatches', [], false),
+            'open_match',
+            false,
+            ['reference_id' => (string) $match->id, 'open_match_id' => (string) $match->id, 'action' => 'open_match_created']
         ));
 
         return back()->with(
@@ -1826,8 +1845,22 @@ public function courtDetail(
                     'Pemain Baru Bergabung',
                     $user->name . ' bergabung dengan Open Match ' .
                         $match->title . '.',
-                    route('user.openmatches', [], false)
+                    route('user.openmatches', [], false),
+                    'open_match',
+                    false,
+                    ['reference_id' => (string) $match->id, 'open_match_id' => (string) $match->id, 'action' => 'open_match_joined']
                 ));
+
+                if ($match->jumlah_bergabung >= $match->jumlah_pemain) {
+                    $host->notify(new ArenaUserNotification(
+                        'Slot Open Match Penuh',
+                        'Open Match ' . $match->title . ' sudah penuh.',
+                        route('user.openmatches', [], false),
+                        'open_match',
+                        false,
+                        ['reference_id' => (string) $match->id, 'open_match_id' => (string) $match->id, 'action' => 'open_match_full']
+                    ));
+                }
             }
 
             return 'ok';
@@ -1946,7 +1979,10 @@ public function courtDetail(
             $event->creator->notify(new ArenaUserNotification(
                 $isTeam ? 'Pendaftaran Tim Baru' : 'Pendaftaran Peserta Baru',
                 ($isTeam ? 'Tim ' : 'Peserta ').$registration->display_name.' mendaftar event '.$event->title.'.',
-                route('admin.events.registrations', $event, false)
+                route('admin.events.registrations', $event, false),
+                'event',
+                false,
+                ['reference_id' => (string) $event->id, 'event_id' => (string) $event->id, 'registration_id' => (string) $registration->id, 'action' => 'event_registered_admin']
             ));
         }
 
@@ -2078,7 +2114,10 @@ public function courtDetail(
             $lockedUser->notify(new ArenaUserNotification(
                 'Penukaran Reward Berhasil',
                 'Reward ' . $lockedReward->title . ' berhasil ditukar. Kode: ' . $code . '. Berlaku di: ' . $venueLabel . '.',
-                route('user.rewards', [], false)
+                route('user.rewards', [], false),
+                'reward',
+                false,
+                ['reference_id' => (string) $redemption->id, 'redemption_id' => (string) $redemption->id, 'reward_id' => (string) $lockedReward->id, 'action' => 'reward_redeemed']
             ));
 
             return $redemption;

@@ -155,7 +155,10 @@ class EventController extends Controller
                 $user->notify(new ArenaUserNotification(
                     'Event Resmi Baru: ' . $event->title,
                     'Event olahraga ' . $event->title . ' (' . $event->jenis . ') telah dibuka di ' . $event->lokasi . '. Kuota ' . $event->kuota . ' ' . $event->quota_unit . '.',
-                    route('user.openmatches', [], false)
+                    route('user.openmatches', [], false),
+                    'event',
+                    false,
+                    ['reference_id' => (string) $event->id, 'event_id' => (string) $event->id, 'action' => 'event_published']
                 ));
             });
         }

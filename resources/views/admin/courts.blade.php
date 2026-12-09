@@ -9,7 +9,10 @@
     @forelse($courts as $court)
         @php
             $gallery = collect(array_merge([$court->foto], $court->foto_gallery ?? []))->filter()->unique()->values();
-            $facilities = collect($court->fasilitas ?? [])->filter()->values();
+            $facilities = collect($court->court_facilities_list ?? $court->fasilitas ?? [])
+                ->filter()
+                ->unique()
+                ->values();
             $fallbackIcon = strtolower($court->jenis) === 'futsal' ? 'fa-futbol' : 'fa-table-tennis-paddle-ball';
         @endphp
         <div class="court-card court-card-modern {{ $loop->first ? 'featured' : '' }}" data-search-item>

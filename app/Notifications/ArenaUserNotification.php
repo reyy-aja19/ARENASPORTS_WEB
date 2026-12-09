@@ -12,12 +12,16 @@ class ArenaUserNotification extends Notification implements ShouldQueue
 {
     use Queueable;
 
+    /**
+     * @param array<string,mixed> $data Extra FCM payload data (reference_id, booking_id, etc.)
+     */
     public function __construct(
         public string $title,
         public string $message,
         public string $url = '/user',
         public string $type = 'info',
-        public bool $sendMail = false
+        public bool $sendMail = false,
+        public array $data = []
     ) {
     }
 
@@ -59,18 +63,28 @@ class ArenaUserNotification extends Notification implements ShouldQueue
             'message' => $this->message,
             'url' => $this->url,
             'type' => $this->type,
+            'data' => $this->data,
         ];
     }
 
     public function toFcm(object $notifiable): array
     {
+        $payload = array_filter([
+            'type' => $this->type,
+            'url' => $this->url,
+        ], fn ($v) => $v !== null && $v !== '');
+
+        foreach ($this->data as $key => $value) {
+            if ($value === null || $value === '') {
+                continue;
+            }
+            $payload[(string) $key] = $value;
+        }
+
         return [
             'title' => $this->title,
             'body' => $this->message,
-            'data' => [
-                'type' => $this->type,
-                'url' => $this->url,
-            ],
+            'data' => $payload,
         ];
     }
 }

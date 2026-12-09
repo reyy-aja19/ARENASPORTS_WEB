@@ -131,7 +131,10 @@ class RewardController extends BaseApiController
             $lockedUser->notify(new ArenaUserNotification(
                 'Penukaran Reward Berhasil',
                 'Reward '.$lockedReward->title.' berhasil ditukar. Kode: '.$code.'. Berlaku di: '.$venueLabel.'.',
-                route('user.rewards', [], false)
+                route('user.rewards', [], false),
+                'reward',
+                false,
+                ['reference_id' => (string) $redemption->id, 'redemption_id' => (string) $redemption->id, 'reward_id' => (string) $lockedReward->id, 'action' => 'reward_redeemed']
             ));
 
             return $redemption->load(['reward.venue', 'reward.owner', 'venue']);

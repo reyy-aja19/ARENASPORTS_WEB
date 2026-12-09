@@ -22,10 +22,34 @@ class AuthController extends BaseApiController
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'string', 'email', 'max:255', 'regex:/^[^@\s]+@gmail\.com$/i', 'unique:users,email'],
+            'email' => [
+                'required', 'string', 'email', 'max:255',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    $normalized = strtolower(trim((string) $value));
+                    $domain = substr(strrchr($normalized, '@') ?: '', 1);
+                    $typoDomains = ['gmoil.com', 'gmial.com', 'gmai.com', 'gmail.co', 'gmail.con', 'gmail.cm', 'gmailcom'];
+                    if (in_array($domain, $typoDomains, true)) {
+                        $fail("Sepertinya Anda mengetik @{$domain}. Gunakan alamat Gmail yang benar: @gmail.com.");
+                        return;
+                    }
+                    if ($domain !== 'gmail.com') {
+                        $fail('Email harus menggunakan alamat Gmail (@gmail.com). Periksa kembali penulisan domain email Anda.');
+                        return;
+                    }
+                    if (User::whereRaw('LOWER(email) = ?', [$normalized])->exists()) {
+                        $fail('Email ini sudah terdaftar. Silakan login atau gunakan email lain.');
+                    }
+                },
+            ],
             'phone' => ['nullable', 'string', 'max:50'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
             'device_name' => ['nullable', 'string', 'max:100'],
+        ], [
+            'email.required' => 'Alamat email wajib diisi.',
+            'email.email' => 'Format alamat email tidak valid.',
+            'email.unique' => 'Email ini sudah terdaftar. Silakan login atau gunakan email lain.',
+            'password.min' => 'Password minimal 8 karakter.',
+            'password.confirmed' => 'Konfirmasi password tidak sama.',
         ]);
 
         $data['email'] = strtolower(trim($data['email']));

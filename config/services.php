@@ -21,8 +21,9 @@ return [
         'endpoint' => env('FONNTE_ENDPOINT', 'https://api.fonnte.com/send'),
     ],
     'firebase' => [
-        'api_key' => env('FIREBASE_API_KEY', 'AIzaSyCDUVRSyECkOnxuu-gALGUqR5sRqonDWnw'),
-        'project_id' => env('FIREBASE_PROJECT_ID', 'penyewaan-lapangan-64a01'),
+        // Jangan hardcode secret. Set via environment (Railway/.env).
+        'api_key' => env('FIREBASE_API_KEY', ''),
+        'project_id' => env('FIREBASE_PROJECT_ID', ''),
         'credentials' => env('FIREBASE_CREDENTIALS', storage_path('app/firebase-service-account.json')),
     ],
 

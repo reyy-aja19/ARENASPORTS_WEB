@@ -616,6 +616,11 @@ Route::middleware([CekLogin::class, 'role:superadmin,venue_admin'])
                 'applicationDocumentPreview'
             ])->name('venue-applications.documents.preview');
 
+            // Fallback: browser yang reload / switch desktop-mobile mode bisa melakukan GET ke URL aksi.
+            Route::get('/venue-applications/{application}/approve', fn () => redirect()->route('admin.venue-applications'));
+            Route::get('/venue-applications/{application}/revision', fn () => redirect()->route('admin.venue-applications'));
+            Route::get('/venue-applications/{application}/reject', fn () => redirect()->route('admin.venue-applications'));
+
             Route::post('/venue-applications/{application}/approve', [
                 MarketplaceController::class,
                 'approveApplication'

@@ -187,7 +187,7 @@ class AdminController extends Controller
                         'type' => 'review',
                         'icon' => 'fa-regular fa-message',
                         'label' => 'Review belum dibalas',
-                        'meta' => ($review->user?->name ?? 'User') . ' • ' . ($review->lapangan?->nama ?? 'Lapangan') . ' • rating ' . $review->rating . '/5',
+                        'meta' => ($review->user?->name ?? 'User') . ' ΓÇó ' . ($review->lapangan?->nama ?? 'Lapangan') . ' ΓÇó rating ' . $review->rating . '/5',
                         'time' => optional($review->created_at)->diffForHumans(),
                         'sort_at' => optional($review->created_at)?->timestamp ?? 0,
                         'url' => route('admin.reviews'),
@@ -203,7 +203,7 @@ class AdminController extends Controller
                         'type' => 'payment',
                         'icon' => 'fa-solid fa-wallet',
                         'label' => 'Pembayaran belum diverifikasi',
-                        'meta' => ($payment->user?->name ?? 'User') . ' • ' . ($payment->booking?->lapangan?->nama ?? 'Lapangan'),
+                        'meta' => ($payment->user?->name ?? 'User') . ' ΓÇó ' . ($payment->booking?->lapangan?->nama ?? 'Lapangan'),
                         'time' => optional($payment->created_at)->diffForHumans(),
                         'sort_at' => optional($payment->created_at)?->timestamp ?? 0,
                         'url' => route('admin.payments'),
@@ -343,13 +343,13 @@ class AdminController extends Controller
             $platformCommission = (int) floor($gross * $commissionPercent / 100);
 
             $stats = [
-                ['label' => 'Total User', 'value' => User::where('role', 'user')->count()],
-                ['label' => 'Total Venue', 'value' => Venue::count()],
-                ['label' => 'Total Lapangan', 'value' => Lapangan::count()],
-                ['label' => 'Venue Menunggu Verifikasi', 'value' => $pendingVenueApps],
-                ['label' => 'Total Booking', 'value' => (clone $allBookings)->count()],
-                ['label' => 'Pendapatan Platform (Komisi '.$commissionPercent.'%)', 'value' => 'Rp ' . number_format($platformCommission, 0, ',', '.')],
-                ['label' => 'Menunggu Konfirmasi Pembayaran', 'value' => $pendingPayments],
+                ['label' => 'Total User', 'value' => User::where('role', 'user')->count(), 'icon' => 'fa-users'],
+                ['label' => 'Total Venue', 'value' => Venue::count(), 'icon' => 'fa-store'],
+                ['label' => 'Total Lapangan', 'value' => Lapangan::count(), 'icon' => 'fa-vector-square'],
+                ['label' => 'Venue Menunggu Verifikasi', 'value' => $pendingVenueApps, 'icon' => 'fa-file-signature'],
+                ['label' => 'Total Booking', 'value' => (clone $allBookings)->count(), 'icon' => 'fa-calendar-check'],
+                ['label' => 'Pendapatan Platform (Komisi '.$commissionPercent.'%)', 'value' => 'Rp ' . number_format($platformCommission, 0, ',', '.'), 'icon' => 'fa-coins'],
+                ['label' => 'Menunggu Konfirmasi Pembayaran', 'value' => $pendingPayments, 'icon' => 'fa-wallet'],
             ];
 
             $bookingPerMonth = Booking::all()
@@ -385,12 +385,12 @@ class AdminController extends Controller
             $netVenue = (int) floor($grossVenue * (100 - $commissionPercent) / 100);
 
             $stats = [
-                ['label' => 'Total Venue Sendiri', 'value' => $venueCount],
-                ['label' => 'Total Lapangan Sendiri', 'value' => (clone $this->ownedCourtsQuery($request))->count()],
-                ['label' => 'Total Booking Venue Sendiri', 'value' => (clone $ownedBookings)->count()],
-                ['label' => 'Menunggu Konfirmasi Pembayaran', 'value' => $pendingPayments],
-                ['label' => 'Pendapatan Kotor', 'value' => 'Rp ' . number_format($grossVenue, 0, ',', '.')],
-                ['label' => 'Pendapatan Bersih (setelah komisi '.$commissionPercent.'%)', 'value' => 'Rp ' . number_format($netVenue, 0, ',', '.')],
+                ['label' => 'Total Venue Sendiri', 'value' => $venueCount, 'icon' => 'fa-store'],
+                ['label' => 'Total Lapangan Sendiri', 'value' => (clone $this->ownedCourtsQuery($request))->count(), 'icon' => 'fa-vector-square'],
+                ['label' => 'Total Booking Venue Sendiri', 'value' => (clone $ownedBookings)->count(), 'icon' => 'fa-calendar-check'],
+                ['label' => 'Menunggu Konfirmasi Pembayaran', 'value' => $pendingPayments, 'icon' => 'fa-wallet'],
+                ['label' => 'Pendapatan Kotor', 'value' => 'Rp ' . number_format($grossVenue, 0, ',', '.'), 'icon' => 'fa-money-bill-trend-up'],
+                ['label' => 'Pendapatan Bersih (setelah komisi '.$commissionPercent.'%)', 'value' => 'Rp ' . number_format($netVenue, 0, ',', '.'), 'icon' => 'fa-sack-dollar'],
             ];
 
             $bookingPerMonth = (clone $ownedBookings)->get()
@@ -680,14 +680,14 @@ class AdminController extends Controller
         $data['gallery'] = array_values(array_unique($gallery->all()));
 
         if (!empty($data['opening_time']) && !empty($data['closing_time'])) {
-            $data['operating_hours'] = $data['opening_time'] . ' �?" ' . $data['closing_time'];
+            $data['operating_hours'] = $data['opening_time'] . ' ∩┐╜?" ' . $data['closing_time'];
         }
 
         $venue->update($data);
 
         $message = 'Profil venue berhasil diperbarui.';
         if (\App\Services\MediaStorage::$lastError) {
-            $message .= ' Catatan: foto disimpan di server lokal, bukan Cloudinary �?" '
+            $message .= ' Catatan: foto disimpan di server lokal, bukan Cloudinary ∩┐╜?" '
                 . \App\Services\MediaStorage::$lastError
                 . ' Buka menu "Cek Cloudinary" untuk melihat detail.';
         }
@@ -1170,7 +1170,10 @@ class AdminController extends Controller
                 $booking->user->notify(new ArenaUserNotification(
                     $booking->status === 'Lunas' ? 'Booking Manual Berhasil' : 'Booking Manual Dibuat',
                     'Booking #' . $booking->id . ' untuk ' . ($booking->lapangan?->nama ?? 'lapangan') . ' pada ' . optional($booking->booking_date)->format('d M Y') . ' ' . substr((string) $booking->start_time, 0, 5) . '-' . substr((string) $booking->end_time, 0, 5) . ' telah dibuat oleh admin.' . ($booking->status === 'Lunas' ? ' Status pembayaran: Lunas.' : ''),
-                    route('user.bookings', [], false)
+                    route('user.bookings', [], false),
+                    'booking',
+                    false,
+                    ['reference_id' => (string) $booking->id, 'booking_id' => (string) $booking->id, 'action' => $booking->status === 'Lunas' ? 'booking_confirmed' : 'booking_created']
                 ));
             } catch (\Throwable $e) {
                 report($e);
@@ -1333,14 +1336,22 @@ class AdminController extends Controller
             }
         }
 
-        // Notifikasi realtime ke semua user aktif
-        User::where('role', 'user')->where('status', 'Aktif')->get()->each(function (User $user) use ($match) {
-            $user->notify(new ArenaUserNotification(
-                'Open Match Baru: ' . $match->title,
-                'Pertandingan terbuka baru ' . $match->title . ' (' . $match->jenis . ') dibuka. Segera bergabung!',
-                route('user.openmatches', [], false)
-            ));
-        });
+        // Notifikasi ke host/pemilik booking saja (jangan broadcast ke semua user).
+        $hostUser = !empty($hostId) ? User::find($hostId) : null;
+        if ($hostUser) {
+            try {
+                $hostUser->notify(new ArenaUserNotification(
+                    'Open Match Berhasil Dibuat',
+                    'Open Match "' . $match->title . '" berhasil dibuat.',
+                    route('user.openmatches', [], false),
+                    'open_match',
+                    false,
+                    ['reference_id' => (string) $match->id, 'open_match_id' => (string) $match->id, 'action' => 'open_match_created']
+                ));
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
 
         return back()->with('success', 'Open match berhasil ditambahkan.');
     }
@@ -1411,7 +1422,10 @@ class AdminController extends Controller
             $openMatch->booking?->user?->notify(new ArenaUserNotification(
                 'Open Match Dibatalkan',
                 'Open Match ' . $openMatch->title . ' telah dibatalkan oleh pengelola.',
-                route('user.openmatches', [], false)
+                route('user.openmatches', [], false),
+                'open_match',
+                false,
+                ['reference_id' => (string) $openMatch->id, 'open_match_id' => (string) $openMatch->id, 'action' => 'open_match_cancelled']
             ));
         }
 
@@ -1455,7 +1469,10 @@ class AdminController extends Controller
         $openMatch->booking?->user?->notify(new ArenaUserNotification(
             'Open Match Dibatalkan',
             'Open Match ' . $openMatch->title . ' telah dihapus oleh pengelola.',
-            route('user.openmatches', [], false)
+            route('user.openmatches', [], false),
+            'open_match',
+            false,
+            ['reference_id' => (string) $openMatch->id, 'open_match_id' => (string) $openMatch->id, 'action' => 'open_match_deleted']
         ));
         $openMatch->delete();
         return back()->with('success', 'Open match berhasil dihapus.');
@@ -1479,7 +1496,10 @@ class AdminController extends Controller
                 $review->user->notify(new ArenaUserNotification(
                     'Ulasan Anda Dibalas Pengelola',
                     'Pengelola venue membalas ulasan Anda untuk lapangan ' . ($review->lapangan?->nama ?? 'Lapangan') . ': "' . \Illuminate\Support\Str::limit($data['reply_message'], 60) . '"',
-                    route('user.dashboard', [], false)
+                    route('user.dashboard', [], false),
+                    'review',
+                    false,
+                    ['reference_id' => (string) $review->id, 'review_id' => (string) $review->id, 'action' => 'review_replied']
                 ));
             } catch (\Throwable $e) {
                 report($e);
@@ -1725,7 +1745,10 @@ class AdminController extends Controller
             $redemption->user->notify(new ArenaUserNotification(
                 'Reward Diverifikasi',
                 'Reward ' . ($redemption->reward?->title ?? 'Reward') . ' telah diverifikasi oleh venue/admin.',
-                route('user.rewards', [], false)
+                route('user.rewards', [], false),
+                'reward',
+                false,
+                ['reference_id' => (string) $redemption->id, 'redemption_id' => (string) $redemption->id, 'action' => 'reward_verified']
             ));
         }
 
@@ -1757,7 +1780,10 @@ class AdminController extends Controller
             $redemption->user->notify(new ArenaUserNotification(
                 'Penukaran Reward Ditolak',
                 'Penukaran reward ' . ($redemption->reward?->title ?? 'Reward') . ' ditolak oleh admin/venue. Hubungi pengelola untuk info lebih lanjut.',
-                route('user.rewards', [], false)
+                route('user.rewards', [], false),
+                'reward',
+                false,
+                ['reference_id' => (string) $redemption->id, 'redemption_id' => (string) $redemption->id, 'action' => 'reward_rejected']
             ));
         }
 
@@ -2045,8 +2071,9 @@ class AdminController extends Controller
                     'Perpanjangan Booking Dikonfirmasi',
                     'Pembayaran tunai perpanjangan booking #' . $booking->id . ' telah dikonfirmasi. Jam selesai sekarang ' . $extension->new_end_time . '.',
                     route('user.bookings', [], false),
-                    'info',
-                    true
+                    'booking_extension',
+                    true,
+                    ['reference_id' => (string) $booking->id, 'booking_id' => (string) $booking->id, 'extension_id' => (string) $extension->id, 'action' => 'extension_approved']
                 ));
 
                 return ['changed' => true, 'type' => 'extension'];
@@ -2077,8 +2104,9 @@ class AdminController extends Controller
                 'Pembayaran Berhasil',
                 'Pembayaran tunai untuk booking #' . $booking->id . ' telah dikonfirmasi oleh Admin Venue.',
                 route('user.bookings', [], false),
-                'info',
-                true
+                'payment',
+                true,
+                ['reference_id' => (string) $booking->id, 'booking_id' => (string) $booking->id, 'payment_id' => (string) $lockedPayment->id, 'action' => 'payment_confirmed']
             ));
 
             return ['changed' => true, 'type' => 'booking'];
@@ -2149,8 +2177,9 @@ class AdminController extends Controller
                     'Pengajuan Perpanjangan Ditolak',
                     'Pengajuan perpanjangan booking #' . $booking->id . ' ditolak oleh admin venue. Jadwal booking tidak berubah.',
                     route('user.bookings', [], false),
-                    'warning',
-                    true
+                    'booking_extension',
+                    true,
+                    ['reference_id' => (string) $booking->id, 'booking_id' => (string) $booking->id, 'extension_id' => (string) $extension->id, 'action' => 'extension_rejected']
                 ));
             } else {
                 $booking->status = 'Ditolak';
@@ -2159,8 +2188,9 @@ class AdminController extends Controller
                     'Pembayaran Tunai Ditolak',
                     'Pengajuan/pembayaran tunai untuk booking #' . $booking->id . ' ditolak oleh admin venue.',
                     route('user.bookings', [], false),
-                    'warning',
-                    true
+                    'payment',
+                    true,
+                    ['reference_id' => (string) $booking->id, 'booking_id' => (string) $booking->id, 'payment_id' => (string) $lockedPayment->id, 'action' => 'payment_rejected']
                 ));
             }
         }, 3);
@@ -2207,27 +2237,28 @@ class AdminController extends Controller
 
     public function reports(Request $request): View
     {
+        $query = $this->reportQuery($request);
+
+        $reportCount = (clone $query)->count();
+        $reportTotal = (float) (clone $query)->sum('amount');
+        $paidCount = (clone $query)->where('status', 'Lunas')->count();
+        $pendingCount = (clone $query)->where(function ($q) {
+            $q->where('status', 'Menunggu')->orWhere('status', 'Pending');
+        })->count();
+        $reports = $query->paginate(20)->withQueryString();
+
         $from = $request->query('from');
         $to = $request->query('to');
         $type = $request->query('type', 'Semua Transaksi');
-
-        $query = Payment::with(['user', 'booking.lapangan'])->whereHas('booking.lapangan', fn ($q) => $q->whereIn('id', $this->ownedCourtsQuery($request)->select('id')))->latest();
-        if ($from) {
-            $query->whereDate('created_at', '>=', $from);
-        }
-        if ($to) {
-            $query->whereDate('created_at', '<=', $to);
-        }
-        if ($type === 'Lunas') {
-            $query->where('status', 'Lunas');
-        }
-        if ($type === 'Menunggu') {
-            $query->where('status', 'Menunggu');
-        }
+        $method = $request->query('method', 'Semua Metode');
 
         return view('admin.reports', $this->layoutData($request, [
-            'reports' => $query->get(),
-            'filters' => compact('from', 'to', 'type'),
+            'reports' => $reports,
+            'reportCount' => $reportCount,
+            'reportTotal' => $reportTotal,
+            'paidCount' => $paidCount,
+            'pendingCount' => $pendingCount,
+            'filters' => compact('from', 'to', 'type', 'method'),
         ]));
     }
 
@@ -2236,8 +2267,11 @@ class AdminController extends Controller
         $from = $request->query('from');
         $to = $request->query('to');
         $type = $request->query('type', 'Semua Transaksi');
+        $method = $request->query('method', 'Semua Metode');
 
-        $query = Payment::with(['user', 'booking.lapangan'])->whereHas('booking.lapangan', fn ($q) => $q->whereIn('id', $this->ownedCourtsQuery($request)->select('id')))->latest();
+        $query = Payment::with(['user', 'booking.lapangan.venue'])
+            ->whereHas('booking.lapangan', fn ($q) => $q->whereIn('id', $this->ownedCourtsQuery($request)->select('id')))
+            ->latest();
 
         if ($from) {
             $query->whereDate('created_at', '>=', $from);
@@ -2251,8 +2285,32 @@ class AdminController extends Controller
         if ($type === 'Menunggu') {
             $query->where('status', 'Menunggu');
         }
+        if (in_array($method, ['Cash', 'Midtrans'], true)) {
+            $query->where('method', $method);
+        }
 
         return $query;
+    }
+
+    private function reportTransactionId(Payment $payment): string
+    {
+        return (string) ($payment->transaction_id ?: ($payment->midtrans_order_id ?: 'PAY-' . $payment->id));
+    }
+
+    private function reportBookingTime(Payment $payment): string
+    {
+        $booking = $payment->booking;
+        if (! $booking) {
+            return '-';
+        }
+
+        $start = trim((string) ($booking->start_time ?? ''));
+        $end = trim((string) ($booking->end_time ?? ''));
+        if ($start === '' && $end === '') {
+            return '-';
+        }
+
+        return substr($start, 0, 5) . ($end !== '' ? ' - ' . substr($end, 0, 5) : '');
     }
 
     public function exportReportsCsv(Request $request)
@@ -2260,23 +2318,56 @@ class AdminController extends Controller
         $reports = $this->reportQuery($request)->get();
         $filename = 'laporan-transaksi-' . now()->format('Ymd-His') . '.csv';
 
-        return response()->streamDownload(function () use ($reports) {
+        $from = $request->query('from');
+        $to = $request->query('to');
+        $type = $request->query('type', 'Semua Transaksi');
+        $method = $request->query('method', 'Semua Metode');
+        $period = ($from || $to)
+            ? (($from ?: 'Awal') . ' s/d ' . ($to ?: 'Sekarang'))
+            : 'Semua periode';
+
+        return response()->streamDownload(function () use ($reports, $period, $type, $method) {
             $handle = fopen('php://output', 'w');
             fprintf($handle, chr(0xEF).chr(0xBB).chr(0xBF));
-            fputcsv($handle, ['Tanggal', 'User', 'Email', 'Lapangan', 'Metode', 'Jumlah', 'Status']);
 
+            fputcsv($handle, ['Laporan Transaksi ArenaSports']);
+            fputcsv($handle, ['Periode', $period]);
+            fputcsv($handle, ['Status', $type ?: 'Semua Transaksi']);
+            fputcsv($handle, ['Metode', $method ?: 'Semua Metode']);
+            fputcsv($handle, ['Dicetak', now()->format('d/m/Y H:i')]);
+            fputcsv($handle, ['Total data', $reports->count()]);
+            fputcsv($handle, []);
+
+            fputcsv($handle, [
+                'No', 'ID Transaksi', 'Tanggal Transaksi', 'Tanggal Pembayaran',
+                'Nama Pemesan', 'Email', 'No. HP', 'Venue', 'Lapangan',
+                'Tanggal Booking', 'Jam Booking', 'Metode', 'Jumlah', 'Status',
+            ]);
+
+            $total = 0;
+            $no = 1;
             foreach ($reports as $report) {
+                $amount = (int) $report->amount;
+                $total += $amount;
                 fputcsv($handle, [
-                    optional($report->created_at)->format('Y-m-d H:i'),
+                    $no++,
+                    $this->reportTransactionId($report),
+                    optional($report->created_at)->format('Y-m-d H:i') ?? '-',
+                    optional($report->paid_at)->format('Y-m-d H:i') ?? '-',
                     $report->user?->name ?? '-',
                     $report->user?->email ?? '-',
+                    $report->user?->phone ?? '-',
+                    $report->booking?->lapangan?->venue?->name ?? '-',
                     $report->booking?->lapangan?->nama ?? '-',
+                    optional($report->booking?->booking_date)->format('Y-m-d') ?? '-',
+                    $this->reportBookingTime($report),
                     $report->method ?? '-',
-                    (int) $report->amount,
+                    $amount,
                     $report->status ?? '-',
                 ]);
             }
 
+            fputcsv($handle, ['', '', '', '', '', '', '', '', '', '', '', 'TOTAL', $total, '']);
             fclose($handle);
         }, $filename, [
             'Content-Type' => 'text/csv; charset=UTF-8',
@@ -2288,26 +2379,66 @@ class AdminController extends Controller
         $reports = $this->reportQuery($request)->get();
         $filename = 'laporan-transaksi-' . now()->format('Ymd-His') . '.xls';
 
-        $html = '<table border="1">';
-        $html .= '<thead><tr>';
-        foreach (['Tanggal', 'User', 'Email', 'Lapangan', 'Metode', 'Jumlah', 'Status'] as $header) {
-            $html .= '<th style="background:#0fa741;color:#ffffff;font-weight:bold;">' . e($header) . '</th>';
+        $from = $request->query('from');
+        $to = $request->query('to');
+        $type = $request->query('type', 'Semua Transaksi');
+        $method = $request->query('method', 'Semua Metode');
+        $period = ($from || $to)
+            ? (($from ?: 'Awal') . ' s/d ' . ($to ?: 'Sekarang'))
+            : 'Semua periode';
+
+        $html = "\xEF\xBB\xBF" . '<html><head><meta charset="UTF-8"><style>
+            body{font-family:Arial,sans-serif;font-size:12px;color:#1f2937}
+            h2{margin:0 0 6px;color:#087b38}
+            .meta{margin:0 0 3px;color:#4b5563}
+            table{border-collapse:collapse;width:100%;margin-top:14px}
+            th{background:#0fa741;color:#fff;font-weight:bold;text-align:left;padding:8px;border:1px solid #b7dfc4;white-space:nowrap}
+            td{padding:7px 8px;border:1px solid #d7e7dc;vertical-align:top}
+            tr:nth-child(even) td{background:#f6fcf8}
+            .total td{background:#e8f8ed!important;font-weight:bold}
+        </style></head><body>';
+
+        $html .= '<h2>Laporan Transaksi ArenaSports</h2>';
+        $html .= '<p class="meta">Periode: ' . e($period) . '</p>';
+        $html .= '<p class="meta">Status: ' . e($type ?: 'Semua Transaksi') . ' | Metode: ' . e($method ?: 'Semua Metode') . '</p>';
+        $html .= '<p class="meta">Dicetak: ' . e(now()->format('d/m/Y H:i')) . ' | Total data: ' . number_format($reports->count(), 0, ',', '.') . '</p>';
+
+        $html .= '<table><thead><tr>';
+        foreach ([
+            'No', 'ID Transaksi', 'Tanggal Transaksi', 'Tanggal Pembayaran',
+            'Nama Pemesan', 'Email', 'No. HP', 'Venue', 'Lapangan',
+            'Tanggal Booking', 'Jam Booking', 'Metode', 'Jumlah', 'Status',
+        ] as $header) {
+            $html .= '<th>' . e($header) . '</th>';
         }
         $html .= '</tr></thead><tbody>';
 
+        $total = 0;
+        $no = 1;
         foreach ($reports as $report) {
+            $amount = (int) $report->amount;
+            $total += $amount;
             $html .= '<tr>';
-            $html .= '<td>' . e(optional($report->created_at)->format('Y-m-d H:i')) . '</td>';
+            $html .= '<td>' . $no++ . '</td>';
+            $html .= '<td>' . e($this->reportTransactionId($report)) . '</td>';
+            $html .= '<td>' . e(optional($report->created_at)->format('Y-m-d H:i') ?? '-') . '</td>';
+            $html .= '<td>' . e(optional($report->paid_at)->format('Y-m-d H:i') ?? '-') . '</td>';
             $html .= '<td>' . e($report->user?->name ?? '-') . '</td>';
             $html .= '<td>' . e($report->user?->email ?? '-') . '</td>';
+            $html .= '<td>' . e($report->user?->phone ?? '-') . '</td>';
+            $html .= '<td>' . e($report->booking?->lapangan?->venue?->name ?? '-') . '</td>';
             $html .= '<td>' . e($report->booking?->lapangan?->nama ?? '-') . '</td>';
+            $html .= '<td>' . e(optional($report->booking?->booking_date)->format('Y-m-d') ?? '-') . '</td>';
+            $html .= '<td>' . e($this->reportBookingTime($report)) . '</td>';
             $html .= '<td>' . e($report->method ?? '-') . '</td>';
-            $html .= '<td>' . e((string) (int) $report->amount) . '</td>';
+            $html .= '<td style="mso-number-format:\'#,##0\';">' . $amount . '</td>';
             $html .= '<td>' . e($report->status ?? '-') . '</td>';
             $html .= '</tr>';
         }
 
-        $html .= '</tbody></table>';
+        $html .= '<tr class="total"><td colspan="12" style="text-align:right">TOTAL</td>'
+            . '<td style="mso-number-format:\'#,##0\';">' . $total . '</td><td></td></tr>';
+        $html .= '</tbody></table></body></html>';
 
         return response($html, 200, [
             'Content-Type' => 'application/vnd.ms-excel; charset=UTF-8',

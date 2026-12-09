@@ -241,5 +241,11 @@
     "Sewa Lapangan": "Sewa Lapangan",
     "Futsal, Badminton, dll": "Futsal, Badminton, dll",
     "Cari lawan main": "Cari lawan main",
-    "Ingat saya": "Ingat saya"
+    "Ingat saya": "Ingat saya",
+    "pagination.previous": "Sebelumnya",
+    "pagination.next": "Berikutnya",
+    "pagination.showing": "Menampilkan",
+    "pagination.to": "sampai",
+    "pagination.of": "dari",
+    "pagination.results": "hasil"
 }

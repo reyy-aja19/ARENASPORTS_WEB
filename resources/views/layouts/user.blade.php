@@ -91,8 +91,8 @@
         <div class="u-user">
 
             @if($user->role === 'venue_admin')
-                <a href="{{ route('admin.dashboard') }}" style="display:inline-flex; align-items:center; gap:6px; padding:7px 14px; border-radius:10px; background:#0e5a36; color:#fff; font-size:12px; font-weight:700; text-decoration:none; margin-right:6px;">
-                    <i class="fa-solid fa-chart-line"></i> {{ __('Panel Admin Venue') }}
+                <a class="u-admin-link" href="{{ route('admin.dashboard') }}" style="display:inline-flex; align-items:center; gap:6px; padding:7px 14px; border-radius:10px; background:#0e5a36; color:#fff; font-size:12px; font-weight:700; text-decoration:none; margin-right:6px;">
+                    <i class="fa-solid fa-chart-line"></i> <span>{{ __('Panel Admin Venue') }}</span>
                 </a>
             @endif
 
@@ -205,15 +205,6 @@
                 </span>
 
             </a>
-
-            {{-- LOGOUT --}}
-            <form action="{{ route('logout.perform') }}" method="POST" onsubmit="return confirm('Yakin ingin keluar dari akun?');">
-                @csrf
-
-                <button class="u-logout" title="{{ __('Keluar') }}">
-                    <i class="fa-solid fa-arrow-right-from-bracket"></i>
-                </button>
-            </form>
 
         </div>
 

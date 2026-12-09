@@ -62,9 +62,6 @@
                         <td><span class="status-badge {{ $court->is_bookable ? 'status-active' : 'status-inactive' }}">{{ $court->operational_status ?: 'Beroperasi' }}</span></td>
                         <td>
                             <div class="btn-row wrap">
-                                <a class="btn-ui btn-gray" href="{{ route('courts.detail', $court) }}" target="_blank" style="padding:6px 12px;font-size:12px;">
-                                    <i class="fa-solid fa-eye"></i> Detail
-                                </a>
                                 <a class="btn-ui btn-green" href="{{ route('admin.courts.edit', ['lapangan' => $court, 'venue_id' => $venue->id, 'return_to' => 'venue_manage_courts']) }}" style="padding:6px 12px;font-size:12px;">
                                     <i class="fa-solid fa-pen"></i> Edit
                                 </a>

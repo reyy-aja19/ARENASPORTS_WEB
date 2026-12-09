@@ -159,4 +159,5 @@ Artisan::command('extensions:expire-pending', function () {
     $this->info("Expired extensions: {$expiredCount}");
 })->purpose('Batalkan perpanjangan tunai yang menunggu lebih dari 60 menit');
 
-Schedule::command('extensions:expire-pending')->everyFiveMinutes();
+
+Schedule::command('bookings:send-reminders')->everyFiveMinutes()->withoutOverlapping();
