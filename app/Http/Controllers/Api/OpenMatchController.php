@@ -87,6 +87,8 @@ class OpenMatchController extends BaseApiController
             'level' => ['nullable', 'string', 'max:50'],
             'contact_phone' => ['nullable', 'string', 'max:30'],
             'deskripsi' => ['nullable', 'string', 'max:1500'],
+            'cover_image_source' => ['nullable', 'in:default,upload'],
+            'cover_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
         ]);
 
         $registrationType = $data['registration_type'] ?? OpenMatch::REGISTRATION_INDIVIDU;
@@ -120,6 +122,11 @@ class OpenMatchController extends BaseApiController
             $biayaPerPemain = (int) ceil(((int) $booking->total_price) / max(1, (int) $data['jumlah_pemain']));
         }
 
+        $coverPath = null;
+        if (($data['cover_image_source'] ?? 'default') === 'upload' && $request->file('cover_image')) {
+            $coverPath = app(MediaStorage::class)->store($request->file('cover_image'), 'open-match-covers');
+        }
+
         $match = OpenMatch::create([
             'booking_id' => $booking->id,
             'title' => $data['title'],
@@ -131,6 +138,7 @@ class OpenMatchController extends BaseApiController
             'jumlah_pemain' => $data['jumlah_pemain'],
             'jumlah_bergabung' => 1,
             'deskripsi' => $data['deskripsi'] ?? null,
+            'cover_image' => $coverPath,
             'biaya_per_pemain' => $biayaPerPemain,
             'level' => $data['level'] ?? null,
             'contact_phone' => $data['contact_phone'] ?: $user->phone,
@@ -165,6 +173,102 @@ class OpenMatchController extends BaseApiController
         return $this->ok([
             'match' => $this->matchPayload($match, $user),
         ], 'Open Match berhasil dibuat.', 201);
+    }
+
+    public function update(Request $request, OpenMatch $openMatch)
+    {
+        $user = $this->currentUser($request);
+        $openMatch->loadMissing('booking');
+
+        if ((int) $openMatch->booking?->user_id !== (int) $user->id) {
+            return $this->fail('Open Match hanya bisa diubah oleh pembuatnya.', 403);
+        }
+
+        if ($openMatch->has_ended || in_array($openMatch->status, ['Selesai', 'Dibatalkan'], true)) {
+            return $this->fail('Open Match yang sudah selesai/dibatalkan tidak dapat diubah.', 422);
+        }
+
+        $data = $request->validate([
+            'title' => ['required', 'string', 'max:255'],
+            'registration_type' => ['nullable', 'in:Individu,Kelompok'],
+            'host_team_name' => ['nullable', 'required_if:registration_type,Kelompok', 'string', 'max:150'],
+            'host_member_count' => ['nullable', 'required_if:registration_type,Kelompok', 'integer', 'min:1', 'max:1000'],
+            'jumlah_pemain' => ['required', 'integer', 'min:2', 'max:99'],
+            'biaya_mode' => ['nullable', 'in:Gratis,Patungan'],
+            'biaya_per_pemain' => ['nullable', 'integer', 'min:0', 'max:10000000'],
+            'level' => ['nullable', 'string', 'max:50'],
+            'contact_phone' => ['nullable', 'string', 'max:30'],
+            'deskripsi' => ['nullable', 'string', 'max:1500'],
+            'cover_image_source' => ['nullable', 'in:default,upload,keep'],
+            'cover_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+        ]);
+
+        $registrationType = $data['registration_type'] ?? ($openMatch->registration_type ?: OpenMatch::REGISTRATION_INDIVIDU);
+        $biayaMode = $data['biaya_mode'] ?? ((int) ($data['biaya_per_pemain'] ?? 0) > 0 ? 'Patungan' : 'Gratis');
+        $biayaPerPemain = $biayaMode === 'Patungan' ? (int) ($data['biaya_per_pemain'] ?? 0) : null;
+
+        if ($biayaMode === 'Patungan' && $biayaPerPemain <= 0) {
+            $total = (int) ($openMatch->booking?->total_price ?? 0);
+            $biayaPerPemain = (int) ceil($total / max(1, (int) $data['jumlah_pemain']));
+        }
+
+        $coverPath = $openMatch->cover_image;
+        $source = $data['cover_image_source'] ?? 'keep';
+        if ($source === 'upload' && $request->file('cover_image')) {
+            $coverPath = app(MediaStorage::class)->store($request->file('cover_image'), 'open-match-covers');
+        } elseif ($source === 'default') {
+            $coverPath = null;
+        }
+
+        $openMatch->update([
+            'title' => $data['title'],
+            'registration_type' => $registrationType,
+            'jumlah_pemain' => $data['jumlah_pemain'],
+            'deskripsi' => $data['deskripsi'] ?? null,
+            'cover_image' => $coverPath,
+            'biaya_per_pemain' => $biayaPerPemain,
+            'level' => $data['level'] ?? null,
+            'contact_phone' => $data['contact_phone'] ?: $user->phone,
+        ]);
+
+        $hostParticipant = OpenMatchParticipant::where('open_match_id', $openMatch->id)
+            ->where('user_id', $user->id)
+            ->first();
+        if ($hostParticipant) {
+            $hostParticipant->update([
+                'role' => 'Host',
+                'team_name' => $registrationType === OpenMatch::REGISTRATION_KELOMPOK ? ($data['host_team_name'] ?? null) : null,
+                'member_count' => $registrationType === OpenMatch::REGISTRATION_KELOMPOK ? (int) ($data['host_member_count'] ?? 1) : 1,
+            ]);
+        }
+
+        if ($openMatch->jumlah_bergabung < $openMatch->jumlah_pemain && $openMatch->status === 'Penuh') {
+            $openMatch->update(['status' => 'Open']);
+        }
+
+        $openMatch->refresh()->load('booking.lapangan.venue');
+
+        return $this->ok([
+            'match' => $this->matchPayload($openMatch, $user),
+        ], 'Open Match berhasil diperbarui.');
+    }
+
+    public function destroy(Request $request, OpenMatch $openMatch)
+    {
+        $user = $this->currentUser($request);
+        $openMatch->loadMissing('booking');
+
+        if ((int) $openMatch->booking?->user_id !== (int) $user->id) {
+            return $this->fail('Open Match hanya bisa dihapus oleh pembuatnya.', 403);
+        }
+
+        if ($openMatch->has_ended) {
+            return $this->fail('Open Match yang sudah selesai tidak dapat dihapus.', 422);
+        }
+
+        $openMatch->update(['status' => 'Dibatalkan']);
+
+        return $this->ok(null, 'Open Match berhasil dibatalkan.');
     }
 
     public function join(Request $request, OpenMatch $openMatch)

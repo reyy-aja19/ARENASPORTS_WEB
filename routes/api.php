@@ -54,6 +54,7 @@ Route::prefix('auth')->group(function () {
         Route::post('/logout', [AuthController::class, 'logout']);
         Route::post('/logout-all', [AuthController::class, 'logoutAll']);
         Route::post('/change-password', [AuthController::class, 'changePassword']);
+        Route::delete('/account', [AuthController::class, 'deleteAccount']);
     });
 });
 
@@ -115,6 +116,8 @@ Route::middleware('api.token')->group(function () {
     // Open match
     Route::post('/open-matches', [OpenMatchController::class, 'store']);
     Route::get('/open-matches/{openMatch}', [OpenMatchController::class, 'show']);
+    Route::match(['put', 'post'], '/open-matches/{openMatch}', [OpenMatchController::class, 'update']);
+    Route::delete('/open-matches/{openMatch}', [OpenMatchController::class, 'destroy']);
     Route::post('/open-matches/{openMatch}/join', [OpenMatchController::class, 'join']);
     Route::get('/open-matches/{openMatch}/messages', [OpenMatchController::class, 'messages']);
     Route::post('/open-matches/{openMatch}/messages', [OpenMatchController::class, 'sendMessage']);

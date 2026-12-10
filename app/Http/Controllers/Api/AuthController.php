@@ -180,6 +180,62 @@ class AuthController extends BaseApiController
         return $this->ok(null, 'Password berhasil diubah.');
     }
 
+    public function deleteAccount(Request $request)
+    {
+        $user = $this->currentUser($request);
+
+        $data = $request->validate([
+            'password' => ['nullable', 'string'],
+        ]);
+
+        if ($user->role !== 'user') {
+            return $this->fail('Akun admin/venue harus dikelola melalui web.', 403);
+        }
+
+        $hasPassword = filled($user->password);
+        if ($hasPassword) {
+            $password = (string) ($data['password'] ?? '');
+            if ($password === '' || ! Hash::check($password, $user->password)) {
+                return $this->fail('Password wajib diisi dengan benar untuk menghapus akun.', 422, [
+                    'password' => ['Password tidak sesuai.'],
+                ]);
+            }
+        }
+
+        $hasActiveBooking = $user->bookings()
+            ->whereIn('status', ['Menunggu', 'DP', 'Lunas'])
+            ->whereDate('booking_date', '>=', today())
+            ->exists();
+
+        if ($hasActiveBooking) {
+            return $this->fail('Akun tidak dapat dihapus karena masih ada booking aktif. Batalkan/selesaikan booking terlebih dahulu.', 422);
+        }
+
+        DB::transaction(function () use ($user): void {
+            ApiToken::where('user_id', $user->id)->delete();
+            if (method_exists($user, 'deviceTokens')) {
+                $user->deviceTokens()->delete();
+            }
+
+            $suffix = 'deleted+'.$user->id.'+'.Str::lower(Str::random(8)).'@arenasports.local';
+            $user->forceFill([
+                'name' => 'Pengguna Terhapus',
+                'email' => $suffix,
+                'phone' => null,
+                'password' => Hash::make(Str::random(48)),
+                'status' => 'Nonaktif',
+                'profile_photo' => null,
+                'remember_token' => null,
+                'email_verified_at' => null,
+            ])->save();
+
+            // Lepas sesi web lama jika ada.
+            DB::table('sessions')->where('user_id', $user->id)->delete();
+        });
+
+        return $this->ok(null, 'Akun berhasil dihapus.');
+    }
+
     public function forgotPassword(Request $request)
     {
         $data = $request->validate([
