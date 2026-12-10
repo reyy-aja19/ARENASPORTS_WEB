@@ -787,9 +787,13 @@ body {
   background: #e8fff0;
   border: 1px solid rgba(16,176,74,.16);
 }
-.openmatch-status.status-penuh { background: #fff7e6; color: #9a5a00; border-color: rgba(245,158,11,.25); }
-.openmatch-status.status-selesai { background: #eaf2ff; color: #1d4ed8; border-color: rgba(37,99,235,.20); }
-.openmatch-status.status-dibatalkan { background: #fff1f1; color: #b91c1c; border-color: rgba(239,68,68,.22); }
+.openmatch-status.status-penuh,
+.openmatch-status.status-full { background: #fff7e6; color: #9a5a00; border-color: rgba(245,158,11,.25); }
+.openmatch-status.status-selesai,
+.openmatch-status.status-done { background: #eaf2ff; color: #1d4ed8; border-color: rgba(37,99,235,.20); }
+.openmatch-status.status-dibatalkan,
+.openmatch-status.status-cancelled { background: #fff1f1; color: #b91c1c; border-color: rgba(239,68,68,.22); }
+.openmatch-status.status-live { background: #fff4e5; color: #b45309; border-color: rgba(217,119,6,.25); }
 .openmatch-meta {
   display: flex;
   gap: 8px;

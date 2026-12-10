@@ -12,7 +12,8 @@
     $remaining = (int) $openMatch->remaining_slots;
     $statusLabel = $openMatch->display_status;
     $statusClass = 'open';
-    if ($statusLabel === 'Penuh' || $openMatch->is_full) { $statusLabel = 'Penuh'; $statusClass = 'penuh'; }
+    if ($statusLabel === 'Berlangsung') { $statusClass = 'live'; }
+    elseif ($statusLabel === 'Penuh' || $openMatch->is_full) { $statusLabel = 'Penuh'; $statusClass = 'penuh'; }
     elseif ($statusLabel === 'Selesai') { $statusClass = 'done'; }
     elseif ($statusLabel === 'Dibatalkan') { $statusClass = 'done'; }
     elseif ($remaining > 0 && $remaining <= 2) { $statusLabel = 'Hampir Penuh'; $statusClass = 'hampir'; }
@@ -34,7 +35,7 @@
     .omd-hero-overlay{position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,25,18,.18) 0%,rgba(10,25,18,.25) 35%,rgba(10,25,18,.72) 100%)}
     .omd-hero-content{position:absolute;left:28px;right:28px;bottom:28px;color:#fff;max-width:860px}
     .omd-badge{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:999px;font-size:10px;font-weight:800;background:#fff}
-    .omd-badge.open{color:#166534}.omd-badge.hampir{color:#a16207}.omd-badge.penuh{color:#b91c1c}.omd-badge.done{color:#475569}
+    .omd-badge.open{color:#166534}.omd-badge.hampir{color:#a16207}.omd-badge.penuh{color:#b91c1c}.omd-badge.live{color:#b45309}.omd-badge.done{color:#475569}
     .omd-hero h1{margin:14px 0 8px;font-size:clamp(28px,4vw,44px);line-height:1.1;font-weight:850;letter-spacing:-.03em}
     .omd-hero-meta{display:flex;flex-wrap:wrap;gap:10px 18px;color:rgba(255,255,255,.9);font-size:13px}
     .omd-hero-meta span{display:inline-flex;align-items:center;gap:8px}

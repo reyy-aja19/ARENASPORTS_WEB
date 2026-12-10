@@ -430,16 +430,17 @@
                 if (data.notifications.length === 0) {
                     itemsContainer.innerHTML = '<div class="u-notif-empty">Belum ada notifikasi.</div>';
                 } else {
+                    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
                     let html = '';
                     data.notifications.forEach(n => {
                         const unreadClass = n.is_read ? '' : 'unread';
                         html += `
-                        <form method="POST" action="${n.read_url}" class="u-notif-item ${unreadClass}">
-                            <input type="hidden" name="_token" value="${csrfToken}">
+                        <form method="POST" action="${esc(n.read_url)}" class="u-notif-item ${unreadClass}">
+                            <input type="hidden" name="_token" value="${esc(csrfToken)}">
                             <button type="submit">
-                                <strong>${n.title || 'Notifikasi ArenaSports'}</strong>
-                                <span>${n.message || ''}</span>
-                                <small>${n.time || ''}</small>
+                                <strong>${esc(n.title || 'Notifikasi ArenaSports')}</strong>
+                                <span>${esc(n.message || '')}</span>
+                                <small>${esc(n.time || '')}</small>
                             </button>
                         </form>`;
                     });
@@ -649,5 +650,6 @@
 
 @stack('scripts')
 
+@include('layouts.partials.logout-confirm-modal')
 </body>
 </html>

@@ -190,6 +190,16 @@ class Venue extends Model
         return $this->hasMany(Lapangan::class, 'venue_id');
     }
 
+    public function promos()
+    {
+        return $this->hasMany(Promo::class);
+    }
+
+    public function globalPromos()
+    {
+        return $this->belongsToMany(Promo::class, 'promo_venues')->withTimestamps();
+    }
+
     public function withdrawals()
     {
         return $this->hasMany(VenueWithdrawal::class);

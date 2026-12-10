@@ -171,6 +171,14 @@ class RewardController extends BaseApiController
             'venue_id' => $reward->venue_id ? (int) $reward->venue_id : null,
             'venue_name' => $reward->venue?->name,
             'provider' => $reward->provider_label,
+            'provider_type' => $reward->provider_type,
+            'scope' => $reward->scope_label,
+            'scope_label' => $reward->scope_label,
+            'category' => $reward->category_label,
+            'category_label' => $reward->category_label,
+            'availability' => $reward->availability_label,
+            'availability_label' => $reward->availability_label,
+            'is_available' => $reward->isAvailable(),
             'owner_admin_id' => $reward->owner_admin_id ? (int) $reward->owner_admin_id : null,
         ];
     }

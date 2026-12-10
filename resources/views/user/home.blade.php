@@ -929,6 +929,24 @@
 
     </section>
 
+    @include('user.partials.promo-styles')
+    @if($promos->isNotEmpty())
+        <section class="promo-section-wrap" style="padding-left:0;padding-right:0;">
+            <div class="promo-section-head">
+                <div>
+                    <h2>Promo Menarik di Sekitarmu</h2>
+                    <p>Penawaran aktif yang bisa langsung dipakai saat booking.</p>
+                </div>
+                <a href="{{ route('promos.index') }}">Lihat semua promo <i class="fa-solid fa-arrow-right"></i></a>
+            </div>
+            <div class="promo-cards">
+                @foreach($promos as $promo)
+                    @include('user.partials.promo-card', ['promo' => $promo])
+                @endforeach
+            </div>
+        </section>
+    @endif
+
 </div>
 
 @endsection

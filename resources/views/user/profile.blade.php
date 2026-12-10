@@ -214,12 +214,9 @@
     <h2><i class="fa-solid fa-arrow-right-from-bracket"></i> Keluar dari Akun</h2>
     <p class="lead">Akhiri sesi Anda di perangkat ini. Anda dapat masuk kembali kapan saja.</p>
 
-    <form method="POST" action="{{ route('logout.perform') }}" onsubmit="return confirm('Yakin ingin keluar dari akun?');">
-        @csrf
-        <button type="submit" class="pf-btn danger">
-            <i class="fa-solid fa-arrow-right-from-bracket"></i> Logout
-        </button>
-    </form>
+        <button type="button" class="pf-btn danger" data-logout-trigger="1">
+        <i class="fa-solid fa-arrow-right-from-bracket"></i> Logout
+    </button>
 </section>
 @endsection
 

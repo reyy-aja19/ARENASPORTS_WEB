@@ -81,13 +81,23 @@
         </div>
         <div class="form-group">
             <label>Berlaku di Venue</label>
-            <select class="select-ui" name="venue_id">
-                <option value="">Global / Semua venue</option>
+            <select class="select-ui" name="venue_id" {{ ($isSuperadmin ?? false) ? '' : 'required' }}>
+                @if($isSuperadmin ?? false)
+                    <option value="">Global / Semua venue (ARENASPORTS)</option>
+                @else
+                    <option value="">Pilih venue yang Anda kelola</option>
+                @endif
                 @foreach(($venues ?? collect()) as $venue)
                     <option value="{{ $venue->id }}" @selected((string) old('venue_id', $reward->venue_id) === (string) $venue->id)>{{ $venue->name }}</option>
                 @endforeach
             </select>
-            <small class="muted">Reward venue hanya bisa ditukar dengan poin venue tersebut.</small>
+            <small class="muted">
+                @if($isSuperadmin ?? false)
+                    Reward global dikelola ARENASPORTS dan memakai poin gabungan. Reward venue memakai poin venue tersebut.
+                @else
+                    Admin venue wajib memilih venue sendiri. Reward global hanya dapat dikelola ARENASPORTS.
+                @endif
+            </small>
         </div>
     </div>
 

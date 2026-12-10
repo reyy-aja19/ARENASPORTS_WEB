@@ -247,6 +247,12 @@
                     $canRedeem = $reward->isAvailable() && $availableBalance >= (int) $reward->points_required;
                     $venueName = $reward->venue?->name;
                     $isOutOfStock = !is_null($reward->stock) && (int) $reward->stock <= 0;
+                    $isRewardActive = $reward->status === 'Aktif';
+                    $availabilityLabel = $reward->availability_label;
+                    $scopeLabel = $reward->scope_label;
+                    $balanceLabel = $venueName
+                        ? 'Saldo ' . $venueName
+                        : 'Saldo global ArenaSports (gabungan seluruh venue)';
                 @endphp
                 <article class="rw-card">
                     <div class="rw-card-media">
@@ -260,22 +266,21 @@
                     <div class="rw-card-body">
                         <div class="rw-meta">
                             <span class="rw-pill point"><i class="fa-solid fa-coins" aria-hidden="true"></i> {{ number_format($reward->points_required) }} poin</span>
+                            <span class="rw-pill"><i class="fa-solid {{ $reward->is_voucher ? 'fa-ticket' : 'fa-box' }}" aria-hidden="true"></i> {{ $reward->category_label }}</span>
                             @if($venueName)
                                 <span class="rw-pill"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> {{ $venueName }}</span>
                             @else
                                 <span class="rw-pill"><i class="fa-solid fa-globe" aria-hidden="true"></i> Global ArenaSports</span>
                             @endif
-                            @if($isOutOfStock)
-                                <span class="rw-pill warn">Stok habis</span>
-                            @endif
+                            <span class="rw-pill {{ $availabilityLabel === 'Tersedia' ? '' : 'warn' }}">{{ $availabilityLabel }}</span>
                         </div>
                         <h3>{{ $reward->title }}</h3>
                         <p>{{ \Illuminate\Support\Str::limit($reward->description ?: 'Reward menarik dari ArenaSports.', 110) }}</p>
                         <div class="rw-provider">Penyedia: <strong>{{ $reward->provider_label }}</strong></div>
-                        <div class="rw-provider">Berlaku di: <strong>{{ $venueName ?: 'ArenaSports (Global)' }}</strong></div>
+                        <div class="rw-provider">Cakupan: <strong>{{ $scopeLabel }}</strong> · {{ $venueName ? 'Hanya berlaku di venue ini' : 'Berlaku di venue peserta' }}</div>
                         <div class="rw-card-foot">
                             <div class="rw-need">
-                                <span>Saldo poin Anda</span>
+                                <span>{{ $balanceLabel }}</span>
                                 <strong>{{ number_format($availableBalance) }} poin</strong>
                             </div>
                             <button
@@ -289,10 +294,14 @@
                                 data-balance="{{ $availableBalance }}"
                                 data-venue="{{ e($venueName ?: 'ArenaSports (Global)') }}"
                                 data-type="{{ e($reward->benefit_label) }}"
+                                data-category="{{ e($reward->category_label) }}"
+                                data-scope="{{ e($scopeLabel) }}"
+                                data-provider="{{ e($reward->provider_label) }}"
+                                data-balance-label="{{ e($balanceLabel) }}"
                                 data-terms="{{ e(\Illuminate\Support\Str::limit($reward->terms ?: $reward->description ?: 'Tunjukkan kode/QR saat verifikasi. Berlaku sesuai ketentuan.', 180)) }}"
                                 {{ $canRedeem ? '' : 'disabled' }}
                             >
-                                {{ $isOutOfStock ? 'Stok Habis' : ($availableBalance < (int) $reward->points_required ? 'Poin Tidak Cukup' : 'Tukar Hadiah') }}
+                                {{ ! $isRewardActive ? 'Nonaktif' : ($isOutOfStock ? 'Stok Habis' : ($availableBalance < (int) $reward->points_required ? 'Poin Tidak Cukup' : 'Tukar Hadiah')) }}
                             </button>
                         </div>
                     </div>
@@ -444,9 +453,12 @@
                 </div>
             </div>
             <div class="rw-modal-rows">
+                <div class="rw-modal-row"><span>Kategori</span><strong id="redeemModalCategory">-</strong></div>
                 <div class="rw-modal-row"><span>Jenis reward</span><strong id="redeemModalType">-</strong></div>
+                <div class="rw-modal-row"><span>Penyedia</span><strong id="redeemModalProvider">-</strong></div>
+                <div class="rw-modal-row"><span>Cakupan</span><strong id="redeemModalScope">-</strong></div>
                 <div class="rw-modal-row"><span>Poin diperlukan</span><strong id="redeemModalPoints">0 poin</strong></div>
-                <div class="rw-modal-row"><span>Poin Anda (saldo berlaku)</span><strong id="redeemModalBalance">0 poin</strong></div>
+                <div class="rw-modal-row"><span id="redeemModalBalanceLabel">Poin Anda (saldo berlaku)</span><strong id="redeemModalBalance">0 poin</strong></div>
                 <div class="rw-modal-row"><span>Sisa poin setelah penukaran</span><strong id="redeemModalRemaining">0 poin</strong></div>
                 <div class="rw-modal-row"><span>Berlaku di</span><strong id="redeemModalVenue">-</strong></div>
             </div>
@@ -476,8 +488,12 @@
     const titleEl = document.getElementById('redeemModalTitle');
     const metaEl = document.getElementById('redeemModalMeta');
     const typeEl = document.getElementById('redeemModalType');
+    const categoryEl = document.getElementById('redeemModalCategory');
+    const providerEl = document.getElementById('redeemModalProvider');
+    const scopeEl = document.getElementById('redeemModalScope');
     const pointsEl = document.getElementById('redeemModalPoints');
     const balanceEl = document.getElementById('redeemModalBalance');
+    const balanceLabelEl = document.getElementById('redeemModalBalanceLabel');
     const remainingEl = document.getElementById('redeemModalRemaining');
     const venueEl = document.getElementById('redeemModalVenue');
     const termsEl = document.getElementById('redeemModalTerms');
@@ -491,7 +507,11 @@
         form.action = data.action;
         titleEl.textContent = data.title;
         metaEl.textContent = 'Berlaku di ' + data.venue;
+        categoryEl.textContent = data.category || '-';
         typeEl.textContent = data.type;
+        providerEl.textContent = data.provider || '-';
+        scopeEl.textContent = data.scope || '-';
+        balanceLabelEl.textContent = data.balanceLabel || 'Poin Anda (saldo berlaku)';
         pointsEl.textContent = fmt(data.points) + ' poin';
         balanceEl.textContent = fmt(data.balance) + ' poin';
         remainingEl.textContent = fmt(Math.max(0, data.balance - data.points)) + ' poin';
@@ -519,6 +539,10 @@
                 balance: Number(btn.dataset.balance || 0),
                 venue: btn.dataset.venue,
                 type: btn.dataset.type,
+                category: btn.dataset.category,
+                provider: btn.dataset.provider,
+                scope: btn.dataset.scope,
+                balanceLabel: btn.dataset.balanceLabel,
                 terms: btn.dataset.terms,
             });
         });

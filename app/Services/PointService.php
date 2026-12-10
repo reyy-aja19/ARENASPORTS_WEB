@@ -80,6 +80,51 @@ class PointService
     }
 
     /**
+     * Tetapkan total poin user (gabungan seluruh saldo) ke nilai tertentu.
+     * Dipakai untuk koreksi/penyesuaian manual admin. Saldo venue yang sudah ada
+     * dipertahankan; kekurangan/kelebihan disesuaikan pada bucket global lebih dulu,
+     * lalu bucket venue jika total target lebih kecil dari akumulasi saldo venue.
+     */
+    public function setTotalPoints(User $user, int $targetTotal): void
+    {
+        $targetTotal = max(0, $targetTotal);
+
+        DB::transaction(function () use ($user, $targetTotal): void {
+            $balances = UserPointBalance::where('user_id', $user->id)
+                ->lockForUpdate()
+                ->orderByRaw('CASE WHEN venue_scope_id = 0 THEN 0 ELSE 1 END')
+                ->orderByDesc('balance')
+                ->orderBy('id')
+                ->get();
+
+            $currentTotal = (int) $balances->sum('balance');
+
+            if ($currentTotal < $targetTotal) {
+                $this->credit($user, null, $targetTotal - $currentTotal);
+                return;
+            }
+
+            if ($currentTotal > $targetTotal) {
+                $remaining = $currentTotal - $targetTotal;
+
+                foreach ($balances as $balance) {
+                    if ($remaining <= 0) {
+                        break;
+                    }
+
+                    $deduct = min((int) $balance->balance, $remaining);
+                    if ($deduct > 0) {
+                        $balance->decrement('balance', $deduct);
+                        $remaining -= $deduct;
+                    }
+                }
+            }
+
+            $user->forceFill(['points' => $this->totalBalance($user)])->save();
+        });
+    }
+
+    /**
      * Potong poin untuk reward. Harus dipanggil dalam transaksi dengan row lock user/balance.
      * - Reward venue: potong dari saldo scope venue tersebut.
      * - Reward global ArenaSports: potong dari total gabungan saldo user (semua scope), aman untuk poin yang tersebar di beberapa venue.

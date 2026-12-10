@@ -6,6 +6,7 @@ use App\Models\Booking;
 use App\Models\BookingExtension;
 use App\Models\Lapangan;
 use App\Models\Venue;
+use App\Services\PromoService;
 use Illuminate\Http\Request;
 
 class CatalogController extends BaseApiController
@@ -52,8 +53,11 @@ class CatalogController extends BaseApiController
         $lat = is_numeric($request->query('lat')) ? (float) $request->query('lat') : null;
         $lng = is_numeric($request->query('lng')) ? (float) $request->query('lng') : null;
 
+        $promos = app(PromoService::class)->promosForVenue($venue);
+
         return $this->ok([
             'venue' => $this->venuePayload($venue, $lat, $lng, true),
+            'promos' => $promos->map(fn ($promo) => $this->promoPayload($promo))->values()->all(),
         ]);
     }
 
@@ -199,6 +203,73 @@ class CatalogController extends BaseApiController
             'booked' => $booked,
             'slots' => $slots,
             'price' => $pricing->minimumPrice($lapangan),
+            'promos' => app(PromoService::class)->promosForCourt($lapangan)
+                ->map(fn ($promo) => $this->promoPayload($promo))
+                ->values()
+                ->all(),
+            'promo_quote' => $this->promoQuotePayload($request, $lapangan, $date),
         ]);
+    }
+
+    private function promoQuotePayload(Request $request, Lapangan $lapangan, string $date): ?array
+    {
+        $slotStarts = collect($request->query('selected_slots', []))
+            ->filter()
+            ->map(fn ($slot) => substr((string) $slot, 0, 5))
+            ->unique()
+            ->sort()
+            ->values();
+
+        if ($slotStarts->isEmpty() && $request->filled('start_time')) {
+            $service = app(PromoService::class);
+            $cursor = substr((string) $request->query('start_time'), 0, 5);
+            $hours = max(1, (int) $request->query('hours', 1));
+
+            for ($i = 0; $i < $hours; $i++) {
+                $slotStarts->push($cursor);
+                $cursor = $service->addHour($cursor);
+            }
+
+            $slotStarts = $slotStarts->unique()->sort()->values();
+        }
+
+        if ($slotStarts->isEmpty()) {
+            return null;
+        }
+
+        $promoInput = $request->query('promo_id');
+        $promoId = null;
+        if ($promoInput !== null && $promoInput !== '' && $promoInput !== 'auto') {
+            $promoId = is_numeric($promoInput) ? (int) $promoInput : null;
+        }
+
+        $quote = app(PromoService::class)->quote(
+            $lapangan,
+            $date,
+            $slotStarts->all(),
+            $promoId
+        );
+
+        return [
+            'base_total' => (int) $quote['base_total'],
+            'original_total' => (int) $quote['original_total'],
+            'discount' => (int) $quote['discount'],
+            'total' => (int) $quote['total'],
+            'bonus_hours' => (int) $quote['bonus_hours'],
+            'bonus_slots' => $quote['bonus_slots'],
+            'promo_id' => $quote['promo_id'] ? (int) $quote['promo_id'] : null,
+            'label' => $quote['label'],
+            'candidates' => collect($quote['candidates'])->map(fn ($candidate) => [
+                'promo_id' => (int) $candidate['promo_id'],
+                'name' => $candidate['promo']->name,
+                'type' => $candidate['promo']->type,
+                'type_label' => $candidate['promo']->type_label,
+                'value_label' => $candidate['promo']->value_label,
+                'discount' => (int) $candidate['discount'],
+                'total' => (int) $candidate['total'],
+                'bonus_hours' => (int) $candidate['bonus_hours'],
+                'label' => $candidate['label'],
+            ])->values()->all(),
+        ];
     }
 }

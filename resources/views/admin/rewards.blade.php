@@ -83,13 +83,23 @@
     <div class="grid-2-form">
         <div class="form-group">
             <label>Berlaku di Venue</label>
-            <select class="select-ui" name="venue_id">
-                <option value="">Global / Semua venue</option>
+            <select class="select-ui" name="venue_id" {{ ($isSuperadmin ?? false) ? '' : 'required' }}>
+                @if($isSuperadmin ?? false)
+                    <option value="">Global / Semua venue (ARENASPORTS)</option>
+                @else
+                    <option value="">Pilih venue yang Anda kelola</option>
+                @endif
                 @foreach(($venues ?? collect()) as $venue)
                     <option value="{{ $venue->id }}" @selected((string) old('venue_id') === (string) $venue->id)>{{ $venue->name }}</option>
                 @endforeach
             </select>
-            <small class="muted">Reward venue hanya bisa ditukar dengan poin venue tersebut.</small>
+            <small class="muted">
+                @if($isSuperadmin ?? false)
+                    Reward global dikelola ARENASPORTS dan memakai poin gabungan. Reward venue memakai poin venue tersebut.
+                @else
+                    Admin venue wajib memilih venue sendiri. Reward global hanya dapat dibuat oleh ARENASPORTS.
+                @endif
+            </small>
         </div>
         <div class="form-group">
             <label>Gambar Reward</label>
@@ -127,11 +137,12 @@
             <div class="reward-name">{{ $reward->title }}</div>
             <div class="reward-info">
                 <strong style="color:#087847">{{ number_format($reward->points_required) }} Poin</strong><br>
-                Jenis: {{ $reward->type_label }} @if($reward->benefit_label !== 'Hadiah fisik') ({{ $reward->benefit_label }}) @endif<br>
+                Kategori: {{ $reward->category_label }} · {{ $reward->type_label }} @if($reward->benefit_label !== 'Hadiah fisik') ({{ $reward->benefit_label }}) @endif<br>
                 Stok: {{ is_null($reward->stock) ? 'Unlimited' : number_format($reward->stock) }}<br>
-                Status: <span class="reward-status">{{ $reward->status }}</span><br>
-                Berlaku: {{ $reward->venue?->name ?? 'Global / Semua venue' }}<br>
-                Pemilik: {{ $reward->owner?->name ?? 'ArenaSports' }}
+                Ketersediaan: <span class="reward-status {{ $reward->availability_tone === 'warn' ? 'pending' : '' }}">{{ $reward->availability_label }}</span><br>
+                Cakupan: <strong>{{ $reward->scope_label }}</strong> · {{ $reward->venue?->name ?? 'Semua venue peserta' }}<br>
+                Penyedia: <strong>{{ $reward->provider_label }}</strong><br>
+                Dikelola oleh: {{ $reward->owner?->name ?? 'ARENASPORTS' }}
             </div>
             <div class="reward-actions">
                 @if($manageable)

@@ -18,6 +18,7 @@ class User extends Authenticatable
         'phone',
         'points',
         'status',
+        'notify_promos',
         'profile_photo',
     ];
 
@@ -31,6 +32,7 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'notify_promos' => 'boolean',
         ];
     }
 

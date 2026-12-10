@@ -9,6 +9,7 @@ use App\Models\OpenMatch;
 use App\Models\OpenMatchMessage;
 use App\Models\OpenMatchParticipant;
 use App\Models\Payment;
+use App\Models\Promo;
 use App\Models\Redemption;
 use App\Models\Review;
 use App\Models\Reward;
@@ -21,6 +22,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\DB;
 use App\Services\FonnteWhatsAppService;
 use App\Services\MediaStorage;
+use App\Services\PromoService;
 use App\Support\Media;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -193,6 +195,12 @@ class UserController extends Controller
             ->take(4)
             ->get();
 
+        $promos = app(PromoService::class)->publicActiveQuery()->take(6)->get();
+
+        foreach ($promos as $promo) {
+            app(PromoService::class)->recordStat($promo, 'impressions');
+        }
+
         return view('user.home', compact(
             'user',
             'courts',
@@ -201,7 +209,8 @@ class UserController extends Controller
             'activeBookings',
             'matches',
             'pendingVenueApp',
-            'upcomingEvents'
+            'upcomingEvents',
+            'promos'
         ));
     }
 
@@ -481,6 +490,7 @@ public function courtDetail(
         );
 
         $bookingDraft = $request->session()->pull('booking.pending', []);
+        $promos = app(PromoService::class)->promosForCourt($lapangan);
         $discountVouchers = $user
             ? Redemption::with('reward')
                 ->where('user_id', $user->id)
@@ -503,7 +513,7 @@ public function courtDetail(
 
         return view(
             'user.court-detail',
-            compact('user', 'lapangan', 'bookingDraft', 'discountVouchers')
+            compact('user', 'lapangan', 'bookingDraft', 'discountVouchers', 'promos')
         );
     }
 
@@ -529,7 +539,26 @@ public function courtDetail(
             'hours' => ['required_without:selected_slots', 'nullable', 'integer', 'min:1', 'max:8'],
             'payment_method' => ['required', Rule::in(['Midtrans', 'Cash'])],
             'discount_voucher_id' => ['nullable', 'integer', 'exists:redemptions,id'],
+            'promo_id' => ['nullable'],
         ]);
+
+        $promoInput = $data['promo_id'] ?? null;
+        $promoId = null;
+        if ($promoInput !== null && $promoInput !== '') {
+            if ($promoInput === 'auto') {
+                $promoId = 'auto';
+            } elseif (is_numeric($promoInput) && (int) $promoInput > 0) {
+                $promoId = (int) $promoInput;
+            } else {
+                return back()->withErrors(['promo_id' => 'Promo tidak valid.'])->withInput();
+            }
+        }
+
+        if (!empty($data['discount_voucher_id']) && $promoId !== null) {
+            return back()->withErrors([
+                'promo_id' => 'Promo tidak dapat digabung dengan voucher. Pilih salah satu.',
+            ])->withInput();
+        }
 
         $pricing = app(\App\Services\CourtPricingService::class);
 
@@ -595,7 +624,7 @@ public function courtDetail(
             return back()->withErrors(['selected_slots' => $conflict])->withInput();
         }
 
-        $booking = DB::transaction(function () use ($user, $lapangan, $data, $slotItems, $firstStart, $lastEnd, $totalPrice, $hours) {
+        $booking = DB::transaction(function () use ($user, $lapangan, $data, $slotItems, $firstStart, $lastEnd, $totalPrice, $hours, $promoId) {
             Lapangan::whereKey($lapangan->id)->lockForUpdate()->firstOrFail();
 
             $conflictNow = $this->bookingSlotsConflict($lapangan->id, $data['booking_date'], $slotItems);
@@ -608,7 +637,49 @@ public function courtDetail(
             $method = $data['payment_method'];
             $discountAmount = 0;
             $finalTotal = (int) $totalPrice;
+            $originalTotal = (int) $totalPrice;
+            $bonusHours = 0;
+            $bonusSlots = [];
             $appliedVoucher = null;
+            $appliedPromo = null;
+            $promoQuote = null;
+            $effectiveLastEnd = $lastEnd;
+
+            if ($promoId !== null) {
+                $slotStarts = collect($slotItems)->pluck('start_time')->all();
+                $promoQuote = app(PromoService::class)->quote(
+                    $lapangan,
+                    $data['booking_date'],
+                    $slotStarts,
+                    $promoId === 'auto' ? null : (int) $promoId
+                );
+
+                if (empty($promoQuote['promo_id'])) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'promo_id' => $promoId === 'auto'
+                            ? 'Belum ada promo yang memenuhi syarat untuk jadwal ini.'
+                            : 'Promo tidak memenuhi syarat untuk jadwal ini.',
+                    ]);
+                }
+
+                $appliedPromo = $promoQuote['promo'];
+                $discountAmount = (int) $promoQuote['discount'];
+                $finalTotal = (int) $promoQuote['total'];
+                $originalTotal = (int) $promoQuote['original_total'];
+                $bonusHours = (int) $promoQuote['bonus_hours'];
+                $bonusSlots = $promoQuote['bonus_slots'];
+
+                if ($bonusSlots !== []) {
+                    $effectiveLastEnd = collect($bonusSlots)->pluck('end_time')->sort()->last();
+
+                    $bonusConflict = $this->bookingSlotsConflict($lapangan->id, $data['booking_date'], $bonusSlots);
+                    if ($bonusConflict) {
+                        throw \Illuminate\Validation\ValidationException::withMessages([
+                            'promo_id' => 'Slot bonus promo tidak tersedia: ' . $bonusConflict,
+                        ]);
+                    }
+                }
+            }
 
             if (!empty($data['discount_voucher_id'])) {
                 $appliedVoucher = Redemption::with('reward')
@@ -643,21 +714,25 @@ public function courtDetail(
             $booking = Booking::create([
                 'user_id' => $user->id,
                 'lapangan_id' => $lapangan->id,
+                'promo_id' => $appliedPromo?->id,
                 'payment_method' => $method,
                 'booking_date' => $data['booking_date'],
                 'start_time' => $firstStart,
-                'end_time' => $lastEnd,
+                'end_time' => $effectiveLastEnd,
                 'hours' => $hours,
+                'bonus_hours' => $bonusHours,
+                'original_price' => $originalTotal,
+                'discount_amount' => $discountAmount,
                 'total_price' => $finalTotal,
                 'status' => 'Menunggu',
             ]);
 
-            foreach ($slotItems as $slot) {
+            foreach (array_merge($slotItems, $bonusSlots) as $slot) {
                 $booking->slots()->create([
                     'slot_date' => $data['booking_date'],
                     'start_time' => $slot['start_time'],
                     'end_time' => $slot['end_time'],
-                    'price' => $slot['price'],
+                    'price' => (int) $slot['price'],
                 ]);
             }
 
@@ -666,15 +741,17 @@ public function courtDetail(
             if ($finalTotal > 0) {
                 $paymentExpiredAt = $method === 'Cash' ? now()->addMinutes(60) : now()->addMinutes(15);
             }
+            $freeMethod = $appliedPromo && !$appliedVoucher ? 'Promo' : 'Voucher';
+
             $payment = Payment::create([
                 'booking_id' => $booking->id,
                 'user_id' => $user->id,
-                'method' => $finalTotal <= 0 ? 'Voucher' : $method,
+                'method' => $finalTotal <= 0 ? $freeMethod : $method,
                 'amount' => $finalTotal,
                 'status' => $paymentStatus,
                 'expired_at' => $paymentExpiredAt,
                 'paid_at' => $finalTotal <= 0 ? now() : null,
-                'transaction_id' => $finalTotal <= 0 ? 'VOUCHER-' . strtoupper(Str::random(8)) : null,
+                'transaction_id' => $finalTotal <= 0 ? strtoupper($freeMethod === 'Promo' ? 'PROMO-' : 'VOUCHER-') . strtoupper(Str::random(8)) : null,
             ]);
 
             if ($appliedVoucher) {
@@ -686,8 +763,13 @@ public function courtDetail(
                 ]);
             }
 
+            if ($appliedPromo && $promoQuote !== null) {
+                app(PromoService::class)->reserve($appliedPromo, $booking, $promoQuote);
+                $booking->refresh();
+            }
+
             if ($finalTotal <= 0) {
-                $booking->update(['status' => 'Lunas', 'payment_method' => 'Voucher']);
+                $booking->update(['status' => 'Lunas', 'payment_method' => $freeMethod]);
                 if (!$payment->reward_points_awarded) {
                     $lockedUser = User::whereKey($user->id)->lockForUpdate()->first();
                     if ($lockedUser) {
@@ -698,14 +780,15 @@ public function courtDetail(
                 }
             }
 
-            $slotLabel = collect($slotItems)->pluck('start_time')->implode(', ');
+            $slotLabel = collect(array_merge($slotItems, $bonusSlots))->pluck('start_time')->implode(', ');
 
             $user->notify(new ArenaUserNotification(
                 'Booking Berhasil Dibuat',
                 'Booking lapangan ' . ($lapangan->nama ?? '') .
                     ' untuk ' . $data['booking_date'] .
                     ' jam ' . $slotLabel .
-                    ($discountAmount > 0 ? ' dengan diskon Rp ' . number_format($discountAmount, 0, ',', '.') : '') .
+                    ($appliedPromo ? ' dengan promo ' . $appliedPromo->name : '') .
+                    ($discountAmount > 0 && !$appliedPromo ? ' dengan diskon Rp ' . number_format($discountAmount, 0, ',', '.') : '') .
                     ' berhasil dibuat.',
                 route('user.bookings', [], false),
                 'booking',
@@ -716,13 +799,29 @@ public function courtDetail(
             $venueOwner = $lapangan->venue?->owner
                 ?? User::find($lapangan->owner_admin_id);
 
+            $adminRecipients = collect();
             if ($venueOwner && $venueOwner->role === 'venue_admin') {
-                $venueOwner->notify(new ArenaUserNotification(
+                $adminRecipients->push($venueOwner);
+            } elseif (!$venueOwner) {
+                $adminRecipients = User::where('role', 'superadmin')->where('status', 'Aktif')->get();
+            }
+
+            $paymentNote = match ($booking->payment_method) {
+                'Cash' => ' Pembayaran tunai di venue dan perlu dikonfirmasi admin.',
+                'Midtrans' => ' Menunggu pembayaran online Midtrans.',
+                'Promo' => ' Booking dikonfirmasi otomatis dengan promo.',
+                'Voucher' => ' Booking dikonfirmasi otomatis dengan voucher.',
+                default => '',
+            };
+
+            foreach ($adminRecipients->unique('id') as $adminRecipient) {
+                $adminRecipient->notify(new ArenaUserNotification(
                     'Booking Baru Masuk',
                     'Ada booking baru untuk lapangan ' .
                         ($lapangan->nama ?? '-') .
                         ' pada ' . $data['booking_date'] .
-                        ' jam ' . $slotLabel . '.',
+                        ' jam ' . $slotLabel . '.' .
+                        $paymentNote,
                     route('admin.bookings', [], false),
                     'booking',
                     false,
@@ -733,10 +832,17 @@ public function courtDetail(
             return $booking;
         });
 
-        if ((float) $booking->total_price <= 0 || strtolower((string) $booking->payment_method) === 'voucher') {
+        if ((float) $booking->total_price <= 0 || in_array(strtolower((string) $booking->payment_method), ['voucher', 'promo'], true)) {
+            $freeByPromo = strtolower((string) $booking->payment_method) === 'promo';
+
             return redirect()
                 ->route('user.bookings')
-                ->with('success', 'Booking berhasil dibuat. Voucher diskon berhasil digunakan dan booking telah dikonfirmasi.');
+                ->with(
+                    'success',
+                    $freeByPromo
+                        ? 'Booking berhasil dibuat. Promo menutup seluruh biaya dan booking telah dikonfirmasi.'
+                        : 'Booking berhasil dibuat. Voucher diskon berhasil digunakan dan booking telah dikonfirmasi.'
+                );
         }
 
         if ($data['payment_method'] === 'Cash') {
@@ -896,6 +1002,8 @@ public function courtDetail(
                 ));
             }
         });
+
+        app(PromoService::class)->releaseForBooking($booking->fresh());
 
         return redirect()
             ->route('user.bookings')
@@ -1393,6 +1501,7 @@ public function courtDetail(
                     'mencari' => $match->display_status === 'Mencari Pemain' && $match->remaining_slots > 2,
                     'hampir_penuh' => $match->display_status === 'Mencari Pemain' && $match->remaining_slots > 0 && $match->remaining_slots <= 2,
                     'penuh' => $match->display_status === 'Penuh' || ($match->is_full && $match->display_status !== 'Selesai' && $match->display_status !== 'Dibatalkan'),
+                    'berlangsung' => $match->display_status === 'Berlangsung',
                     default => true,
                 };
             })
@@ -1489,7 +1598,10 @@ public function courtDetail(
         );
         $isMatchMember = $currentUid > 0 && ($hostUid === $currentUid || $isParticipant);
         $canAccessChat = $isMatchMember;
-        $canJoin = $openMatch->status === OpenMatch::STATUS_OPEN && ! $openMatch->has_ended && ! $openMatch->is_full;
+        $canJoin = $openMatch->status === OpenMatch::STATUS_OPEN
+            && ! $openMatch->has_started
+            && ! $openMatch->has_ended
+            && ! $openMatch->is_full;
 
         return view('user.open-match-detail', compact(
             'user',
@@ -1804,6 +1916,11 @@ public function courtDetail(
                 ->lockForUpdate()
                 ->firstOrFail();
 
+            $matchStartAt = $match->starts_at;
+            if ($match->has_started || ! $matchStartAt || ! $matchStartAt->isFuture()) {
+                return 'started';
+            }
+
             if (
                 $match->status !== 'Open' ||
                 $match->jumlah_bergabung >= $match->jumlah_pemain
@@ -1869,6 +1986,12 @@ public function courtDetail(
         if ($result === 'joined') {
             return back()->withErrors([
                 'match' => 'Kamu sudah bergabung dengan Open Match ini.',
+            ]);
+        }
+
+        if ($result === 'started') {
+            return back()->withErrors([
+                'match' => 'Open Match sudah dimulai sehingga tidak dapat diikuti lagi.',
             ]);
         }
 

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Booking;
 use App\Models\Lapangan;
 use App\Models\Payment;
+use App\Models\Promo;
 use App\Models\User;
 use App\Models\Venue;
 use App\Models\VenueApplication;
@@ -12,6 +13,7 @@ use App\Models\VenueApplicationDocument;
 use App\Models\VenueWithdrawal;
 use App\Notifications\ArenaUserNotification;
 use App\Services\MediaStorage;
+use App\Services\PromoService;
 use App\Services\VenueDeletionService;
 use Illuminate\Http\File;
 use Illuminate\Http\RedirectResponse;
@@ -236,6 +238,12 @@ class MarketplaceController extends Controller
 
         $venue->loadMissing('owner');
 
+        $promos = app(PromoService::class)->promosForVenue($venue);
+
+        foreach ($promos as $promo) {
+            app(PromoService::class)->recordStat($promo, 'impressions');
+        }
+
         $courts = $venue->lapangans()
             ->with(['priceRules', 'venue'])
             ->withCount(['bookings' => function ($query) {
@@ -249,8 +257,131 @@ class MarketplaceController extends Controller
 
         return view(
             'user.venue-detail',
-            compact('user', 'venue', 'courts')
+            compact('user', 'venue', 'courts', 'promos')
         );
+    }
+
+    /**
+     * Daftar promo aktif publik.
+     */
+    public function promosIndex(Request $request)
+    {
+        $query = app(PromoService::class)->publicActiveQuery();
+
+        if ($request->filled('q')) {
+            $term = trim((string) $request->query('q'));
+            $query->where(fn ($q) => $q->where('name', 'like', "%{$term}%")
+                ->orWhere('description', 'like', "%{$term}%"));
+        }
+
+        $promos = $query->paginate(12)->withQueryString();
+
+        foreach ($promos as $promo) {
+            app(PromoService::class)->recordStat($promo, 'impressions');
+        }
+
+        return view('user.promos', compact('promos'));
+    }
+
+    /**
+     * Halaman detail promo publik.
+     */
+    public function promoShow(Request $request, Promo $promo)
+    {
+        abort_unless($promo->isActiveNow(), 404);
+
+        $promo->load(['venue', 'venues', 'lapangans']);
+        app(PromoService::class)->recordStat($promo, 'detail_views');
+
+        $courts = collect();
+
+        if ($promo->venue_id) {
+            $courts = $promo->lapangans->isNotEmpty()
+                ? $promo->lapangans
+                : Lapangan::where('venue_id', $promo->venue_id)->bookable()->orderBy('nama')->get();
+        } else {
+            $courts = Lapangan::whereIn('venue_id', $promo->venues->pluck('id'))
+                ->bookable()
+                ->orderBy('nama')
+                ->get();
+        }
+
+        return view('user.promo-detail', compact('promo', 'courts'));
+    }
+
+    /**
+     * Quote promo untuk form booking (web).
+     */
+    public function promoQuote(Request $request, Lapangan $lapangan)
+    {
+        $data = $request->validate([
+            'date' => ['required', 'date', 'after_or_equal:today'],
+            'start_time' => ['nullable', 'date_format:H:i'],
+            'hours' => ['nullable', 'integer', 'min:1', 'max:8'],
+            'selected_slots' => ['nullable', 'array', 'max:12'],
+            'selected_slots.*' => ['date_format:H:i'],
+            'promo_id' => ['nullable'],
+        ]);
+
+        $slotStarts = collect($data['selected_slots'] ?? [])
+            ->filter()
+            ->map(fn ($slot) => substr((string) $slot, 0, 5))
+            ->unique()
+            ->sort()
+            ->values();
+
+        if ($slotStarts->isEmpty() && !empty($data['start_time'])) {
+            $service = app(PromoService::class);
+            $cursor = substr((string) $data['start_time'], 0, 5);
+            for ($i = 0; $i < max(1, (int) ($data['hours'] ?? 1)); $i++) {
+                $slotStarts->push($cursor);
+                $cursor = $service->addHour($cursor);
+            }
+            $slotStarts = $slotStarts->unique()->sort()->values();
+        }
+
+        if ($slotStarts->isEmpty()) {
+            return response()->json(['success' => false, 'message' => 'Pilih minimal satu slot.'], 422);
+        }
+
+        $lapangan->loadMissing('venue');
+        $promoInput = $data['promo_id'] ?? null;
+        $promoId = null;
+        if ($promoInput !== null && $promoInput !== '' && $promoInput !== 'auto') {
+            $promoId = is_numeric($promoInput) ? (int) $promoInput : null;
+        }
+
+        $quote = app(PromoService::class)->quote(
+            $lapangan,
+            $data['date'],
+            $slotStarts->all(),
+            $promoId
+        );
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'base_total' => $quote['base_total'],
+                'original_total' => $quote['original_total'],
+                'discount' => $quote['discount'],
+                'total' => $quote['total'],
+                'bonus_hours' => $quote['bonus_hours'],
+                'bonus_slots' => $quote['bonus_slots'],
+                'promo_id' => $quote['promo_id'],
+                'label' => $quote['label'],
+                'candidates' => collect($quote['candidates'])->map(fn ($candidate) => [
+                    'id' => $candidate['promo_id'],
+                    'name' => $candidate['promo']->name,
+                    'type' => $candidate['promo']->type,
+                    'type_label' => $candidate['promo']->type_label,
+                    'value_label' => $candidate['promo']->value_label,
+                    'discount' => $candidate['discount'],
+                    'total' => $candidate['total'],
+                    'bonus_hours' => $candidate['bonus_hours'],
+                    'label' => $candidate['label'],
+                ])->values(),
+            ],
+        ]);
     }
 
     /**

@@ -396,6 +396,26 @@
                     <span>Total biaya</span>
                     <strong id="booking-total-price">Rp 0</strong>
                 </div>
+                <div class="cdp-sum-row" id="summary-promo-row" style="display:none;margin-top:10px;padding-top:10px;border-top:1px dashed #dbe8e1">
+                    <span id="summary-promo-label">Promo</span>
+                    <strong id="summary-promo-discount" style="color:#15803d">-Rp 0</strong>
+                </div>
+
+                @if(($promos ?? collect())->isNotEmpty())
+                <div class="cdp-field cdp-pay" style="margin-top:0">
+                    <label class="cdp-label" for="promo_id">Promo (opsional)</label>
+                    <select name="promo_id" id="promo_id" class="cdp-select">
+                        <option value="">Tanpa promo</option>
+                        <option value="auto" @selected(old('promo_id') === 'auto')>Gunakan promo terbaik otomatis</option>
+                        @foreach($promos as $promo)
+                            <option value="{{ $promo->id }}" @selected((string) old('promo_id') === (string) $promo->id)>
+                                {{ $promo->name }} - {{ $promo->value_label }}
+                            </option>
+                        @endforeach
+                    </select>
+                    <small class="cdp-help">Promo tidak dapat digabung dengan voucher. Promo dihitung otomatis oleh sistem.</small>
+                </div>
+                @endif
 
                 @if(($discountVouchers ?? collect())->count() > 0)
                 <div class="cdp-field cdp-pay" style="margin-top:0">
@@ -568,6 +588,11 @@
     const summaryEnd = document.getElementById('summary-end');
     const summaryDuration = document.getElementById('summary-duration');
     const summaryPriceHour = document.getElementById('summary-price-hour');
+    const promoSelect = document.getElementById('promo_id');
+    const promoRow = document.getElementById('summary-promo-row');
+    const promoLabel = document.getElementById('summary-promo-label');
+    const promoDiscountEl = document.getElementById('summary-promo-discount');
+    const promoQuoteUrl = @json(route('courts.promo-quote', $lapangan));
     const url = @json(route('user.courts.availability', $lapangan));
     const today = @json(now()->toDateString());
 
@@ -576,6 +601,8 @@
     let slots = [];
     let selected = new Set();
     let loading = false;
+    let promoQuote = null;
+    let quoteToken = 0;
 
     function toMinutes(time) {
         if (!time) return 0;
@@ -620,12 +647,20 @@
         const voucherSelect = document.getElementById('discount_voucher_id');
         const discountRow = document.getElementById('summary-discount-row');
         const discountEl = document.getElementById('summary-discount');
+        const voucherActive = !!(voucherSelect && voucherSelect.value);
         const pct = voucherSelect ? Number(voucherSelect.options[voucherSelect.selectedIndex]?.dataset.percent || 0) : 0;
-        const discount = pct > 0 ? Math.floor(total * pct / 100) : 0;
+        const discount = voucherActive && pct > 0 ? Math.floor(total * pct / 100) : 0;
         const finalTotal = Math.max(0, total - discount);
         if (discountRow && discountEl) {
             discountRow.style.display = discount > 0 ? 'flex' : 'none';
             discountEl.textContent = '- ' + formatRupiah(discount) + (pct ? ' (' + pct + '%)' : '');
+        }
+        if (promoSelect) {
+            promoSelect.disabled = voucherActive;
+        }
+        if (voucherActive || !promoSelect || promoSelect.value === '') {
+            if (promoRow) promoRow.style.display = 'none';
+            promoQuote = null;
         }
         totalPriceEl.textContent = formatRupiah(finalTotal);
         slotCountEl.textContent = count + ' jam dipilih';
@@ -652,6 +687,41 @@
         }
 
         if (submitButton) submitButton.disabled = loading || count === 0 || @json(!$lapangan->is_bookable);
+
+        if (count > 0 && promoSelect && !voucherActive && promoSelect.value !== '') {
+            refreshPromoQuote(selectedSlots, total);
+        }
+    }
+
+    async function refreshPromoQuote(selectedSlots, baseTotal) {
+        const token = ++quoteToken;
+        const params = new URLSearchParams();
+        params.set('date', dateInput.value);
+        selectedSlots.forEach(s => params.append('selected_slots[]', s.start_time));
+        if (promoSelect.value) params.set('promo_id', promoSelect.value);
+
+        try {
+            const res = await fetch(promoQuoteUrl + '?' + params.toString(), { headers: { 'Accept': 'application/json' } });
+            if (!res.ok) return;
+            const payload = await res.json();
+            if (token !== quoteToken) return;
+            const q = payload.data;
+            promoQuote = q;
+            if (q && q.promo_id) {
+                if (promoRow) promoRow.style.display = 'flex';
+                if (promoLabel) promoLabel.textContent = 'Promo: ' + (q.label || 'Promo');
+                if (promoDiscountEl) promoDiscountEl.textContent = '- ' + formatRupiah(q.discount);
+                totalPriceEl.textContent = formatRupiah(q.total);
+                if (selectedTimesEl && q.bonus_hours > 0) {
+                    endDisplay.textContent = 'Slot dipilih: ' + selectedSlots.map(s => s.start_time).join(', ') + '. Bonus ' + q.bonus_hours + ' jam gratis.';
+                }
+            } else {
+                if (promoRow) promoRow.style.display = 'none';
+                totalPriceEl.textContent = formatRupiah(baseTotal);
+            }
+        } catch (error) {
+            if (promoRow) promoRow.style.display = 'none';
+        }
     }
 
     function render() {
@@ -737,6 +807,7 @@
 
     dateInput.addEventListener('change', load);
     document.getElementById('discount_voucher_id')?.addEventListener('change', updateSummary);
+    promoSelect?.addEventListener('change', updateSummary);
     load();
 })();
 </script>

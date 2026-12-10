@@ -1,4 +1,4 @@
-﻿@extends('layouts.admin', ['title' => 'Detail Venue', 'heading' => 'Detail Venue'])
+@extends('layouts.admin', ['title' => 'Detail Venue', 'heading' => 'Detail Venue'])
 
 @section('content')
 <div class="dashboard-hero surface dashboard-hero-clean" style="margin-bottom:20px;">

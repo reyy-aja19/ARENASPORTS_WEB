@@ -6,10 +6,12 @@ use App\Models\Booking;
 use App\Models\BookingExtension;
 use App\Models\Lapangan;
 use App\Models\Payment;
+use App\Models\Promo;
 use App\Models\Redemption;
 use App\Models\Review;
 use App\Models\User;
 use App\Notifications\ArenaUserNotification;
+use App\Services\PromoService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -84,7 +86,26 @@ class BookingController extends BaseApiController
             'hours' => ['required', 'integer', 'min:1', 'max:8'],
             'payment_method' => ['required', Rule::in(['Midtrans', 'Cash'])],
             'discount_voucher_id' => ['nullable', 'integer', 'exists:redemptions,id'],
+            'promo_id' => ['nullable'],
         ]);
+
+        $promoInput = $data['promo_id'] ?? null;
+        $promoId = null;
+        if ($promoInput !== null && $promoInput !== '') {
+            if ($promoInput === 'auto') {
+                $promoId = 'auto';
+            } elseif (is_numeric($promoInput) && (int) $promoInput > 0) {
+                $promoId = (int) $promoInput;
+            } else {
+                throw ValidationException::withMessages(['promo_id' => 'Promo tidak valid.']);
+            }
+        }
+
+        if (!empty($data['discount_voucher_id']) && $promoId !== null) {
+            throw ValidationException::withMessages([
+                'promo_id' => 'Promo tidak dapat digabung dengan voucher. Pilih salah satu.',
+            ]);
+        }
 
         /** @var Lapangan $lapangan */
         $lapangan = Lapangan::with('venue')->findOrFail($data['lapangan_id']);
@@ -132,7 +153,7 @@ class BookingController extends BaseApiController
             ]);
         }
 
-        $booking = DB::transaction(function () use ($user, $lapangan, $data, $endTime) {
+        $booking = DB::transaction(function () use ($user, $lapangan, $data, $endTime, $promoId) {
             Lapangan::whereKey($lapangan->id)->lockForUpdate()->firstOrFail();
 
             if ($this->hasOverlap($lapangan->id, $data['booking_date'], $data['start_time'], $endTime)) {
@@ -145,7 +166,56 @@ class BookingController extends BaseApiController
                 ->quote($lapangan, $data['booking_date'], $data['start_time'], (int) $data['hours'])['total'];
             $originalTotal = $totalPrice;
             $discountAmount = 0;
+            $bonusHours = 0;
+            $bonusSlots = [];
+            $effectiveEndTime = $endTime;
             $appliedVoucher = null;
+            $appliedPromo = null;
+            $promoQuote = null;
+
+            if ($promoId !== null) {
+                $promoService = app(PromoService::class);
+                $slotStarts = [];
+                $cursor = substr((string) $data['start_time'], 0, 5);
+                for ($i = 0; $i < max(1, (int) $data['hours']); $i++) {
+                    $slotStarts[] = $cursor;
+                    $cursor = $promoService->addHour($cursor);
+                }
+
+                $promoQuote = $promoService->quote(
+                    $lapangan,
+                    $data['booking_date'],
+                    $slotStarts,
+                    $promoId === 'auto' ? null : (int) $promoId
+                );
+
+                if (empty($promoQuote['promo_id'])) {
+                    throw ValidationException::withMessages([
+                        'promo_id' => $promoId === 'auto'
+                            ? 'Belum ada promo yang memenuhi syarat untuk jadwal ini.'
+                            : 'Promo tidak memenuhi syarat untuk jadwal ini.',
+                    ]);
+                }
+
+                $appliedPromo = $promoQuote['promo'];
+                $discountAmount = (int) $promoQuote['discount'];
+                $totalPrice = (int) $promoQuote['total'];
+                $originalTotal = (int) $promoQuote['original_total'];
+                $bonusHours = (int) $promoQuote['bonus_hours'];
+                $bonusSlots = $promoQuote['bonus_slots'];
+
+                if ($bonusSlots !== []) {
+                    $effectiveEndTime = collect($bonusSlots)->pluck('end_time')->sort()->last();
+
+                    foreach ($bonusSlots as $bonusSlot) {
+                        if ($this->hasOverlap($lapangan->id, $data['booking_date'], $bonusSlot['start_time'], $bonusSlot['end_time'])) {
+                            throw ValidationException::withMessages([
+                                'promo_id' => 'Slot bonus promo tidak tersedia. Pilih jadwal lain atau hapus promo.',
+                            ]);
+                        }
+                    }
+                }
+            }
 
             if (!empty($data['discount_voucher_id'])) {
                 $appliedVoucher = Redemption::with('reward')
@@ -177,19 +247,24 @@ class BookingController extends BaseApiController
                 $totalPrice = max(0, $originalTotal - $discountAmount);
             }
 
-            $isVoucherPaid = $appliedVoucher !== null && $totalPrice <= 0;
-            $paymentMethod = $isVoucherPaid ? 'Voucher' : $data['payment_method'];
-            $status = $isVoucherPaid ? 'Lunas' : 'Menunggu';
-            $paymentStatus = $isVoucherPaid ? 'Lunas' : 'Menunggu';
+            $isFreePaid = $totalPrice <= 0 && ($appliedVoucher !== null || $appliedPromo !== null);
+            $freeMethod = $appliedPromo !== null && $appliedVoucher === null ? 'Promo' : 'Voucher';
+            $paymentMethod = $isFreePaid ? $freeMethod : $data['payment_method'];
+            $status = $isFreePaid ? 'Lunas' : 'Menunggu';
+            $paymentStatus = $isFreePaid ? 'Lunas' : 'Menunggu';
 
             $booking = Booking::create([
                 'user_id' => $user->id,
                 'lapangan_id' => $lapangan->id,
+                'promo_id' => $appliedPromo?->id,
                 'payment_method' => $paymentMethod,
                 'booking_date' => $data['booking_date'],
                 'start_time' => $data['start_time'],
-                'end_time' => $endTime,
+                'end_time' => $effectiveEndTime,
                 'hours' => (int) $data['hours'],
+                'bonus_hours' => $bonusHours,
+                'original_price' => $originalTotal,
+                'discount_amount' => $discountAmount,
                 'total_price' => $totalPrice,
                 'status' => $status,
             ]);
@@ -200,8 +275,8 @@ class BookingController extends BaseApiController
                 'method' => $paymentMethod,
                 'amount' => $totalPrice,
                 'status' => $paymentStatus,
-                'paid_at' => $isVoucherPaid ? now() : null,
-                'transaction_id' => $isVoucherPaid ? 'VOUCHER-'.strtoupper(Str::random(8)) : null,
+                'paid_at' => $isFreePaid ? now() : null,
+                'transaction_id' => $isFreePaid ? strtoupper($freeMethod === 'Promo' ? 'PROMO-' : 'VOUCHER-').strtoupper(Str::random(8)) : null,
             ]);
 
             if ($appliedVoucher) {
@@ -213,22 +288,42 @@ class BookingController extends BaseApiController
                 ]);
             }
 
+            if ($appliedPromo && $promoQuote !== null) {
+                app(PromoService::class)->reserve($appliedPromo, $booking, $promoQuote);
+                $booking->refresh();
+            }
+
             $user->notify(new ArenaUserNotification(
-                $isVoucherPaid ? 'Booking Berhasil (Voucher)' : 'Booking Berhasil Dibuat',
+                $isFreePaid ? 'Booking Berhasil ('.$freeMethod.')' : 'Booking Berhasil Dibuat',
                 'Booking lapangan '.($lapangan->nama ?? '').' untuk '.$data['booking_date']
-                    .($isVoucherPaid ? ' berhasil dikonfirmasi menggunakan voucher diskon.' : ' berhasil dibuat dan menunggu pembayaran/konfirmasi.'),
+                    .($isFreePaid ? ' berhasil dikonfirmasi menggunakan '.strtolower($freeMethod).' diskon.' : ' berhasil dibuat dan menunggu pembayaran/konfirmasi.'),
                 route('user.payments', [], false),
                 'booking',
                 false,
-                ['reference_id' => (string) $booking->id, 'booking_id' => (string) $booking->id, 'action' => $isVoucherPaid ? 'booking_confirmed' : 'booking_created']
+                ['reference_id' => (string) $booking->id, 'booking_id' => (string) $booking->id, 'action' => $isFreePaid ? 'booking_confirmed' : 'booking_created']
             ));
 
             $venueOwner = $lapangan->venue?->owner ?? User::find($lapangan->owner_admin_id);
 
+            $adminRecipients = collect();
             if ($venueOwner && $venueOwner->role === 'venue_admin') {
-                $venueOwner->notify(new ArenaUserNotification(
+                $adminRecipients->push($venueOwner);
+            } elseif (!$venueOwner) {
+                $adminRecipients = User::where('role', 'superadmin')->where('status', 'Aktif')->get();
+            }
+
+            $paymentNote = match ($booking->payment_method) {
+                'Cash' => ' Pembayaran tunai di venue dan perlu dikonfirmasi admin.',
+                'Midtrans' => ' Menunggu pembayaran online Midtrans.',
+                'Promo' => ' Booking dikonfirmasi otomatis dengan promo.',
+                'Voucher' => ' Booking dikonfirmasi otomatis dengan voucher.',
+                default => '',
+            };
+
+            foreach ($adminRecipients->unique('id') as $adminRecipient) {
+                $adminRecipient->notify(new ArenaUserNotification(
                     'Booking Baru Masuk',
-                    'Ada booking baru untuk lapangan '.($lapangan->nama ?? '-').' pada '.$data['booking_date'].'.',
+                    'Ada booking baru untuk lapangan '.($lapangan->nama ?? '-').' pada '.$data['booking_date'].'.'.$paymentNote,
                     route('admin.bookings', [], false),
                     'booking',
                     false,
@@ -250,9 +345,11 @@ class BookingController extends BaseApiController
             'requires_payment' => $requiresPayment,
         ], $requiresPayment
             ? 'Booking berhasil dibuat. Lanjutkan pembayaran melalui Midtrans.'
-            : ($booking->payment_method === 'Cash'
-                ? 'Booking berhasil dibuat. Pembayaran tunai dilakukan di venue dan harus dikonfirmasi Admin Venue.'
-                : 'Booking berhasil dibuat dan dikonfirmasi dengan voucher.'), 201);
+            : (strtolower((string) $booking->payment_method) === 'promo'
+                ? 'Booking berhasil dibuat dan dikonfirmasi dengan promo.'
+                : ($booking->payment_method === 'Cash'
+                    ? 'Booking berhasil dibuat. Pembayaran tunai dilakukan di venue dan harus dikonfirmasi Admin Venue.'
+                    : 'Booking berhasil dibuat dan dikonfirmasi dengan voucher.')), 201);
     }
 
     public function cancel(Request $request, Booking $booking)
@@ -277,6 +374,8 @@ class BookingController extends BaseApiController
 
         $booking->loadMissing('lapangan.venue.owner');
         $booking->update(['status' => 'Dibatalkan']);
+
+        app(PromoService::class)->releaseForBooking($booking);
 
         try {
             $user->notify(new ArenaUserNotification(

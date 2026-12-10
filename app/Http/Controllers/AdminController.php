@@ -146,86 +146,11 @@ class AdminController extends Controller
     private function layoutData(Request $request, array $extra = []): array
     {
         $adminUser = $this->adminUser($request);
-        $courtIds = $this->ownedCourtsQuery($request)->select('id');
-        $pendingReviewCount = Review::whereIn('lapangan_id', $courtIds)->whereNull('reply_message')->count();
-        $pendingPaymentCount = Payment::whereHas('booking.lapangan', fn ($q) => $q->whereIn('id', $courtIds))->where('status', '!=', 'Lunas')->count();
-        $pendingBookingCount = Booking::whereIn('lapangan_id', $courtIds)
-            ->where(function ($q) {
-                $q->whereIn('status', ['Menunggu', 'Pending'])
-                  ->orWhereHas('payment', fn($p) => $p->whereRaw("LOWER(status) in ('menunggu','pending','menunggu pembayaran','menunggu konfirmasi','unpaid')"));
-            })->count();
-        $isSuperadmin = $this->isSuperadmin($request);
-        $pendingVenueApplicationsCount = $isSuperadmin
-            ? \App\Models\VenueApplication::whereIn('status', ['pending', 'Pending', 'Menunggu', 'menunggu'])->count()
-            : 0;
-        $pendingWithdrawalsCount = $isSuperadmin
-            ? \App\Models\VenueWithdrawal::whereIn('status', ['pending', 'Pending', 'Menunggu', 'menunggu'])->count()
-            : 0;
 
-        $dbNotifs = $adminUser ? $adminUser->unreadNotifications()->latest()->take(10)->get()->map(function ($n) {
-            return [
-                'id' => $n->id,
-                'type' => 'system',
-                'icon' => 'fa-solid fa-bell',
-                'label' => $n->data['title'] ?? 'Notifikasi Sistem',
-                'meta' => $n->data['message'] ?? '',
-                'time' => optional($n->created_at)->diffForHumans(),
-                'sort_at' => optional($n->created_at)?->timestamp ?? 0,
-                'url' => $n->data['url'] ?? route('admin.dashboard'),
-                'read_at' => $n->read_at,
-            ];
-        }) : collect();
+        $layout = app(\App\Services\AdminLayoutDataService::class)
+            ->build($adminUser, $this->isSuperadmin($request));
 
-        $notifications = collect()
-            ->merge(Review::with(['user', 'lapangan'])
-                ->whereIn('lapangan_id', $courtIds)
-                ->whereNull('reply_message')
-                ->latest()
-                ->get()
-                ->map(function ($review) {
-                    return [
-                        'type' => 'review',
-                        'icon' => 'fa-regular fa-message',
-                        'label' => 'Review belum dibalas',
-                        'meta' => ($review->user?->name ?? 'User') . ' ΓÇó ' . ($review->lapangan?->nama ?? 'Lapangan') . ' ΓÇó rating ' . $review->rating . '/5',
-                        'time' => optional($review->created_at)->diffForHumans(),
-                        'sort_at' => optional($review->created_at)?->timestamp ?? 0,
-                        'url' => route('admin.reviews'),
-                    ];
-                }))
-            ->merge(Payment::with(['user', 'booking.lapangan'])
-                ->whereHas('booking.lapangan', fn ($q) => $q->whereIn('id', $courtIds))
-                ->where('status', '!=', 'Lunas')
-                ->latest()
-                ->get()
-                ->map(function ($payment) {
-                    return [
-                        'type' => 'payment',
-                        'icon' => 'fa-solid fa-wallet',
-                        'label' => 'Pembayaran belum diverifikasi',
-                        'meta' => ($payment->user?->name ?? 'User') . ' ΓÇó ' . ($payment->booking?->lapangan?->nama ?? 'Lapangan'),
-                        'time' => optional($payment->created_at)->diffForHumans(),
-                        'sort_at' => optional($payment->created_at)?->timestamp ?? 0,
-                        'url' => route('admin.payments'),
-                    ];
-                }))
-            ->merge($dbNotifs)
-            ->sortByDesc('sort_at')
-            ->values();
-
-        $unreadDbCount = $adminUser ? $adminUser->unreadNotifications()->count() : 0;
-        $totalNotificationCount = $pendingReviewCount + $pendingPaymentCount + $pendingBookingCount + $pendingVenueApplicationsCount + $pendingWithdrawalsCount + $unreadDbCount;
-
-        return array_merge([
-            'adminUser' => $adminUser,
-            'pendingReviewCount' => $pendingReviewCount,
-            'pendingPaymentCount' => $pendingPaymentCount,
-            'pendingBookingCount' => $pendingBookingCount,
-            'pendingVenueApplicationsCount' => $pendingVenueApplicationsCount,
-            'pendingWithdrawalsCount' => $pendingWithdrawalsCount,
-            'totalNotificationCount' => $totalNotificationCount,
-            'notifications' => $notifications,
-        ], $extra);
+        return array_merge(['adminUser' => $adminUser], $layout, $extra);
     }
 
     public function apiNotifications(Request $request)
@@ -238,6 +163,8 @@ class AdminController extends Controller
         $data = $this->layoutData($request);
         return response()->json([
             'totalCount' => $data['totalNotificationCount'],
+            'unreadCount' => $data['unreadNotificationCount'],
+            'summary' => $data['actionSummary'],
             'pendingReviews' => $data['pendingReviewCount'],
             'pendingPayments' => $data['pendingPaymentCount'],
             'notifications' => $data['notifications'],
@@ -262,12 +189,94 @@ class AdminController extends Controller
         $item = $adminUser->notifications()->where('id', $notification)->firstOrFail();
         $item->markAsRead();
 
-        $url = $item->data['url'] ?? route('admin.dashboard');
-        if (! is_string($url) || (! str_starts_with($url, '/') && ! str_starts_with($url, url('/')))) {
-            $url = route('admin.dashboard');
+        $url = $this->safeNotificationUrl($item->data['url'] ?? null);
+
+        return redirect()->to($url);
+    }
+
+    private function safeNotificationUrl(mixed $url): string
+    {
+        $fallback = route('admin.notifications');
+
+        if (! is_string($url) || trim($url) === '') {
+            return $fallback;
         }
 
-        return redirect($url);
+        $url = trim($url);
+
+        // Izinkan URL internal aplikasi (relative atau same-origin).
+        $appUrl = rtrim(url('/'), '/');
+        $isRelative = str_starts_with($url, '/');
+        $isSameOrigin = str_starts_with($url, $appUrl);
+
+        if (! $isRelative && ! $isSameOrigin) {
+            return $fallback;
+        }
+
+        $path = parse_url($url, PHP_URL_PATH) ?: '/';
+        $path = '/' . ltrim($path, '/');
+
+        // Lepas base path aplikasi (mis. /ARENASPORTS_WEB/public) agar mapping path akurat.
+        $basePath = parse_url($appUrl, PHP_URL_PATH) ?: '';
+        $basePath = '/' . trim($basePath, '/');
+        if ($basePath !== '/' && str_starts_with($path, $basePath)) {
+            $path = substr($path, strlen($basePath));
+            $path = '/' . ltrim($path, '/');
+        }
+
+        // Notifikasi lama area user jangan diarahkan ke halaman user dari admin.
+        $userToAdmin = [
+            '/user/pemesanan' => route('admin.bookings'),
+            '/user/pembayaran' => route('admin.payments'),
+            '/user/notifikasi' => route('admin.notifications'),
+            '/user/dashboard' => route('admin.dashboard'),
+            '/user/home' => route('admin.dashboard'),
+        ];
+
+        foreach ($userToAdmin as $from => $to) {
+            if ($path === $from || str_starts_with($path, $from . '/')) {
+                return $to;
+            }
+        }
+
+        // Mapping path lama/umum ke route admin yang pasti ada.
+        $adminMap = [
+            '/admin/notification' => route('admin.notifications'),
+            '/admin/notifications' => route('admin.notifications'),
+            '/admin/pembayaran' => route('admin.payments'),
+            '/admin/pemesanan' => route('admin.bookings'),
+            '/admin/reviews' => route('admin.reviews'),
+            '/admin/ulasan' => route('admin.reviews'),
+            '/admin/venue-applications' => route('admin.venue-applications'),
+            '/admin/venue-finance' => route('admin.venue-finance'),
+            '/admin/control-center' => route('admin.dashboard'),
+        ];
+
+        foreach ($adminMap as $from => $to) {
+            if ($path === $from || str_starts_with($path, $from . '/')) {
+                return $to;
+            }
+        }
+
+        // URL public internal (promo, storage, dll.) aman untuk dibuka.
+        if (str_starts_with($path, '/promo') || str_starts_with($path, '/storage/') || $path === '/') {
+            return $url;
+        }
+
+        // Untuk path admin lain, pastikan cocok dengan route yang terdaftar.
+        if (str_starts_with($path, '/admin')) {
+            try {
+                $routes = app('router')->getRoutes();
+                $request = \Illuminate\Http\Request::create($path, 'GET');
+                $routes->match($request);
+                return $url;
+            } catch (\Throwable $e) {
+                return route('admin.dashboard');
+            }
+        }
+
+        // Fallback aman.
+        return $fallback;
     }
 
     public function notificationMarkRead(Request $request, string $notification): RedirectResponse
@@ -483,9 +492,12 @@ class AdminController extends Controller
         ]);
 
         $data['password'] = bcrypt($data['password']);
-        $data['points'] = $data['points'] ?? 0;
+        $initialPoints = (int) ($data['points'] ?? 0);
+        unset($data['points']);
 
-        User::create($data);
+        $createdUser = User::create($data);
+        app(\App\Services\PointService::class)->setTotalPoints($createdUser, $initialPoints);
+
         return redirect()->route('admin.users')->with('success', 'User berhasil ditambahkan.');
     }
 
@@ -523,11 +535,17 @@ class AdminController extends Controller
         } else {
             unset($data['password']);
         }
-        if (!array_key_exists('points', $data) || $data['points'] === null || $data['points'] === '') {
-            unset($data['points']);
-        }
+        $pointsProvided = array_key_exists('points', $data)
+            && $data['points'] !== null
+            && $data['points'] !== '';
+        $targetPoints = $pointsProvided ? (int) $data['points'] : null;
+        unset($data['points']);
 
         $user->update($data);
+        if ($pointsProvided) {
+            app(\App\Services\PointService::class)->setTotalPoints($user->fresh(), $targetPoints);
+        }
+
         return redirect()->route('admin.users')->with('success', 'User berhasil diperbarui.');
     }
 
@@ -680,14 +698,14 @@ class AdminController extends Controller
         $data['gallery'] = array_values(array_unique($gallery->all()));
 
         if (!empty($data['opening_time']) && !empty($data['closing_time'])) {
-            $data['operating_hours'] = $data['opening_time'] . ' ∩┐╜?" ' . $data['closing_time'];
+            $data['operating_hours'] = $data['opening_time'] . ' — ' . $data['closing_time'];
         }
 
         $venue->update($data);
 
         $message = 'Profil venue berhasil diperbarui.';
         if (\App\Services\MediaStorage::$lastError) {
-            $message .= ' Catatan: foto disimpan di server lokal, bukan Cloudinary ∩┐╜?" '
+            $message .= ' Catatan: foto disimpan di server lokal, bukan Cloudinary — '
                 . \App\Services\MediaStorage::$lastError
                 . ' Buka menu "Cek Cloudinary" untuk melihat detail.';
         }
@@ -1597,9 +1615,14 @@ class AdminController extends Controller
         $adminId = (int) $request->session()->get('admin_user_id');
         $venueId = $data['venue_id'] ?? null;
 
+        $venue = null;
         if ($venueId) {
             $venue = Venue::find($venueId);
             abort_unless($venue && ($isSuperadmin || (int) $venue->owner_admin_id === $adminId), 403, 'Anda tidak memiliki akses ke venue yang dipilih.');
+        } elseif (! $isSuperadmin) {
+            return back()->withInput()->withErrors([
+                'venue_id' => 'Admin venue wajib memilih venue untuk reward yang dikelola. Reward global hanya dapat dibuat oleh ARENASPORTS.',
+            ]);
         }
 
         if ($data['type'] === 'discount_voucher' && empty($data['discount_percent'])) {
@@ -1619,7 +1642,14 @@ class AdminController extends Controller
             $data['discount_percent'] = null;
         }
 
-        $data['owner_admin_id'] = $isSuperadmin ? ($venueId ? (Venue::find($venueId)?->owner_admin_id) : $adminId) : $adminId;
+        if (! $venueId) {
+            // Reward global selalu dikelola ARENASPORTS, bukan akun admin tertentu.
+            $data['owner_admin_id'] = null;
+        } elseif ($isSuperadmin) {
+            $data['owner_admin_id'] = $venue?->owner_admin_id;
+        } else {
+            $data['owner_admin_id'] = $adminId;
+        }
         $data['venue_id'] = $venueId ?: null;
         $data['stock'] = ($data['stock'] ?? '') === '' ? null : $data['stock'];
         $data['valid_days'] = ($data['valid_days'] ?? '') === '' ? null : $data['valid_days'];
@@ -1665,9 +1695,14 @@ class AdminController extends Controller
         $adminId = (int) $request->session()->get('admin_user_id');
         $venueId = $data['venue_id'] ?? null;
 
+        $venue = null;
         if ($venueId) {
             $venue = Venue::find($venueId);
             abort_unless($venue && ($isSuperadmin || (int) $venue->owner_admin_id === $adminId), 403, 'Anda tidak memiliki akses ke venue yang dipilih.');
+        } elseif (! $isSuperadmin) {
+            return back()->withInput()->withErrors([
+                'venue_id' => 'Admin venue wajib memilih venue untuk reward yang dikelola. Reward global hanya dapat dibuat oleh ARENASPORTS.',
+            ]);
         }
 
         if ($data['type'] === 'discount_voucher' && empty($data['discount_percent'])) {
@@ -1690,7 +1725,11 @@ class AdminController extends Controller
         $data['venue_id'] = $venueId ?: null;
         $data['stock'] = ($data['stock'] ?? '') === '' ? null : $data['stock'];
         $data['valid_days'] = ($data['valid_days'] ?? '') === '' ? null : $data['valid_days'];
-        if (! $isSuperadmin) {
+        if (! $venueId) {
+            $data['owner_admin_id'] = null;
+        } elseif ($isSuperadmin) {
+            $data['owner_admin_id'] = $venue?->owner_admin_id;
+        } else {
             $data['owner_admin_id'] = $adminId;
         }
 
@@ -1850,6 +1889,7 @@ class AdminController extends Controller
                         if ($booking && in_array(strtolower((string) $booking->status), ['menunggu', 'pending', 'menunggu pembayaran', 'dp'], true)) {
                             $booking->status = 'Dibatalkan';
                             $booking->save();
+                            app(\App\Services\PromoService::class)->releaseForBooking($booking);
                         }
                     }
                 }, 3);

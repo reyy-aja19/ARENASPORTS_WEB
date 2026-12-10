@@ -63,6 +63,7 @@ Artisan::command('payments:expire-pending', function () {
                         if ($booking && !in_array((string) $booking->status, ['Lunas', 'Selesai'], true)) {
                             $booking->status = 'Dibatalkan';
                             $booking->save();
+                            app(\App\Services\PromoService::class)->releaseForBooking($booking);
                         }
                         // Lepaskan slot booking pending agar bisa dipesan lagi
                         try {

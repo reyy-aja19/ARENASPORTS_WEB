@@ -291,6 +291,10 @@ class OpenMatchController extends BaseApiController
         $result = DB::transaction(function () use ($openMatch, $user, $data) {
             $match = OpenMatch::whereKey($openMatch->id)->lockForUpdate()->firstOrFail();
 
+            if ($match->has_started || $match->has_ended) {
+                return 'started';
+            }
+
             if ($match->status !== 'Open' || $match->jumlah_bergabung >= $match->jumlah_pemain) {
                 return 'full';
             }
@@ -352,6 +356,10 @@ class OpenMatchController extends BaseApiController
 
         if ($result === 'joined') {
             return $this->fail('Kamu sudah bergabung dengan Open Match ini.', 422);
+        }
+
+        if ($result === 'started') {
+            return $this->fail('Open Match sudah dimulai sehingga tidak dapat diikuti lagi.', 422);
         }
 
         if ($result === 'full') {

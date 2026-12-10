@@ -59,15 +59,50 @@ class Reward extends Model
 
     public function getProviderLabelAttribute(): string
     {
-        if ($this->venue?->name) {
-            return $this->venue->name;
+        if (! $this->venue_id) {
+            return 'ARENASPORTS';
         }
 
-        if ($this->owner?->name && $this->owner_admin_id) {
-            return $this->owner->name;
+        return $this->venue?->name
+            ?: $this->owner?->name
+            ?: 'Venue';
+    }
+
+    public function getProviderTypeAttribute(): string
+    {
+        return $this->venue_id ? 'venue' : 'platform';
+    }
+
+    public function getScopeLabelAttribute(): string
+    {
+        return $this->venue_id ? 'Per Venue' : 'Global';
+    }
+
+    public function getCategoryLabelAttribute(): string
+    {
+        return $this->is_voucher ? 'Voucher' : 'Barang Fisik';
+    }
+
+    public function getAvailabilityLabelAttribute(): string
+    {
+        if ($this->status !== 'Aktif') {
+            return 'Nonaktif';
         }
 
-        return 'ArenaSports';
+        if (! is_null($this->stock) && (int) $this->stock <= 0) {
+            return 'Stok Habis';
+        }
+
+        return 'Tersedia';
+    }
+
+    public function getAvailabilityToneAttribute(): string
+    {
+        return match ($this->availability_label) {
+            'Tersedia' => 'ok',
+            'Stok Habis' => 'warn',
+            default => 'off',
+        };
     }
 
     public function getTypeLabelAttribute(): string

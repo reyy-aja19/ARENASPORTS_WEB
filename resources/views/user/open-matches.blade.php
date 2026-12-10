@@ -40,7 +40,7 @@
     .omx-media img{width:100%;height:100%;object-fit:cover;display:block}
     .omx-media .ph{width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:#5f8d73;font-size:42px;background:linear-gradient(135deg,#e8f5ec,#cfe7d8)}
     .omx-status{position:absolute;top:12px;left:12px;display:inline-flex;align-items:center;gap:6px;padding:7px 10px;border-radius:999px;font-size:10px;font-weight:800;background:#fff;box-shadow:0 4px 10px rgba(0,0,0,.06)}
-    .omx-status.open{color:#166534}.omx-status.hampir{color:#a16207}.omx-status.penuh{color:#b91c1c}.omx-status.done{color:#475569}
+    .omx-status.open{color:#166534}.omx-status.hampir{color:#a16207}.omx-status.penuh{color:#b91c1c}.omx-status.live{color:#b45309}.omx-status.done{color:#475569}
     .omx-body{padding:18px;display:flex;flex-direction:column;gap:12px;flex:1}
     .omx-tags{display:flex;gap:8px;flex-wrap:wrap}
     .omx-tag{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;background:#f3f8f5;color:#446a56;font-size:10px;font-weight:800}
@@ -337,6 +337,7 @@
                                     <option value="mencari" @selected(($filters['status'] ?? '') === 'mencari')>Mencari Pemain</option>
                                     <option value="hampir_penuh" @selected(($filters['status'] ?? '') === 'hampir_penuh')>Hampir Penuh</option>
                                     <option value="penuh" @selected(($filters['status'] ?? '') === 'penuh')>Penuh</option>
+                                    <option value="berlangsung" @selected(($filters['status'] ?? '') === 'berlangsung')>Berlangsung</option>
                                 </select>
                             </div>
                         </div>
@@ -356,12 +357,13 @@
                     $isParticipant = $currentUid > 0 && $match->participants->contains(fn ($p) => (int) $p->id === $currentUid);
                     $isMatchMember = $currentUid > 0 && ($hostUid === $currentUid || $isParticipant);
                     $isFull = $match->is_full || $match->display_status === 'Penuh';
-                    $canJoin = $match->status === 'Open' && ! $match->has_ended && ! $isFull;
+                    $canJoin = $match->status === 'Open' && ! $match->has_started && ! $match->has_ended && ! $isFull;
                     $percent = $match->jumlah_pemain > 0 ? min(100, round(($match->jumlah_bergabung / $match->jumlah_pemain) * 100)) : 0;
                     $remaining = (int) $match->remaining_slots;
                     $statusLabel = $match->display_status;
                     $statusClass = 'open';
-                    if ($statusLabel === 'Penuh' || $isFull) { $statusLabel = 'Penuh'; $statusClass = 'penuh'; }
+                    if ($statusLabel === 'Berlangsung') { $statusClass = 'live'; }
+                    elseif ($statusLabel === 'Penuh' || $isFull) { $statusLabel = 'Penuh'; $statusClass = 'penuh'; }
                     elseif ($statusLabel === 'Selesai') { $statusClass = 'done'; }
                     elseif ($statusLabel === 'Dibatalkan') { $statusClass = 'done'; }
                     elseif ($remaining > 0 && $remaining <= 2) { $statusLabel = 'Hampir Penuh'; $statusClass = 'hampir'; }

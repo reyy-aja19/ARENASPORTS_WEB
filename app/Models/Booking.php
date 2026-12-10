@@ -13,11 +13,16 @@ class Booking extends Model
     protected $fillable = [
         'user_id',
         'lapangan_id',
+        'promo_id',
+        'promo_snapshot',
         'payment_method',
         'booking_date',
         'start_time',
         'end_time',
         'hours',
+        'bonus_hours',
+        'original_price',
+        'discount_amount',
         'total_price',
         'status',
     ];
@@ -26,6 +31,10 @@ class Booking extends Model
     {
         return [
             'booking_date' => 'date',
+            'promo_snapshot' => 'array',
+            'original_price' => 'integer',
+            'discount_amount' => 'integer',
+            'bonus_hours' => 'integer',
         ];
     }
 
@@ -37,6 +46,16 @@ class Booking extends Model
     public function lapangan()
     {
         return $this->belongsTo(Lapangan::class, 'lapangan_id');
+    }
+
+    public function promo()
+    {
+        return $this->belongsTo(Promo::class);
+    }
+
+    public function promoUsage()
+    {
+        return $this->hasOne(PromoUsage::class);
     }
 
     public function openMatch()

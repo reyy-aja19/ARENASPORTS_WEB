@@ -151,6 +151,10 @@ class OpenMatch extends Model
             return 'Selesai';
         }
 
+        if ($this->has_started) {
+            return 'Berlangsung';
+        }
+
         if ($this->status === self::STATUS_PENUH || $this->is_full) {
             return 'Penuh';
         }
@@ -161,11 +165,28 @@ class OpenMatch extends Model
     public function getStatusToneAttribute(): string
     {
         return match ($this->display_status) {
+            'Berlangsung' => 'live',
             'Penuh' => 'full',
             'Selesai' => 'done',
             'Dibatalkan' => 'cancelled',
             default => 'open',
         };
+    }
+
+    public function getStartsAtAttribute(): ?Carbon
+    {
+        if (! $this->tanggal) {
+            return null;
+        }
+
+        $startTime = substr((string) ($this->start_time ?: '00:00'), 0, 5);
+
+        return Carbon::parse($this->tanggal->toDateString().' '.$startTime);
+    }
+
+    public function getHasStartedAttribute(): bool
+    {
+        return $this->starts_at !== null && $this->starts_at->isPast();
     }
 
     public function getEndsAtAttribute(): ?Carbon

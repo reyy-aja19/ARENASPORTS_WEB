@@ -463,6 +463,24 @@
             </div>
         </aside>
     </div>
+
+    @include('user.partials.promo-styles')
+    @if(isset($promos) && $promos->isNotEmpty())
+        <section class="promo-section-wrap" style="padding-left:0;padding-right:0;">
+            <div class="promo-section-head">
+                <div>
+                    <h2>Promo Tersedia</h2>
+                    <p>Gunakan promo ini saat booking lapangan di {{ $venue->name }}.</p>
+                </div>
+                <a href="{{ route('promos.index') }}">Semua promo <i class="fa-solid fa-arrow-right"></i></a>
+            </div>
+            <div class="promo-cards">
+                @foreach($promos as $promo)
+                    @include('user.partials.promo-card', ['promo' => $promo])
+                @endforeach
+            </div>
+        </section>
+    @endif
 </div>
 
 <div id="vdp-lightbox" role="dialog" aria-modal="true" aria-label="Foto venue" aria-hidden="true">

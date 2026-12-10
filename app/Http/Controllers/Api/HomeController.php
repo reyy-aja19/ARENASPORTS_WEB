@@ -75,6 +75,12 @@ class HomeController extends BaseApiController
             ->map(fn ($notification) => $this->notificationPayload($notification))
             ->values();
 
+        $promos = app(\App\Services\PromoService::class)->publicActiveQuery()
+            ->take(6)
+            ->get()
+            ->map(fn ($promo) => $this->promoPayload($promo))
+            ->values();
+
         return $this->ok([
             'user' => $this->userPayload($user),
             'stats' => [
@@ -89,6 +95,7 @@ class HomeController extends BaseApiController
             'bookings' => $bookings,
             'matches' => $matches,
             'notifications' => $notifications,
+            'promos' => $promos,
         ]);
     }
 }

@@ -11,6 +11,7 @@ use App\Http\Controllers\MarketplaceController;
 use App\Http\Controllers\UserNotificationController;
 use App\Http\Controllers\ChatbotController;
 use App\Http\Controllers\PasswordResetController;
+use App\Http\Controllers\PromoController;
 use App\Http\Controllers\VenueGeocodingController;
 use App\Http\Middleware\CekLogin;
 use Illuminate\Support\Facades\Route;
@@ -23,7 +24,13 @@ use Illuminate\Support\Facades\Storage;
 */
 
 Route::get('/', function () {
-    return view('welcome');
+    $promos = app(\App\Services\PromoService::class)->publicActiveQuery()->take(6)->get();
+
+    foreach ($promos as $promo) {
+        app(\App\Services\PromoService::class)->recordStat($promo, 'impressions');
+    }
+
+    return view('welcome', compact('promos'));
 })->name('welcome');
 
 Route::post('/kontak', [ContactController::class, 'send'])
@@ -203,6 +210,27 @@ Route::get('/lapangan/{lapangan}', [
     UserController::class,
     'courtDetail'
 ])->name('courts.detail');
+
+/*
+|--------------------------------------------------------------------------
+| PROMO VENUE (PUBLIK)
+|--------------------------------------------------------------------------
+*/
+
+Route::get('/promo/{promo}', [
+    MarketplaceController::class,
+    'promoShow'
+])->whereNumber('promo')->name('promo.show');
+
+Route::get('/promos', [
+    MarketplaceController::class,
+    'promosIndex'
+])->name('promos.index');
+
+Route::get('/lapangan/{lapangan}/promo-quote', [
+    MarketplaceController::class,
+    'promoQuote'
+])->whereNumber('lapangan')->name('courts.promo-quote');
 
 /*
 |--------------------------------------------------------------------------
@@ -585,6 +613,52 @@ Route::middleware([CekLogin::class, 'role:superadmin,venue_admin'])
         Route::post('/redemptions/{redemption}/verify', [AdminController::class, 'redemptionVerify'])->name('redemptions.verify');
         Route::post('/redemptions/{redemption}/reject', [AdminController::class, 'redemptionReject'])->name('redemptions.reject');
 
+        /*
+        |--------------------------------------------------------------------------
+        | MANAJEMEN PROMO VENUE
+        |--------------------------------------------------------------------------
+        */
+
+        Route::get('/promos/statistics', [PromoController::class, 'statistics'])
+            ->name('promos.statistics');
+
+        Route::get('/promos', [PromoController::class, 'index'])
+            ->name('promos.index');
+
+        Route::get('/promos/create', [PromoController::class, 'create'])
+            ->name('promos.create');
+
+        Route::post('/promos', [PromoController::class, 'store'])
+            ->name('promos.store');
+
+        Route::get('/promos/{promo}', [PromoController::class, 'show'])
+            ->whereNumber('promo')
+            ->name('promos.show');
+
+        Route::get('/promos/{promo}/edit', [PromoController::class, 'edit'])
+            ->whereNumber('promo')
+            ->name('promos.edit');
+
+        Route::put('/promos/{promo}', [PromoController::class, 'update'])
+            ->whereNumber('promo')
+            ->name('promos.update');
+
+        Route::post('/promos/{promo}/publish', [PromoController::class, 'publish'])
+            ->whereNumber('promo')
+            ->name('promos.publish');
+
+        Route::post('/promos/{promo}/activate', [PromoController::class, 'activate'])
+            ->whereNumber('promo')
+            ->name('promos.activate');
+
+        Route::post('/promos/{promo}/deactivate', [PromoController::class, 'deactivate'])
+            ->whereNumber('promo')
+            ->name('promos.deactivate');
+
+        Route::delete('/promos/{promo}', [PromoController::class, 'destroy'])
+            ->whereNumber('promo')
+            ->name('promos.destroy');
+
         Route::middleware('role:superadmin')->group(function () {
 
             // Pengajuan venue
@@ -887,10 +961,6 @@ Route::middleware([CekLogin::class, 'role:superadmin,venue_admin'])
             'profileUpdate'
         ])->name('profile.update');
 
-        Route::get('/api/notifications', [
-            AdminController::class,
-            'apiNotifications'
-        ])->name('api.notifications');
         Route::post('/booking/{booking}/perpanjang-manual', [
             AdminController::class,
             'bookingExtensionManual'

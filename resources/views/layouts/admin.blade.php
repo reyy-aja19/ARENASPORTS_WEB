@@ -52,6 +52,8 @@
     $pendingReviewCount = $pendingReviewCount ?? 0;
     $pendingPaymentCount = $pendingPaymentCount ?? 0;
     $totalNotificationCount = $totalNotificationCount ?? 0;
+    $unreadNotificationCount = $unreadNotificationCount ?? $totalNotificationCount;
+    $actionSummary = $actionSummary ?? collect();
     $notifications = $notifications ?? [];
 @endphp
 
@@ -148,6 +150,12 @@
                 <span class="label">Poin & Voucher</span>
             </a>
 
+            <a class="sidebar-link {{ request()->routeIs('admin.promos*') ? 'active' : '' }}"
+               href="{{ route('admin.promos.index') }}">
+                <span class="menu-icon"><i class="fa-solid fa-tags"></i></span>
+                <span class="label">Manajemen Promo</span>
+            </a>
+
             <a class="sidebar-link {{ request()->routeIs('admin.payments*') ? 'active' : '' }}"
                href="{{ route('admin.payments') }}">
                 <span class="menu-icon"><i class="fa-solid fa-wallet"></i></span>
@@ -194,10 +202,11 @@
                 <span class="label">Profil</span>
             </a>
 
-            <a class="sidebar-link logout {{ request()->routeIs('admin.logout') ? 'active' : '' }}"
-               href="{{ route('admin.logout') }}">
+                        <a class="sidebar-link logout {{ request()->routeIs('admin.logout') ? 'active' : '' }}"
+               href="{{ route('admin.logout') }}"
+               data-logout-trigger="1">
                 <span class="menu-icon"><i class="fa-solid fa-arrow-right-from-bracket"></i></span>
-                <span class="label">Log Out</span>
+                <span class="label">Keluar</span>
             </a>
         </nav>
     </aside>
@@ -237,12 +246,35 @@
                             <a href="{{ route('admin.notifications') }}" style="font-size:11px;color:#187044;font-weight:700;text-decoration:none;">Lihat semua</a>
                         </div>
 
+                        @if(($actionSummary ?? collect())->isNotEmpty())
+                            <div data-notif-summary style="padding:10px 14px;border-bottom:1px solid #edf2ee;background:#f8fbf9;">
+                                <div style="font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#708079;margin-bottom:7px;">Ringkasan Tindakan</div>
+                                <div style="display:grid;gap:5px;">
+                                    @foreach($actionSummary as $summary)
+                                        <a href="{{ $summary['url'] }}" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 8px;border-radius:8px;background:#fff;border:1px solid #e6eee8;color:#355647;text-decoration:none;font-size:11px;">
+                                            <span style="display:inline-flex;align-items:center;gap:7px;min-width:0;">
+                                                <i class="{{ $summary['icon'] }}" style="color:#187044;"></i>
+                                                <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ $summary['label'] }}</span>
+                                            </span>
+                                            <strong data-summary-count="{{ $summary['key'] }}" style="color:#187044;">{{ $summary['count'] }}</strong>
+                                        </a>
+                                    @endforeach
+                                </div>
+                            </div>
+                        @endif
+
                         <div class="notification-list">
                             @forelse($notifications as $notification)
-                                @if(($notification['type'] ?? '') === 'system' && !empty($notification['id']))
-                                    <form method="POST" action="{{ route('admin.notifications.read', $notification['id']) }}" style="margin:0;">
+                                @php
+                                    $notificationId = $notification['id'] ?? null;
+                                    $notificationIsRead = (bool) ($notification['is_read'] ?? false);
+                                    $notificationStyle = 'width:100%;text-align:left;border:none;cursor:pointer;font:inherit;'
+                                        . ($notificationIsRead ? 'background:transparent;' : 'background:#f3fbf6;');
+                                @endphp
+                                @if($notificationId)
+                                    <form method="POST" action="{{ route('admin.notifications.read', $notificationId) }}" style="margin:0;">
                                         @csrf
-                                        <button type="submit" class="notification-item anim-click" style="width:100%;text-align:left;background:none;border:none;cursor:pointer;font:inherit;">
+                                        <button type="submit" class="notification-item anim-click" style="{{ $notificationStyle }}">
                                             <div class="notification-icon">
                                                 <i class="{{ $notification['icon'] ?? 'fa-regular fa-bell' }}"></i>
                                             </div>
@@ -250,11 +282,14 @@
                                                 <strong>{{ $notification['label'] ?? 'Notifikasi' }}</strong>
                                                 <span>{{ $notification['meta'] ?? '' }}</span>
                                             </div>
-                                            <small>{{ $notification['time'] ?? '' }}</small>
+                                            <small style="text-align:right;">
+                                                {{ $notification['time'] ?? '' }}<br>
+                                                <span style="font-size:10px;font-weight:700;color:{{ $notificationIsRead ? '#8a968e' : '#187044' }};">{{ $notificationIsRead ? 'Sudah dibaca' : 'Belum dibaca' }}</span>
+                                            </small>
                                         </button>
                                     </form>
                                 @else
-                                    <a href="{{ $notification['url'] ?? '#' }}" class="notification-item anim-click">
+                                    <a href="{{ $notification['url'] ?? '#' }}" class="notification-item anim-click" style="{{ $notificationStyle }}text-decoration:none;">
                                         <div class="notification-icon">
                                             <i class="{{ $notification['icon'] ?? 'fa-regular fa-bell' }}"></i>
                                         </div>
@@ -267,7 +302,7 @@
                                 @endif
                             @empty
                                 <div class="notification-empty">
-                                    Belum ada notifikasi baru.
+                                    Belum ada notifikasi.
                                 </div>
                             @endforelse
                         </div>
@@ -455,36 +490,46 @@ document.addEventListener('DOMContentLoaded', function () {
                 badge.remove();
             }
 
-            // Perbarui list notifikasi jika data items ada
+            // Perbarui ringkasan tindakan tanpa mengubah status baca notifikasi.
+            if (Array.isArray(data.summary)) {
+                data.summary.forEach(function (item) {
+                    const target = document.querySelector('[data-summary-count="' + String(item.key || '').replace(/"/g, '') + '"]');
+                    if (target) target.textContent = String(item.count ?? 0);
+                });
+            }
+
+            // Perbarui list notifikasi (sumber data sama dengan halaman notifikasi).
             if (notifPanelList && Array.isArray(data.notifications)) {
                 if (data.notifications.length === 0) {
-                    notifPanelList.innerHTML = '<div class="notification-empty">Belum ada notifikasi baru.</div>';
+                    notifPanelList.innerHTML = '<div class="notification-empty">Belum ada notifikasi.</div>';
                 } else {
                     const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
                     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
                     let html = '';
                     data.notifications.forEach(function (n) {
-                        const icon = esc(n.icon || 'fa-solid fa-bell');
+                        const icon = esc(n.icon || 'fa-regular fa-bell');
                         const label = esc(n.label || 'Notifikasi');
                         const meta = esc(n.meta || '');
                         const time = esc(n.time || '');
-                        const url = esc(n.url || '#');
-                        if (n.type === 'system' && n.id) {
+                        const readState = n.is_read ? 'Sudah dibaca' : 'Belum dibaca';
+                        const readColor = n.is_read ? '#8a968e' : '#187044';
+                        const bg = n.is_read ? 'transparent' : '#f3fbf6';
+                        if (n.id) {
                             const readUrl = '{{ url('/admin/notifikasi') }}/' + encodeURIComponent(n.id) + '/read';
                             html += '<form method="POST" action="' + readUrl + '" style="margin:0;">' +
                                 '<input type="hidden" name="_token" value="' + esc(csrf) + '">' +
-                                '<button type="submit" class="notification-item anim-click" style="width:100%;text-align:left;background:none;border:none;cursor:pointer;font:inherit;">' +
+                                '<button type="submit" class="notification-item anim-click" style="width:100%;text-align:left;background:' + bg + ';border:none;cursor:pointer;font:inherit;">' +
                                 '<div class="notification-icon"><i class="' + icon + '"></i></div>' +
                                 '<div class="notification-copy"><strong>' + label + '</strong><span>' + meta + '</span></div>' +
-                                '<small>' + time + '</small></button></form>';
+                                '<small style="text-align:right;">' + time + '<br><span style="font-size:10px;font-weight:700;color:' + readColor + ';">' + readState + '</span></small></button></form>';
                         } else {
-                            html += '<a href="' + url + '" class="notification-item anim-click">' +
+                            html += '<a href="' + esc(n.url || '#') + '" class="notification-item anim-click">' +
                                 '<div class="notification-icon"><i class="' + icon + '"></i></div>' +
                                 '<div class="notification-copy"><strong>' + label + '</strong><span>' + meta + '</span></div>' +
                                 '<small>' + time + '</small></a>';
                         }
                     });
-                    notifPanelList.innerHTML = html || '<div class="notification-empty">Belum ada notifikasi baru.</div>';
+                    notifPanelList.innerHTML = html || '<div class="notification-empty">Belum ada notifikasi.</div>';
                 }
             }
 
@@ -548,5 +593,6 @@ document.addEventListener('DOMContentLoaded', function () {
 </script>
 
 @stack('scripts')
+@include('layouts.partials.logout-confirm-modal')
 </body>
 </html>

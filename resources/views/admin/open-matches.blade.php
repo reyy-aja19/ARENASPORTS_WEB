@@ -26,7 +26,7 @@
     <div class="openmatch-filter-row">
         <div class="mini-search"><i class="fa-solid fa-magnifying-glass"></i><input data-local-filter type="text" placeholder="Cari match"></div>
         <select class="mini-select" data-local-filter-select="jenis"><option value="">Semua cabang</option><option>Futsal</option><option>Badminton</option><option>Basket</option><option>Voli</option></select>
-        <select class="mini-select" data-local-filter-select="status"><option value="">Semua status</option><option>Open</option><option>Penuh</option><option>Selesai</option><option>Dibatalkan</option></select>
+        <select class="mini-select" data-local-filter-select="status"><option value="">Semua status</option><option>Mencari Pemain</option><option>Hampir Penuh</option><option>Berlangsung</option><option>Penuh</option><option>Selesai</option><option>Dibatalkan</option></select>
     </div>
 
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 4px;">

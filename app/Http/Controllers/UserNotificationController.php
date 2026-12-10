@@ -99,7 +99,7 @@ class UserNotificationController extends Controller
         }
 
         $unreadCount = $user->unreadNotifications()->count();
-        $notifications = $user->notifications()->latest()->take(6)->get()->map(function ($n) {
+        $notifications = $user->notifications()->latest()->take(5)->get()->map(function ($n) {
             return [
                 'id' => $n->id,
                 'title' => $n->data['title'] ?? 'Notifikasi ArenaSports',

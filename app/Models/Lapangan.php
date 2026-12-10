@@ -212,6 +212,11 @@ class Lapangan extends Model
         return null;
     }
 
+    public function promoScopes()
+    {
+        return $this->belongsToMany(Promo::class, 'promo_lapangans', 'lapangan_id', 'promo_id')->withTimestamps();
+    }
+
     public function venue()
     {
         return $this->belongsTo(Venue::class);

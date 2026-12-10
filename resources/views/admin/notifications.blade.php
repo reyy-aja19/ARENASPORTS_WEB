@@ -1,4 +1,4 @@
-﻿@extends('layouts.admin', ['title' => 'Notifikasi', 'heading' => 'Notifikasi'])
+@extends('layouts.admin', ['title' => 'Notifikasi', 'heading' => 'Notifikasi'])
 
 @section('content')
 <style>
@@ -23,6 +23,10 @@
     .an-empty{padding:44px 18px;border:1px dashed #d8e5dc;border-radius:16px;background:#fff;text-align:center;color:#829087}
     .an-empty i{display:block;margin-bottom:10px;color:#8ab69a;font-size:30px}
     .an-empty strong{display:block;margin-bottom:4px;color:#254b37;font-size:15px}
+    .an-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-bottom:18px}
+    .an-summary a{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border:1px solid #e6eee8;border-radius:12px;background:#f8fbf9;color:#355647;text-decoration:none;font-size:12px;font-weight:700}
+    .an-summary a:hover{background:#f2f8f4}
+    .an-summary strong{color:#187044;font-size:16px}
 
     /* Pagination */
     .an-pagination{margin-top:20px}
@@ -51,6 +55,17 @@
     </div>
 </div>
 
+@if(($actionSummary ?? collect())->isNotEmpty())
+    <div class="an-summary">
+        @foreach($actionSummary as $summary)
+            <a href="{{ $summary['url'] }}">
+                <span><i class="{{ $summary['icon'] }}" style="color:#187044;margin-right:7px;"></i>{{ $summary['label'] }}</span>
+                <strong>{{ $summary['count'] }}</strong>
+            </a>
+        @endforeach
+    </div>
+@endif
+
 <div class="an-list">
     @forelse($items as $notification)
         <article class="an-card {{ $notification->read_at ? '' : 'unread' }}">
@@ -58,10 +73,14 @@
             <div class="an-content">
                 <div class="an-title">
                     {{ $notification->data['title'] ?? 'Notifikasi ArenaSports' }}
-                    @if(!$notification->read_at)<span class="an-tag">BELUM DIBACA</span>@endif
+                    @if(!$notification->read_at)
+                        <span class="an-tag">BELUM DIBACA</span>
+                    @else
+                        <span class="an-tag" style="background:#f1f5f3;color:#6b7f74;">SUDAH DIBACA</span>
+                    @endif
                 </div>
                 <p>{{ $notification->data['message'] ?? '' }}</p>
-                <small><i class="fa-regular fa-clock"></i> {{ $notification->created_at?->format('d M Y, H:i') }} Â· {{ $notification->created_at?->diffForHumans() }}</small>
+                <small><i class="fa-regular fa-clock"></i> {{ $notification->created_at?->format('d M Y, H:i') }} · {{ $notification->created_at?->diffForHumans() }}</small>
             </div>
             <div class="an-controls">
                 @if(!$notification->read_at)

@@ -258,6 +258,48 @@ class BaseApiController extends Controller
         return $payload;
     }
 
+    protected function promoPayload(\App\Models\Promo $promo): array
+    {
+        $promo->loadMissing(['venue', 'venues', 'lapangans']);
+
+        return [
+            'id' => (int) $promo->id,
+            'name' => $promo->name,
+            'slug' => $promo->slug,
+            'description' => $promo->description,
+            'banner_url' => $promo->banner_url,
+            'type' => $promo->type,
+            'type_label' => $promo->type_label,
+            'value' => (int) $promo->value,
+            'value_label' => $promo->value_label,
+            'max_discount' => $promo->max_discount !== null ? (int) $promo->max_discount : null,
+            'min_transaction' => $promo->min_transaction !== null ? (int) $promo->min_transaction : null,
+            'min_hours' => $promo->min_hours !== null ? (int) $promo->min_hours : null,
+            'days' => $promo->days ?? [],
+            'days_label' => $promo->days_label,
+            'sports' => $promo->sports ?? [],
+            'start_time' => $promo->start_time ? substr((string) $promo->start_time, 0, 5) : null,
+            'end_time' => $promo->end_time ? substr((string) $promo->end_time, 0, 5) : null,
+            'time_label' => $promo->time_label,
+            'start_date' => $promo->start_date?->toDateString(),
+            'end_date' => $promo->end_date?->toDateString(),
+            'period_label' => $promo->period_label,
+            'quota' => $promo->quota !== null ? (int) $promo->quota : null,
+            'used_count' => (int) $promo->used_count,
+            'remaining_quota' => $promo->quota !== null ? max(0, (int) $promo->quota - (int) $promo->used_count) : null,
+            'is_global' => $promo->is_global,
+            'venue_id' => $promo->venue_id ? (int) $promo->venue_id : null,
+            'venue_name' => $promo->venue_label,
+            'venue_ids' => $promo->is_global
+                ? $promo->venues->pluck('id')->map(fn ($id) => (int) $id)->values()->all()
+                : ($promo->venue_id ? [(int) $promo->venue_id] : []),
+            'terms' => $promo->terms,
+            'status' => $promo->status,
+            'display_status' => $promo->display_status,
+            'url' => route('promo.show', $promo->id, false),
+        ];
+    }
+
     protected function paymentPayload(?Payment $payment): ?array
     {
         if (! $payment) {
@@ -307,7 +349,18 @@ class BaseApiController extends Controller
             'start_time' => substr((string) $booking->start_time, 0, 5),
             'end_time' => substr((string) $booking->end_time, 0, 5),
             'hours' => (int) $booking->hours,
+            'bonus_hours' => (int) $booking->bonus_hours,
+            'original_price' => (int) $booking->original_price,
+            'discount_amount' => (int) $booking->discount_amount,
             'total_price' => (int) $booking->total_price,
+            'promo' => $booking->promo_snapshot ?: null,
+            'promo_id' => $booking->promo_id ? (int) $booking->promo_id : null,
+            'price_breakdown' => [
+                'original_price' => (int) $booking->original_price,
+                'discount_amount' => (int) $booking->discount_amount,
+                'total_price' => (int) $booking->total_price,
+                'bonus_hours' => (int) $booking->bonus_hours,
+            ],
             'created_at' => $booking->created_at?->toIso8601String(),
             'court' => $court ? $this->courtPayload($court) : null,
             'payment' => $this->paymentPayload($payment),
@@ -418,6 +471,7 @@ class BaseApiController extends Controller
             'is_host' => $isHost,
             'is_full' => $match->is_full,
             'chat_available' => $joined,
+            'has_started' => $match->has_started,
             'has_ended' => $match->has_ended,
         ];
     }

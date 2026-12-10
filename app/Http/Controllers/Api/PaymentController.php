@@ -288,7 +288,9 @@ class PaymentController extends BaseApiController
             $alreadyPaid = $locked->status === 'Lunas' && $booking->status === 'Lunas';
 
             if (! $locked->reward_points_awarded) {
-                $user->increment('points', 10);
+                $booking->loadMissing('lapangan');
+                $venueId = $booking->lapangan?->venue_id ? (int) $booking->lapangan->venue_id : null;
+                app(\App\Services\PointService::class)->awardBookingPoints($user, $venueId);
                 $locked->reward_points_awarded = true;
             }
 
