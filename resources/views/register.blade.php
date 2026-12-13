@@ -65,9 +65,10 @@ body{
 a{ color:#9effc1; }
 a:hover{ color:#caffdf; }
 </style>
+<link rel="stylesheet" href="{{ asset('arena-reference.css') }}">
 </head>
 
-<body class="d-flex align-items-center justify-content-center">
+<body class="d-flex align-items-center justify-content-center legacy-register-page">
 
 <div class="register-container">
     <h4 class="text-center mb-4 fw-bold">Registrasi Akun</h4>

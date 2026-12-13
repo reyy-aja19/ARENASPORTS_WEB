@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#071b19">
+    <meta name="theme-color" content="#064e3b">
 
     <meta name="description" content="ArenaSports adalah platform untuk menemukan lapangan olahraga, melakukan booking, dan bergabung dengan komunitas olahraga.">
 
@@ -17,17 +17,18 @@
 
     <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" as="style">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    <link rel="stylesheet" href="{{ asset('arena-reference.css') }}">
 
     <style>
         :root {
-            --bg: #071b19;
-            --panel: #102b26;
-            --panel-light: #15362e;
-            --lime: #c8f169;
-            --green: #178653;
-            --white: #f4f7f2;
-            --muted: #aebfb6;
-            --line: rgba(255,255,255,.12);
+            --bg: #f8fafc;
+            --panel: #ffffff;
+            --panel-light: #f1f7f3;
+            --lime: #10b981;
+            --green: #059669;
+            --white: #17352a;
+            --muted: #64748b;
+            --line: #e5ece7;
         }
 
         * {
@@ -176,7 +177,7 @@
                     rgba(5,23,20,.86) 43%,
                     rgba(5,23,20,.20) 100%
                 ),
-                url("https://images.unsplash.com/photo-1526232761682-d26e03ac148e?auto=format&fit=crop&w=2000&q=85")
+                url("/uploads/courts/20260425184506-MlwtaxLe.jpg")
                 center 45% / cover;
         }
 
@@ -702,7 +703,7 @@
                         rgba(5,23,20,.94),
                         rgba(5,23,20,.55)
                     ),
-                    url("https://images.unsplash.com/photo-1526232761682-d26e03ac148e?auto=format&fit=crop&w=1200&q=80")
+                    url("/uploads/courts/20260425184506-MlwtaxLe.jpg")
                     center / cover;
             }
 
@@ -813,7 +814,7 @@
     </style>
 </head>
 
-<body>
+<body class="landing-page">
 
     <!-- NAVBAR -->
     <header class="wrap nav">
@@ -829,14 +830,17 @@
         </a>
 
         <nav class="navlinks">
-            <a href="#tentang">Tentang Kami</a>
-            <a href="#fitur">Fitur</a>
-            <a href="#cara-kerja">Cara Kerja</a>
-            <a href="{{ route('user.venues') }}">Venue</a>
+            <a class="active" href="{{ route('welcome') }}">Beranda</a>
+            <a href="{{ route('user.venues') }}">Cari Venue</a>
             <a href="{{ route('user.openmatches') }}">Open Match</a>
+            <a href="{{ route('user.rewards') }}">Reward</a>
+            <a href="#tentang">Tentang</a>
         </nav>
 
         <div class="nav-actions">
+            <a class="nav-search" href="{{ route('user.courts') }}" aria-label="Cari lapangan">
+                <i class="fa-solid fa-magnifying-glass"></i>
+            </a>
             <a class="btn btn-ghost" href="{{ route('login') }}">
                 Masuk
             </a>
@@ -858,412 +862,165 @@
 
                 <div class="eyebrow">
                     <span class="dot"></span>
-                    YOUR GAME. YOUR COMMUNITY.
+                    ARENASPORTS · BOOKING OLAHRAGA
                 </div>
 
                 <h1>
-                    Temukan lapangan.<br>
-                    <span>Bangun momen.</span>
+                    Booking Lapangan<br>
+                    Olahraga Jadi <span>Lebih Mudah.</span>
                 </h1>
 
                 <p class="hero-description">
-                    ArenaSports hadir untuk memudahkanmu menemukan
-                    lapangan olahraga, mengatur jadwal bermain,
-                    melakukan booking, dan bertemu teman baru
-                    dalam satu platform.
+                    Temukan dan pesan lapangan favoritmu dengan cepat,
+                    aman, dan praktis. Semua kebutuhan olahragamu dalam
+                    satu platform.
                 </p>
 
                 <div class="hero-buttons">
 
                     <a href="{{ route('user.venues') }}" class="btn btn-primary">
-                        <i class="fa-solid fa-location-dot"></i>
                         Jelajahi Venue
+                        <i class="fa-solid fa-arrow-right"></i>
                     </a>
 
-                    <a href="{{ route('user.courts') }}" class="btn btn-ghost">
-                        Lihat Lapangan
-                        <i class="fa-solid fa-arrow-right"></i>
+                    <a href="{{ route('user.openmatches') }}" class="btn btn-ghost">
+                        <i class="fa-regular fa-circle-play"></i>
+                        Lihat Open Match
                     </a>
 
                 </div>
 
                 <div class="hero-note">
                     <i class="fa-solid fa-circle-check"></i>
-                    Satu platform untuk berbagai kebutuhan olahraga.
+                    Booking lapangan kini lebih praktis.
                 </div>
 
             </div>
 
-            <aside class="floating-card">
+            <form class="hero-search" id="cari-lapangan" method="GET" action="{{ route('user.courts') }}">
+                <label class="hero-search-field">
+                    <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
+                    <span>
+                        <strong>Lokasi</strong>
+                        <input type="search" name="lokasi" placeholder="Pilih lokasi">
+                    </span>
+                </label>
 
-                <small>
-                    <i class="fa-solid fa-bolt"></i>
-                    ARENASPORTS MATCH
-                </small>
+                <label class="hero-search-field">
+                    <i class="fa-solid fa-futbol" aria-hidden="true"></i>
+                    <span>
+                        <strong>Olahraga</strong>
+                        <select name="jenis">
+                            <option value="">Pilih olahraga</option>
+                            <option value="Futsal">Futsal</option>
+                            <option value="Badminton">Badminton</option>
+                        </select>
+                    </span>
+                </label>
 
-                <h3>Find your team.</h3>
+                <label class="hero-search-field">
+                    <i class="fa-regular fa-calendar" aria-hidden="true"></i>
+                    <span>
+                        <strong>Tanggal</strong>
+                        <input type="date" name="date" min="{{ now()->toDateString() }}">
+                    </span>
+                </label>
 
-                <p>
-                    Cari pertandingan terbuka, bergabung,
-                    dan temukan teman bermain.
-                </p>
-
-            </aside>
+                <button class="hero-search-submit" type="submit">
+                    <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                    Cari
+                </button>
+            </form>
 
         </section>
 
+        @php
+            $featuredVenues = collect();
+            foreach (($promos ?? collect()) as $promo) {
+                foreach (($promo->venues ?? collect()) as $venue) {
+                    $featuredVenues->push($venue);
+                }
+                if ($promo->venue) {
+                    $featuredVenues->push($promo->venue);
+                }
+            }
+            $featuredVenues = $featuredVenues->unique('id')->take(3)->values();
+            $highlightPromo = ($promos ?? collect())->first();
+        @endphp
 
-        <!-- INFORMASI UTAMA -->
-        <section class="stats">
-
-            <div class="stat">
-                <div class="stat-icon">
-                    <i class="fa-solid fa-calendar-check"></i>
-                </div>
-
+        <section class="landing-section" id="venue-pilihan">
+            <div class="landing-section-heading">
                 <div>
-                    <strong>Booking Praktis</strong>
-                    <span>Atur jadwal bermain dengan mudah.</span>
+                    <span class="section-kicker">PILIHAN TERBAIK</span>
+                    <h2>Venue Pilihan</h2>
+                    <p>Lapangan terbaik untuk aktivitas olahraga Anda.</p>
                 </div>
+                <a class="section-link" href="{{ route('user.venues') }}">Lihat Semua <i class="fa-solid fa-arrow-right"></i></a>
             </div>
 
-            <div class="stat">
-                <div class="stat-icon">
-                    <i class="fa-solid fa-map-location-dot"></i>
-                </div>
-
-                <div>
-                    <strong>Pilihan Lapangan</strong>
-                    <span>Temukan venue olahraga pilihanmu.</span>
-                </div>
-            </div>
-
-            <div class="stat">
-                <div class="stat-icon">
-                    <i class="fa-solid fa-people-group"></i>
-                </div>
-
-                <div>
-                    <strong>Main Bersama</strong>
-                    <span>Terhubung melalui Open Match.</span>
-                </div>
-            </div>
-
-        </section>
-
-
-        <!-- TENTANG ARENASPORTS -->
-        <section class="section" id="tentang">
-
-            <div class="section-heading">
-
-                <div class="eyebrow">
-                    <span class="dot"></span>
-                    ABOUT ARENASPORTS
-                </div>
-
-                <h2>
-                    Mengenal lebih dekat<br>
-                    ArenaSports.
-                </h2>
-
-                <p>
-                    Bukan sekadar tempat mencari lapangan.
-                    ArenaSports merupakan platform digital yang
-                    menghubungkan pemain dengan fasilitas olahraga
-                    dan komunitas untuk menciptakan pengalaman
-                    bermain yang lebih praktis.
-                </p>
-
-            </div>
-
-            <div class="about-grid">
-
-                <div class="about-main">
-
-                    <h3>Olahraga jadi lebih mudah dan terhubung.</h3>
-
-                    <p>
-                        ArenaSports dikembangkan untuk membantu pengguna
-                        menemukan informasi lapangan olahraga dan
-                        melakukan pemesanan jadwal secara lebih praktis.
-                    </p>
-
-                    <p>
-                        Melalui fitur Open Match, pengguna juga dapat
-                        menemukan pertandingan, bergabung dengan pemain
-                        lain, dan berkomunikasi bersama peserta.
-                    </p>
-
-                    <p>
-                        Kami ingin menjadikan aktivitas olahraga lebih
-                        mudah diakses, terorganisasi, dan menyenangkan
-                        bagi setiap pemain.
-                    </p>
-
-                </div>
-
-                <div class="about-side">
-
-                    <div class="about-item">
-                        <i class="fa-solid fa-magnifying-glass"></i>
-
-                        <div>
-                            <h4>Temukan Tempat Bermain</h4>
-                            <p>
-                                Jelajahi informasi venue dan lapangan
-                                sesuai kebutuhan olahraga.
-                            </p>
-                        </div>
-                    </div>
-
-                    <div class="about-item">
-                        <i class="fa-solid fa-credit-card"></i>
-
-                        <div>
-                            <h4>Proses Pemesanan</h4>
-                            <p>
-                                Atur jadwal dan lanjutkan proses
-                                pemesanan melalui akun pengguna.
-                            </p>
-                        </div>
-                    </div>
-
-                    <div class="about-item">
-                        <i class="fa-solid fa-users"></i>
-
-                        <div>
-                            <h4>Komunitas Pemain</h4>
-                            <p>
-                                Bergabung dalam Open Match dan
-                                berinteraksi dengan pemain lainnya.
-                            </p>
-                        </div>
-                    </div>
-
-                </div>
-
-            </div>
-
-        </section>
-
-
-        <!-- FITUR -->
-        <section class="section" id="fitur">
-
-            <div class="section-heading">
-
-                <div class="eyebrow">
-                    <span class="dot"></span>
-                    OUR FEATURES
-                </div>
-
-                <h2>
-                    Semua kebutuhan olahraga<br>
-                    dalam satu platform.
-                </h2>
-
-                <p>
-                    Nikmati berbagai fasilitas yang membantu
-                    perjalanan olahragamu menjadi lebih mudah.
-                </p>
-
-            </div>
-
-            <div class="features">
-
-                <article class="feature">
-                    <div class="feature-icon">
-                        <i class="fa-solid fa-map-location-dot"></i>
-                    </div>
-
-                    <h3>Venue dan Lapangan</h3>
-
-                    <p>
-                        Temukan informasi tempat olahraga,
-                        fasilitas, lokasi, dan pilihan lapangan
-                        yang tersedia.
-                    </p>
-                </article>
-
-                <article class="feature">
-                    <div class="feature-icon">
-                        <i class="fa-solid fa-calendar-check"></i>
-                    </div>
-
-                    <h3>Booking Lapangan</h3>
-
-                    <p>
-                        Pilih lapangan, tentukan jadwal bermain,
-                        dan lakukan pemesanan melalui akunmu.
-                    </p>
-                </article>
-
-                <article class="feature">
-                    <div class="feature-icon">
-                        <i class="fa-solid fa-credit-card"></i>
-                    </div>
-
-                    <h3>Pembayaran Online</h3>
-
-                    <p>
-                        Nikmati proses pembayaran digital melalui
-                        sistem pembayaran yang tersedia di platform.
-                    </p>
-                </article>
-
-                <article class="feature">
-                    <div class="feature-icon">
-                        <i class="fa-solid fa-people-group"></i>
-                    </div>
-
-                    <h3>Open Match</h3>
-
-                    <p>
-                        Temukan pertandingan terbuka, bergabung
-                        bersama pemain lain, dan isi kebutuhan tim.
-                    </p>
-                </article>
-
-                <article class="feature">
-                    <div class="feature-icon">
-                        <i class="fa-solid fa-comments"></i>
-                    </div>
-
-                    <h3>Chat Antar Pemain</h3>
-
-                    <p>
-                        Berkomunikasi dengan peserta Open Match
-                        untuk mengatur permainan bersama.
-                    </p>
-                </article>
-
-                <article class="feature">
-                    <div class="feature-icon">
-                        <i class="fa-solid fa-trophy"></i>
-                    </div>
-
-                    <h3>Poin dan Reward</h3>
-
-                    <p>
-                        Kumpulkan poin dari aktivitas yang memenuhi
-                        ketentuan dan nikmati reward yang tersedia.
-                    </p>
-                </article>
-
-            </div>
-
-        </section>
-
-
-        <!-- CARA KERJA -->
-        <section class="section" id="cara-kerja">
-
-            <div class="section-heading">
-
-                <div class="eyebrow">
-                    <span class="dot"></span>
-                    HOW IT WORKS
-                </div>
-
-                <h2>
-                    Mulai bermain dalam<br>
-                    beberapa langkah.
-                </h2>
-
-                <p>
-                    Gunakan ArenaSports untuk merencanakan
-                    kegiatan olahraga bersama teman.
-                </p>
-
-            </div>
-
-            <div class="steps">
-
-                <article class="step">
-                    <div class="step-number">01</div>
-
-                    <h3>Buat Akun</h3>
-
-                    <p>
-                        Daftarkan akun ArenaSports untuk
-                        menggunakan layanan pemesanan.
-                    </p>
-                </article>
-
-                <article class="step">
-                    <div class="step-number">02</div>
-
-                    <h3>Pilih Lapangan</h3>
-
-                    <p>
-                        Cari venue dan lapangan yang sesuai
-                        dengan kebutuhanmu.
-                    </p>
-                </article>
-
-                <article class="step">
-                    <div class="step-number">03</div>
-
-                    <h3>Booking dan Bayar</h3>
-
-                    <p>
-                        Tentukan jadwal, lakukan pemesanan,
-                        dan selesaikan pembayaran.
-                    </p>
-                </article>
-
-                <article class="step">
-                    <div class="step-number">04</div>
-
-                    <h3>Mulai Bermain</h3>
-
-                    <p>
-                        Nikmati permainan atau bergabung
-                        dengan komunitas Open Match.
-                    </p>
-                </article>
-
-            </div>
-
-        </section>
-
-        @include('user.partials.promo-styles')
-        @if(isset($promos) && $promos->isNotEmpty())
-            <section class="promo-section-wrap">
-                <div class="promo-section-head">
-                    <div>
-                        <h2>Promo Menarik di Sekitarmu</h2>
-                        <p>Penawaran aktif dari venue pilihan, diperbarui otomatis.</p>
-                    </div>
-                    <a href="{{ route('promos.index') }}">Lihat semua promo <i class="fa-solid fa-arrow-right"></i></a>
-                </div>
-                <div class="promo-cards">
-                    @foreach($promos as $promo)
-                        @include('user.partials.promo-card', ['promo' => $promo])
+            @if($featuredVenues->isNotEmpty())
+                <div class="landing-venue-grid">
+                    @foreach($featuredVenues as $venue)
+                        @include('user.partials.venue-card', ['venue' => $venue, 'variant' => 'detailed'])
                     @endforeach
                 </div>
-            </section>
-        @endif
+            @else
+                <a class="landing-venue-empty" href="{{ route('user.venues') }}">
+                    <span><i class="fa-solid fa-building-circle-check"></i></span>
+                    <strong>Temukan venue di dekat Anda</strong>
+                    <small>Lihat pilihan lokasi, fasilitas, dan harga lapangan.</small>
+                    <span class="empty-link">Jelajahi venue <i class="fa-solid fa-arrow-right"></i></span>
+                </a>
+            @endif
+        </section>
 
+        <a class="landing-promo-banner" href="{{ route('promos.index') }}">
+            <span class="promo-icon"><i class="fa-solid fa-ticket"></i></span>
+            <span class="promo-copy">
+                <strong>{{ $highlightPromo?->name ?? 'Promo Spesial!' }}</strong>
+                <small>{{ $highlightPromo?->description ?: 'Temukan penawaran menarik untuk booking lapangan favoritmu.' }}</small>
+            </span>
+            <span class="promo-action">Lihat Promo <i class="fa-solid fa-arrow-right"></i></span>
+        </a>
 
-        <!-- CTA -->
-        <section class="cta">
+        <section class="landing-community-grid" id="fitur">
+            <article class="landing-community-card">
+                <div class="landing-section-heading compact">
+                    <div>
+                        <h2><i class="fa-solid fa-people-group"></i> Open Match</h2>
+                        <p>Cari lawan bermain dan temukan teman baru.</p>
+                    </div>
+                    <a class="section-link" href="{{ route('user.openmatches') }}">Lihat Semua <i class="fa-solid fa-arrow-right"></i></a>
+                </div>
+                <div class="community-preview">
+                    <span class="community-icon"><i class="fa-solid fa-futbol"></i></span>
+                    <span class="community-copy">
+                        <strong>Siap bermain bersama?</strong>
+                        <small>Jelajahi pertandingan terbuka yang tersedia.</small>
+                    </span>
+                    <span class="community-avatars" aria-label="Komunitas ArenaSports">
+                        <i class="fa-solid fa-user"></i>
+                        <i class="fa-solid fa-user"></i>
+                        <i class="fa-solid fa-user"></i>
+                    </span>
+                    <a href="{{ route('user.openmatches') }}">Gabung <i class="fa-solid fa-arrow-right"></i></a>
+                </div>
+            </article>
 
-            <div>
-                <h2>Siap menemukan permainanmu?</h2>
-
-                <p>
-                    Bergabung dengan ArenaSports dan mulai
-                    pengalaman olahraga yang lebih praktis.
-                </p>
-            </div>
-
-            <a href="{{ route('register') }}" class="btn">
-                Daftar Gratis
-                <i class="fa-solid fa-arrow-right"></i>
-            </a>
-
+            <article class="landing-community-card rewards-card">
+                <div class="landing-section-heading compact">
+                    <div>
+                        <h2><i class="fa-solid fa-gift"></i> Arena Rewards</h2>
+                        <p>Kumpulkan poin dan tukarkan dengan reward menarik.</p>
+                    </div>
+                    <a class="section-link" href="{{ route('user.rewards') }}">Lihat Reward <i class="fa-solid fa-arrow-right"></i></a>
+                </div>
+                <a class="reward-preview" href="{{ route('user.rewards') }}">
+                    <span class="reward-coin"><i class="fa-solid fa-coins"></i></span>
+                    <span><strong>Dapatkan Poin Setiap Booking!</strong><small>Jelajahi reward yang tersedia.</small></span>
+                    <i class="fa-solid fa-arrow-right"></i>
+                </a>
+            </article>
         </section>
 
     </main>

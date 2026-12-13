@@ -14,7 +14,7 @@
         p { margin:0 0 18px; color:#4b5563; line-height:1.6; }
         .actions { display:flex; gap:10px; justify-content:center; flex-wrap:wrap; }
         .btn { display:inline-block; padding:11px 16px; border-radius:10px; text-decoration:none; font-weight:600; font-size:14px; }
-        .btn-primary { background:#00A32A; color:#fff; }
+        .btn-primary { background:#059669; color:#fff; }
         .btn-secondary { background:#eef2f7; color:#111827; }
         .muted { font-size:12px; color:#6b7280; margin-top:16px; }
     </style>

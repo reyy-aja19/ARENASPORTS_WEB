@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
     <link rel="preload" href="{{ asset('user-ui.css') }}" as="style">
     <link rel="stylesheet" href="{{ asset('user-ui.css') }}">
+    <link rel="stylesheet" href="{{ asset('arena-reference.css') }}">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <style>
         @keyframes userBellShake {

@@ -287,7 +287,7 @@
         <div class="omx-panel" style="margin-top:0;margin-bottom:20px">
             <form method="GET" action="{{ route('user.openmatches') }}" id="omFilterForm">
                 <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-                    <div style="flex:1 1 260px;display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #dcece1;border-radius:14px;padding:10px 14px">
+                    <div class="omx-search-input">
                         <i class="fa-solid fa-magnifying-glass" style="color:#168653"></i>
                         <input type="text" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="Cari pertandingan / lokasi..." style="border:0;outline:0;width:100%;font:inherit;background:transparent;color:#1b3d2d">
                     </div>

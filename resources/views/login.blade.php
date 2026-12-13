@@ -58,9 +58,10 @@
             margin-bottom: 12px;
         }
     </style>
+    <link rel="stylesheet" href="{{ asset('arena-reference.css') }}">
 </head>
 
-<body class="login-page">
+<body class="login-page legacy-content">
 
 <div class="login-wrap">
 

@@ -30,8 +30,9 @@
         }
     </style>
     @yield('head')
+    <link rel="stylesheet" href="{{ asset('arena-reference.css') }}">
 </head>
-<body>
+<body class="admin-body">
 @php
     /*
      * Gunakan data pengguna dari controller jika tersedia.

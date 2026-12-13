@@ -5,8 +5,9 @@
 <meta http-equiv="refresh" content="0;url={{ route('admin.dashboard') }}">
 <title>Redirect Dashboard</title>
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+<link rel="stylesheet" href="{{ asset('arena-reference.css') }}">
 </head>
-<body>
+<body class="legacy-content">
 <div class="container mt-5">
     <div class="card p-4 shadow-sm">
         <h3>dashboard lama sudah dipindahkan</h3>
