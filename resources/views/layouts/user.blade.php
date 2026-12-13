@@ -47,7 +47,18 @@
         </span>
     </a>
 
-    <nav class="u-nav">
+    @php
+        $homeRoute = ($user ?? false) ? 'user.home' : 'welcome';
+    @endphp
+
+    <nav class="u-nav{{ ($user ?? false) ? ' u-nav-authenticated' : '' }}">
+
+        @unless($user ?? false)
+            <a class="{{ request()->routeIs($homeRoute) ? 'active' : '' }}"
+               href="{{ route($homeRoute) }}">
+                {{ __('Beranda') }}
+            </a>
+        @endunless
 
         <a class="{{ request()->routeIs('user.venues*') ? 'active' : '' }}"
            href="{{ route('user.venues') }}">
@@ -63,6 +74,12 @@
            href="{{ route('user.openmatches') }}">
             {{ __('Open Match & Event') }}
         </a>
+
+        @unless($user ?? false)
+            <a href="{{ route('welcome') }}#tentang">
+                {{ __('Tentang') }}
+            </a>
+        @endunless
 
         @if($user ?? false)
 
@@ -96,11 +113,6 @@
                     <i class="fa-solid fa-chart-line"></i> <span>{{ __('Panel Admin Venue') }}</span>
                 </a>
             @endif
-
-            <a class="u-points" href="{{ route('user.rewards') }}">
-                <i class="fa-solid fa-coins"></i>
-                {{ number_format($user->points ?? 0) }} poin
-            </a>
 
             {{-- NOTIFIKASI --}}
             <div class="u-notif-wrap">
@@ -213,7 +225,9 @@
 
         <div class="u-guest-actions">
             <a href="{{ route('login') }}">{{ __('Masuk') }}</a>
-            <a class="u-btn small" href="{{ route('register') }}">{{ __('Daftar') }}</a>
+            <a class="u-btn small" href="{{ route('register') }}">
+                {{ __('Daftar') }} <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+            </a>
         </div>
 
     @endif
@@ -652,5 +666,7 @@
 @stack('scripts')
 
 @include('layouts.partials.logout-confirm-modal')
+<script src="{{ asset('nav-scroll.js') }}"></script>
+
 </body>
 </html>

@@ -12,6 +12,7 @@
         isolation: isolate;
         color: #183d2c;
         padding: 8px 0 45px;
+        background: #f8fafc;
     }
 
     .uh-page *,
@@ -55,28 +56,43 @@
         align-items: center;
         justify-content: space-between;
         gap: 25px;
-        padding: 36px 40px;
+        min-height: 340px;
+        padding: 38px 40px;
         border-radius: 23px;
-        background: linear-gradient(110deg, #064f32, #0b7748 65%, #35a76a);
+        background: linear-gradient(112deg, #064e3b 0%, #047857 62%, #059669 100%);
         color: #fff;
-        box-shadow: 0 12px 28px rgba(7,91,56,.12);
+        box-shadow: 0 14px 32px rgba(6,78,59,.18);
+    }
+
+    .uh-hero::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background:
+            linear-gradient(90deg, rgba(6,78,59,.16), rgba(6,78,59,.38)),
+            url('{{ asset("uploads/courts/20260425184506-MlwtaxLe.jpg") }}') center 48% / cover no-repeat;
+        opacity: .24;
+        pointer-events: none;
     }
 
     .uh-hero::after {
-        content: "⚽";
+        content: "";
         position: absolute;
-        right: 18%;
-        bottom: -55px;
-        font-size: 190px;
-        opacity: .08;
-        transform: rotate(-18deg);
+        width: 390px;
+        height: 390px;
+        top: -210px;
+        right: 21%;
+        border: 1px solid rgba(255,255,255,.12);
+        border-radius: 50%;
+        box-shadow: 0 0 0 35px rgba(255,255,255,.035), 0 0 0 70px rgba(255,255,255,.025);
         pointer-events: none;
     }
 
     .uh-hero-content {
         position: relative;
         z-index: 1;
-        max-width: 720px;
+        flex: 1 1 auto;
+        max-width: 700px;
     }
 
     .uh-kicker {
@@ -129,17 +145,66 @@
     .uh-hero-visual {
         position: relative;
         z-index: 1;
+        width: min(310px, 30%);
+        flex: 0 0 min(310px, 30%);
+        padding: 22px;
+        border: 1px solid rgba(255,255,255,.27);
+        border-radius: 20px;
+        background: rgba(255,255,255,.13);
+        box-shadow: inset 0 1px 0 rgba(255,255,255,.2), 0 14px 34px rgba(2,34,22,.12);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+    }
+
+    .uh-hero-summary-kicker {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: rgba(255,255,255,.8);
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 1.2px;
+        text-transform: uppercase;
+    }
+
+    .uh-hero-summary-kicker i {
+        color: #a7f3d0;
+    }
+
+    .uh-hero-visual > strong {
+        display: block;
+        margin-top: 12px;
+        color: #fff;
+        font-size: 17px;
+        line-height: 1.35;
+    }
+
+    .uh-hero-summary-grid {
         display: grid;
-        place-items: center;
-        width: 112px;
-        height: 112px;
-        flex: 0 0 112px;
-        border: 1px solid rgba(255,255,255,.3);
-        border-radius: 28px;
-        background: rgba(255,255,255,.12);
-        color: #e6ffed;
-        font-size: 55px;
-        transform: rotate(5deg);
+        grid-template-columns: repeat(2, minmax(0,1fr));
+        gap: 10px;
+        margin-top: 18px;
+    }
+
+    .uh-hero-summary-item {
+        padding: 11px 12px;
+        border: 1px solid rgba(255,255,255,.16);
+        border-radius: 12px;
+        background: rgba(4,58,39,.2);
+    }
+
+    .uh-hero-summary-item small {
+        display: block;
+        color: rgba(255,255,255,.72);
+        font-size: 10px;
+    }
+
+    .uh-hero-summary-item strong {
+        display: block;
+        margin-top: 4px;
+        color: #fff;
+        font-size: 19px;
+        font-weight: 800;
     }
 
     /* STATISTIK */
@@ -153,24 +218,24 @@
     .uh-stat {
         display: flex;
         align-items: center;
-        gap: 13px;
-        padding: 19px;
-        border: 1px solid #e1eee5;
-        border-radius: 17px;
-        background: linear-gradient(145deg,#fff,#f1faf4);
-        box-shadow: 0 5px 16px rgba(24,75,48,.06);
+        gap: 14px;
+        padding: 18px 20px;
+        border: 1px solid rgba(148,163,184,.32);
+        border-radius: 16px;
+        background: #fff;
+        box-shadow: 0 5px 18px rgba(15,23,42,.045);
     }
 
     .uh-stat-icon {
         display: grid;
         place-items: center;
-        width: 48px;
-        height: 48px;
-        flex: 0 0 48px;
-        border-radius: 14px;
-        background: #def4e5;
-        color: #0c854b;
-        font-size: 19px;
+        width: 44px;
+        height: 44px;
+        flex: 0 0 44px;
+        border-radius: 13px;
+        background: #ecfdf5;
+        color: #059669;
+        font-size: 17px;
     }
 
     .uh-stat small {
@@ -182,9 +247,14 @@
     .uh-stat strong {
         display: block;
         margin-top: 3px;
-        color: #164b31;
-        font-size: 23px;
-        font-weight: 900;
+        color: #064e3b;
+        font-size: 24px;
+        font-weight: 800;
+    }
+
+    .uh-stat strong small {
+        font-size: 11px;
+        font-weight: 700;
     }
 
     /* SECTION */
@@ -194,7 +264,7 @@
 
     .uh-section-head {
         display: flex;
-        align-items: end;
+        align-items: center;
         justify-content: space-between;
         gap: 12px;
         margin-bottom: 17px;
@@ -220,10 +290,38 @@
         font-size: 13px;
         font-weight: 800;
         white-space: nowrap;
+        transition: color .18s ease, transform .18s ease;
     }
 
     .uh-link:hover {
         color: #064f32 !important;
+        transform: translateX(2px);
+    }
+
+    .uh-link i {
+        transition: transform .18s ease;
+    }
+
+    .uh-link:hover i {
+        transform: translateX(3px);
+    }
+
+    .uh-venue-title {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .uh-venue-title i {
+        display: inline-grid;
+        width: 34px;
+        height: 34px;
+        flex: 0 0 34px;
+        place-items: center;
+        border-radius: 10px;
+        background: #ecfdf5;
+        color: #059669 !important;
+        font-size: 15px;
     }
 
     /* =========================================
@@ -240,28 +338,88 @@
     /* Venue pilihan di dashboard: lebih ringkas, mirip halaman cari venue */
     .uh-page .uh-venue-cards-home {
         grid-template-columns: repeat(3,minmax(0,1fr)) !important;
-        gap: 18px !important;
+        gap: 20px !important;
     }
     .uh-page .uh-venue-cards-home .vc-media {
-        aspect-ratio: 16 / 10 !important;
+        aspect-ratio: 16 / 9 !important;
     }
     .uh-page .uh-venue-cards-home .vc-body {
-        padding: 14px !important;
-        gap: 8px !important;
+        padding: 16px !important;
+        gap: 10px !important;
     }
     .uh-page .uh-venue-cards-home .vc-name {
         font-size: 16px !important;
         min-height: 0 !important;
     }
     .uh-page .uh-venue-cards-home .vc-foot {
-        padding: 0 14px 14px !important;
+        padding: 0 16px 16px !important;
     }
     @media (max-width: 1100px) {
         .uh-page .uh-venue-cards-home { grid-template-columns: repeat(2,minmax(0,1fr)) !important; }
     }
     @media (max-width: 640px) {
         .uh-page .uh-venue-cards-home { grid-template-columns: 1fr !important; gap: 14px !important; }
-        .uh-page .uh-venue-cards-home .vc-media { aspect-ratio: 16 / 9 !important; }
+    }
+
+    .uh-quick-actions {
+        position: relative;
+        z-index: 10;
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0,1fr));
+        gap: 14px;
+        margin: -32px 18px 28px;
+    }
+
+    .uh-quick-action {
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        gap: 13px;
+        padding: 17px;
+        border: 1px solid #f1f5f9;
+        border-radius: 15px;
+        background: #fff;
+        box-shadow: 0 5px 16px rgba(15,23,42,.07);
+        color: inherit;
+        text-decoration: none;
+        transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
+    }
+
+    .uh-quick-action:hover {
+        transform: translateY(-4px);
+        border-color: #d1fae5;
+        box-shadow: 0 12px 24px rgba(15,23,42,.1);
+    }
+
+    .uh-quick-icon {
+        width: 44px;
+        height: 44px;
+        flex: 0 0 44px;
+        display: grid;
+        place-items: center;
+        border-radius: 12px;
+        background: #ecfdf5;
+        color: #059669;
+        font-size: 17px;
+    }
+
+    .uh-quick-copy {
+        min-width: 0;
+    }
+
+    .uh-quick-copy strong {
+        display: block;
+        color: #123b28;
+        font-size: 13px;
+        line-height: 1.35;
+    }
+
+    .uh-quick-copy small {
+        display: block;
+        margin-top: 4px;
+        color: #71847a;
+        font-size: 11px;
+        line-height: 1.35;
     }
 
     .uh-page .uh-card {
@@ -531,27 +689,83 @@
 
     /* RESPONSIVE */
     @media(max-width: 850px) {
-        .uh-page .uh-cards {
+        .uh-page .uh-cards:not(.uh-venue-cards-home) {
             grid-template-columns: 1fr !important;
         }
 
+        .uh-page .uh-venue-cards-home {
+            grid-template-columns: repeat(2,minmax(0,1fr)) !important;
+        }
+
         .uh-stats {
-            grid-template-columns: 1fr;
+            grid-template-columns: repeat(2,minmax(0,1fr));
         }
 
         .uh-columns {
             grid-template-columns: 1fr;
         }
+
+        .uh-quick-actions {
+            grid-template-columns: repeat(2,minmax(0,1fr));
+        }
+
+        .uh-hero {
+            gap: 20px;
+            padding: 32px;
+        }
+
+        .uh-hero-visual {
+            width: 270px;
+            flex-basis: 270px;
+        }
     }
 
     @media(max-width: 550px) {
+        .uh-page .uh-venue-cards-home {
+            grid-template-columns: 1fr !important;
+            gap: 14px !important;
+        }
+
         .uh-hero {
+            display: block;
+            min-height: 0;
             padding: 27px 22px;
             border-radius: 17px;
         }
 
         .uh-hero-visual {
-            display: none;
+            width: 100%;
+            margin-top: 22px;
+            padding: 16px;
+        }
+
+        .uh-quick-actions {
+            gap: 10px;
+            margin: -24px 8px 24px;
+        }
+
+        .uh-quick-action {
+            gap: 10px;
+            padding: 12px;
+        }
+
+        .uh-quick-icon {
+            width: 38px;
+            height: 38px;
+            flex-basis: 38px;
+            font-size: 15px;
+        }
+
+        .uh-quick-copy strong {
+            font-size: 12px;
+        }
+
+        .uh-quick-copy small {
+            font-size: 10px;
+        }
+
+        .uh-stats {
+            grid-template-columns: 1fr;
         }
 
         .uh-section-head {
@@ -607,10 +821,67 @@
             </a>
         </div>
 
-        <div class="uh-hero-visual">
-            <i class="fa-solid fa-person-running"></i>
-        </div>
+        <aside class="uh-hero-visual" aria-label="Ringkasan ArenaSports">
+            <span class="uh-hero-summary-kicker">
+                <i class="fa-solid fa-sparkles"></i>
+                ARENASPORTS SNAPSHOT
+            </span>
+            <strong>Siap untuk permainan berikutnya?</strong>
+            <div class="uh-hero-summary-grid">
+                <div class="uh-hero-summary-item">
+                    <small>Venue aktif</small>
+                    <strong>{{ $venueCount }}</strong>
+                </div>
+                <div class="uh-hero-summary-item">
+                    <small>Saldo poin</small>
+                    <strong>{{ number_format($user->points) }}</strong>
+                </div>
+            </div>
+        </aside>
     </section>
+
+    {{-- QUICK ACTIONS GRID --}}
+    <div class="uh-quick-actions">
+        <a class="uh-quick-action" href="{{ route('user.venues') }}">
+            <span class="uh-quick-icon">
+                <i class="fa-solid fa-location-crosshairs"></i>
+            </span>
+            <span class="uh-quick-copy">
+                <strong>{{ __('Venue Terdekat') }}</strong>
+                <small>{{ __('Cari dengan GPS') }}</small>
+            </span>
+        </a>
+
+        <a class="uh-quick-action" href="{{ route('user.courts') }}">
+            <span class="uh-quick-icon">
+                <i class="fa-solid fa-futbol"></i>
+            </span>
+            <span class="uh-quick-copy">
+                <strong>{{ __('Sewa Lapangan') }}</strong>
+                <small>{{ __('Futsal, & Badminton') }}</small>
+            </span>
+        </a>
+
+        <a class="uh-quick-action" href="{{ route('user.openmatches') }}">
+            <span class="uh-quick-icon">
+                <i class="fa-solid fa-users"></i>
+            </span>
+            <span class="uh-quick-copy">
+                <strong>{{ __('Open Match') }}</strong>
+                <small>Gabung teman main</small>
+            </span>
+        </a>
+
+        <a class="uh-quick-action" href="{{ route('user.openmatches') . '#event-resmi' }}">
+            <span class="uh-quick-icon">
+                <i class="fa-solid fa-trophy"></i>
+            </span>
+            <span class="uh-quick-copy">
+                <strong>Event Resmi</strong>
+                <small>Turnamen berhadiah</small>
+            </span>
+        </a>
+    </div>
 
     {{-- BANNER STATUS PENGAJUAN VENUE JIKA ADA --}}
     @if(isset($pendingVenueApp) && $pendingVenueApp)
@@ -629,49 +900,6 @@
             </a>
         </div>
     @endif
-
-    {{-- QUICK ACTIONS GRID --}}
-    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:14px; margin-bottom:30px;">
-        <a href="{{ route('user.venues') }}" style="background:#fff; border:1px solid #dce8df; border-radius:16px; padding:18px; text-decoration:none; color:inherit; display:flex; align-items:center; gap:14px; transition:transform .2s, box-shadow .2s; box-shadow:0 4px 14px rgba(0,0,0,.03);" onmouseover="this.style.transform='translateY(-3px)'; this.style.boxShadow='0 10px 24px rgba(22,134,70,.1)';" onmouseout="this.style.transform='none'; this.style.boxShadow='0 4px 14px rgba(0,0,0,.03)';">
-            <div style="width:44px; height:44px; border-radius:12px; background:#e8f7ed; color:#168653; display:grid; place-items:center; font-size:18px; flex-shrink:0;">
-                <i class="fa-solid fa-location-crosshairs"></i>
-            </div>
-            <div>
-                <strong style="display:block; font-size:14px; color:#123b28;">{{ __('Venue Terdekat') }}</strong>
-                <small style="color:#71847a; font-size:11px;">{{ __('Cari dengan GPS') }}</small>
-            </div>
-        </a>
-
-        <a href="{{ route('user.courts') }}" style="background:#fff; border:1px solid #dce8df; border-radius:16px; padding:18px; text-decoration:none; color:inherit; display:flex; align-items:center; gap:14px; transition:transform .2s, box-shadow .2s; box-shadow:0 4px 14px rgba(0,0,0,.03);" onmouseover="this.style.transform='translateY(-3px)'; this.style.boxShadow='0 10px 24px rgba(22,134,70,.1)';" onmouseout="this.style.transform='none'; this.style.boxShadow='0 4px 14px rgba(0,0,0,.03)';">
-            <div style="width:44px; height:44px; border-radius:12px; background:#e0f2fe; color:#0284c7; display:grid; place-items:center; font-size:18px; flex-shrink:0;">
-                <i class="fa-solid fa-futbol"></i>
-            </div>
-            <div>
-                <strong style="display:block; font-size:14px; color:#123b28;">{{ __('Sewa Lapangan') }}</strong>
-                <small style="color:#71847a; font-size:11px;">{{ __('Futsal, & Badminton') }}</small>
-            </div>
-        </a>
-
-        <a href="{{ route('user.openmatches') }}" style="background:#fff; border:1px solid #dce8df; border-radius:16px; padding:18px; text-decoration:none; color:inherit; display:flex; align-items:center; gap:14px; transition:transform .2s, box-shadow .2s; box-shadow:0 4px 14px rgba(0,0,0,.03);" onmouseover="this.style.transform='translateY(-3px)'; this.style.boxShadow='0 10px 24px rgba(22,134,70,.1)';" onmouseout="this.style.transform='none'; this.style.boxShadow='0 4px 14px rgba(0,0,0,.03)';">
-            <div style="width:44px; height:44px; border-radius:12px; background:#fef3c7; color:#d97706; display:grid; place-items:center; font-size:18px; flex-shrink:0;">
-                <i class="fa-solid fa-users"></i>
-            </div>
-            <div>
-                <strong style="display:block; font-size:14px; color:#123b28;">{{ __('Open Match') }}</strong>
-                <small style="color:#71847a; font-size:11px;">Gabung teman main</small>
-            </div>
-        </a>
-
-        <a href="{{ route('user.openmatches') . '#event-resmi' }}" style="background:#fff; border:1px solid #dce8df; border-radius:16px; padding:18px; text-decoration:none; color:inherit; display:flex; align-items:center; gap:14px; transition:transform .2s, box-shadow .2s; box-shadow:0 4px 14px rgba(0,0,0,.03);" onmouseover="this.style.transform='translateY(-3px)'; this.style.boxShadow='0 10px 24px rgba(22,134,70,.1)';" onmouseout="this.style.transform='none'; this.style.boxShadow='0 4px 14px rgba(0,0,0,.03)';">
-            <div style="width:44px; height:44px; border-radius:12px; background:#fae8ff; color:#a855f7; display:grid; place-items:center; font-size:18px; flex-shrink:0;">
-                <i class="fa-solid fa-trophy"></i>
-            </div>
-            <div>
-                <strong style="display:block; font-size:14px; color:#123b28;">Event Resmi</strong>
-                <small style="color:#71847a; font-size:11px;">Turnamen berhadiah</small>
-            </div>
-        </a>
-    </div>
 
     {{-- STATISTIK --}}
     <section class="uh-stats">
@@ -716,7 +944,7 @@
 
         <div class="uh-section-head">
             <div>
-                <h2>
+                <h2 class="uh-venue-title">
                     <i class="fa-solid fa-store" style="color:#168b50"></i>
                     Venue pilihan
                 </h2>

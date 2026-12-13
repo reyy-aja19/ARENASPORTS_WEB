@@ -2257,9 +2257,7 @@ public function courtDetail(
         $user = $this->currentUser($request);
         $stats = [
             'bookings' => $user->bookings()->count(),
-            'completed_bookings' => $user->bookings()->whereIn('status', ['Dikonfirmasi', 'Selesai'])->count(),
-            'redemptions' => \App\Models\Redemption::where('user_id', $user->id)->count(),
-            'reviews' => $user->reviews()->count(),
+            'redemptions' => $user->redemptions()->count(),
             'member_since' => $user->created_at,
         ];
 

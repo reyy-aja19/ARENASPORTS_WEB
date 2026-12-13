@@ -832,15 +832,12 @@
         <nav class="navlinks">
             <a class="active" href="{{ route('welcome') }}">Beranda</a>
             <a href="{{ route('user.venues') }}">Cari Venue</a>
-            <a href="{{ route('user.openmatches') }}">Open Match</a>
-            <a href="{{ route('user.rewards') }}">Reward</a>
+            <a href="{{ route('user.courts') }}">Cari Lapangan</a>
+            <a href="{{ route('user.openmatches') }}">Open Match &amp; Event</a>
             <a href="#tentang">Tentang</a>
         </nav>
 
         <div class="nav-actions">
-            <a class="nav-search" href="{{ route('user.courts') }}" aria-label="Cari lapangan">
-                <i class="fa-solid fa-magnifying-glass"></i>
-            </a>
             <a class="btn btn-ghost" href="{{ route('login') }}">
                 Masuk
             </a>
@@ -1028,6 +1025,8 @@
 
     <!-- FOOTER -->
         @include('layouts.partials.site-footer')
+
+    <script src="{{ asset('nav-scroll.js') }}"></script>
 
 </body>
 </html>
