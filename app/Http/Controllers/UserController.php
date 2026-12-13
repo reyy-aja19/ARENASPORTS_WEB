@@ -215,7 +215,7 @@ class UserController extends Controller
     }
 
    
-    public function courts(Request $request): View
+    public function courts(Request $request): View|RedirectResponse
     {
         $user = $this->optionalUser($request);
 
@@ -1824,7 +1824,7 @@ public function courtDetail(
         $coverImage = null;
         $coverSource = $data['cover_image_source'] ?? 'default';
         if ($coverSource === 'upload' && $request->hasFile('cover_image')) {
-            $coverImage = \App\Services\MediaStorage::store($request->file('cover_image'), 'open-matches/covers');
+            $coverImage = app(MediaStorage::class)->store($request->file('cover_image'), 'open-matches/covers');
         } else {
             $defaultCover = trim((string) ($data['cover_image_default'] ?? ''));
             if ($defaultCover !== '') {
