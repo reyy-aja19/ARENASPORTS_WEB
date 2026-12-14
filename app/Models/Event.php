@@ -33,6 +33,7 @@ class Event extends Model
         'deskripsi',
         'cover_image',
         'status',
+        'is_popup',
         'created_by',
     ];
 
@@ -42,6 +43,7 @@ class Event extends Model
             'tanggal' => 'date',
             'registration_deadline' => 'date',
             'registration_fee' => 'integer',
+            'is_popup' => 'boolean',
         ];
     }
 

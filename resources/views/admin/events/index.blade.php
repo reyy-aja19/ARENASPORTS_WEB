@@ -81,7 +81,14 @@
                     <tr data-search-item data-jenis="{{ $event->jenis }}" data-status="{{ $event->display_status }}">
                         <td>{{ $i + 1 }}</td>
                         <td>
-                            <strong>{{ $event->title }}</strong>
+                            <strong>
+                                {{ $event->title }}
+                                @if($event->is_popup)
+                                    <span style="display:inline-flex; align-items:center; gap:4px; margin-left:6px; padding:3px 8px; border-radius:999px; background:#e8f1ff; color:#2563c7; font-size:10px; font-weight:700; vertical-align:middle;">
+                                        <i class="fa-solid fa-mobile-screen-button"></i> Pop-up
+                                    </span>
+                                @endif
+                            </strong>
                             @if($event->creator)
                                 <br><small style="color:#718078;">Oleh: {{ $event->creator->name }}</small>
                             @endif

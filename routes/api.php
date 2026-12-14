@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\OpenMatchController;
 use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\ProfileController;
 use App\Http\Controllers\Api\PromoController;
+use App\Http\Controllers\Api\PopupBannerController;
 use App\Http\Controllers\Api\RewardController;
 use App\Http\Controllers\Api\VenueApplicationController;
 use Illuminate\Support\Facades\Route;
@@ -73,6 +74,7 @@ Route::get('/courts/{lapangan}/availability', [CatalogController::class, 'availa
 
 Route::get('/promos', [PromoController::class, 'index']);
 Route::get('/promos/{promo}', [PromoController::class, 'show'])->whereNumber('promo');
+Route::get('/mobile/popup-banners', [PopupBannerController::class, 'index']);
 
 Route::get('/chatbot/nearby-venues', [ChatbotController::class, 'nearbyVenues']);
 Route::post('/chatbot', [ChatbotController::class, 'reply']);

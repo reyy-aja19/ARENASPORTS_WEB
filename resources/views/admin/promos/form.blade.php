@@ -166,6 +166,17 @@
             <textarea class="textarea-ui" name="terms" maxlength="3000" placeholder="Tuliskan syarat dan ketentuan promo...">{{ old('terms', $promo->terms) }}</textarea>
         </div>
 
+        <h3><i class="fa-solid fa-mobile-screen-button" style="color:#07834f"></i> Tampilan Mobile</h3>
+        <div class="form-group">
+            <label class="promo-check" style="max-width:420px; align-items:flex-start;">
+                <input type="checkbox" name="is_popup" value="1" @checked(old('is_popup', $promo->is_popup)) style="margin-top:2px;">
+                <span>
+                    <strong style="display:block; color:#173e2d;">Tampilkan sebagai Pop-up di Aplikasi Mobile</strong>
+                    <span class="muted" style="margin-top:3px;">Jika aktif, promo ini bisa muncul sebagai banner pop-up di aplikasi ArenaSports selama masih aktif dan dalam periode berlaku.</span>
+                </span>
+            </label>
+        </div>
+
         <div class="promo-alert">
             <i class="fa-solid fa-circle-info"></i>
             Promo akan dihitung otomatis setelah harga normal. Satu booking hanya dapat menggunakan satu promo dan tidak dapat digabung dengan voucher.

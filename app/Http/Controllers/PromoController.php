@@ -434,6 +434,7 @@ class PromoController extends Controller
             'terms' => ['nullable', 'string', 'max:3000'],
             'action' => ['nullable', Rule::in(['draft', 'publish'])],
             'banner' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'is_popup' => ['nullable', 'boolean'],
         ], [
             'required' => ':attribute wajib diisi.',
             'string' => ':attribute harus berupa teks.',
@@ -573,6 +574,7 @@ class PromoController extends Controller
         $promo->priority = (int) ($data['priority'] ?? 0);
         $promo->terms = $data['terms'] ?? null;
         $promo->status = ($data['action'] ?? null) === 'publish' ? 'active' : ($creating ? 'draft' : $promo->status);
+        $promo->is_popup = (bool) ($data['is_popup'] ?? false);
 
         if ($promo->status === 'active' && !$promo->published_at) {
             $promo->published_at = now();

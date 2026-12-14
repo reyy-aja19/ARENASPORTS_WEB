@@ -46,6 +46,7 @@ class Promo extends Model
         'priority',
         'terms',
         'status',
+        'is_popup',
         'published_at',
     ];
 
@@ -64,6 +65,7 @@ class Promo extends Model
             'start_date' => 'date',
             'end_date' => 'date',
             'published_at' => 'datetime',
+            'is_popup' => 'boolean',
         ];
     }
 

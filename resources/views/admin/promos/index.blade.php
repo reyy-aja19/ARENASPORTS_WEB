@@ -84,7 +84,12 @@
                                             <span class="promo-thumb-empty"><i class="fa-solid fa-bolt"></i></span>
                                         @endif
                                         <span>
-                                            <span class="promo-name">{{ $promo->name }}</span>
+                                            <span class="promo-name">
+                                                {{ $promo->name }}
+                                                @if($promo->is_popup)
+                                                    <span class="promo-badge upcoming" style="margin-left:6px; vertical-align:middle;"><i class="fa-solid fa-mobile-screen-button"></i> Pop-up</span>
+                                                @endif
+                                            </span>
                                             <span class="promo-sub">{{ $promo->value_label }}</span>
                                         </span>
                                     </div>

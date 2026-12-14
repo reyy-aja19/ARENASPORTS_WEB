@@ -14,7 +14,7 @@ class EventController extends Controller
 {
     private function data(Request $r): array
     {
-        return $r->validate([
+        $data = $r->validate([
             'title' => ['required', 'string', 'max:255'],
             'jenis' => ['required', 'string', 'max:100'],
             'registration_type' => ['required', 'in:Individu,Tim'],
@@ -30,10 +30,15 @@ class EventController extends Controller
             'venue_id' => ['nullable', 'integer', 'exists:venues,id'],
             'deskripsi' => ['nullable', 'string', 'max:5000'],
             'status' => ['required', 'in:Publikasi,Draft,Dibatalkan'],
+            'is_popup' => ['nullable', 'boolean'],
             'cover_image_source' => ['nullable', 'in:default,upload,remove'],
             'cover_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'cover_image_default' => ['nullable', 'string', 'max:500'],
         ]);
+
+        $data['is_popup'] = $r->boolean('is_popup');
+
+        return $data;
     }
 
     private function resolveCoverImage(Request $r, ?Event $event = null): ?string

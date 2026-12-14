@@ -69,6 +69,15 @@
                         <option value="Dibatalkan" @selected(old('status', $event->status) === 'Dibatalkan')>Dibatalkan</option>
                     </select>
                 </div>
+                <div class="form-group full">
+                    <label class="ef-label" style="display:flex; align-items:flex-start; gap:10px; cursor:pointer;">
+                        <input type="checkbox" name="is_popup" value="1" @checked(old('is_popup', $event->is_popup)) style="margin-top:3px; width:16px; height:16px; accent-color:#168653;">
+                        <span>
+                            <span style="display:block; font-weight:700; color:#143e26;">Tampilkan sebagai Pop-up di Aplikasi Mobile</span>
+                            <small class="ef-help" style="margin-top:4px;">Jika aktif, event ini bisa muncul sebagai banner pop-up di aplikasi ArenaSports selama status publikasi aktif dan masih dalam periode berlaku.</small>
+                        </span>
+                    </label>
+                </div>
             </div>
         </div>
 
