@@ -852,11 +852,14 @@ class MarketplaceController extends Controller
             ]);
         }
 
+        $application = null;
+
         DB::transaction(function () use (
             $user,
             $data,
             $activeApplication,
-            $isRevision
+            $isRevision,
+            &$application
         ) {
             $application = $activeApplication
                 ?: new VenueApplication(['user_id' => $user->id]);
