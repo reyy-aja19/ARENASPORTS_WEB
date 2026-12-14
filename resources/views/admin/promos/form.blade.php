@@ -94,6 +94,12 @@
         </div>
 
         <h3><i class="fa-solid fa-location-dot" style="color:#07834f"></i> Venue & Lapangan</h3>
+        @if(!$isSuperadmin && $venues->isEmpty())
+            <div class="promo-alert" style="background:#fff2f2;border-color:#f3cccc;color:#8b1e1e;">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+                Akun admin ini belum memiliki venue yang terhubung (<code>owner_admin_id</code>). Hubungi superadmin untuk mengaitkan venue ke akun ini.
+            </div>
+        @endif
         @if($isSuperadmin)
             <label class="promo-check" style="max-width:320px;">
                 <input type="checkbox" name="is_global" value="1" id="promo-global" @checked($isGlobal)>
@@ -109,6 +115,9 @@
                         <option value="{{ $venue->id }}" @selected((int) $selectedVenue === (int) $venue->id)>{{ $venue->name }}</option>
                     @endforeach
                 </select>
+                @if($venues->isEmpty())
+                    <span class="muted" style="color:#b3261e;">Tidak ada venue tersedia untuk akun ini.</span>
+                @endif
             </div>
         </div>
         @if($isSuperadmin)
