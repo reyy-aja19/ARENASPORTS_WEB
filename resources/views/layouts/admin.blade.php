@@ -90,7 +90,7 @@
                 </a>
                 <a class="sidebar-link {{ request()->routeIs('admin.venue-withdrawals*') ? 'active' : '' }}" href="{{ route('admin.venue-withdrawals') }}">
                     <span class="menu-icon"><i class="fa-solid fa-money-bill-transfer"></i></span>
-                    <span class="label">Penarikan Venue</span>
+                    <span class="label">Penarikan Saldo</span>
                     @if(($pendingWithdrawalsCount ?? 0) > 0)<span class="menu-badge">{{ $pendingWithdrawalsCount }}</span>@endif
                 </a>
                 <a class="sidebar-link {{ request()->routeIs('admin.users*') ? 'active' : '' }}"
@@ -377,7 +377,34 @@ document.addEventListener('DOMContentLoaded', function () {
     function closeSidebar() { document.body.classList.remove('sidebar-open'); }
     if (sidebarToggle) sidebarToggle.addEventListener('click', function (e) { e.preventDefault(); document.body.classList.toggle('sidebar-open'); });
     if (sidebarOverlay) sidebarOverlay.addEventListener('click', closeSidebar);
-    if (sidebar) sidebar.querySelectorAll('a.sidebar-link').forEach(function (a) { a.addEventListener('click', function () { if (window.innerWidth <= 992) closeSidebar(); }); });
+
+    if (sidebar) {
+        const sidebarScrollKey = 'adminSidebarScrollTop';
+        const savedSidebarScroll = sessionStorage.getItem(sidebarScrollKey);
+        if (savedSidebarScroll !== null) {
+            sidebar.scrollTop = parseInt(savedSidebarScroll, 10) || 0;
+        }
+
+        let sidebarScrollTimer;
+        sidebar.addEventListener('scroll', function () {
+            clearTimeout(sidebarScrollTimer);
+            sidebarScrollTimer = setTimeout(function () {
+                sessionStorage.setItem(sidebarScrollKey, String(sidebar.scrollTop));
+            }, 80);
+        }, { passive: true });
+
+        sidebar.querySelectorAll('a.sidebar-link').forEach(function (a) {
+            a.addEventListener('click', function () {
+                sessionStorage.setItem(sidebarScrollKey, String(sidebar.scrollTop));
+                if (window.innerWidth <= 992) closeSidebar();
+            });
+        });
+
+        window.addEventListener('beforeunload', function () {
+            sessionStorage.setItem(sidebarScrollKey, String(sidebar.scrollTop));
+        });
+    }
+
     window.addEventListener('resize', function () { if (window.innerWidth > 992) closeSidebar(); });
 
     const notificationWrap = document.querySelector('.notification-wrap');

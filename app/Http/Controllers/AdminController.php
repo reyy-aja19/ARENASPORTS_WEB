@@ -2502,12 +2502,22 @@ class AdminController extends Controller
             'email' => ['required', 'email', 'unique:users,email,' . $admin->id],
             'phone' => ['nullable', 'string', 'max:50'],
             'profile_photo' => ['nullable', 'image', 'max:4096'],
+            'remove_profile_photo' => ['nullable', 'boolean'],
         ]);
+
+        $removePhoto = $request->boolean('remove_profile_photo');
+
+        if ($removePhoto && $admin->profile_photo) {
+            $this->deletePublicUpload($admin->profile_photo);
+            $data['profile_photo'] = null;
+        }
 
         if ($request->hasFile('profile_photo')) {
             $this->deletePublicUpload($admin->profile_photo);
             $data['profile_photo'] = $this->publicUpload($request, 'profile_photo', 'profiles');
         }
+
+        unset($data['remove_profile_photo']);
 
         $admin->update($data);
         return back()->with('success', 'Profil admin berhasil diperbarui.');

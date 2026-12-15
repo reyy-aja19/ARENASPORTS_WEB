@@ -1,4 +1,4 @@
-@extends('layouts.admin',['title'=>'Penarikan Venue','heading'=>'Penarikan Venue'])
+@extends('layouts.admin',['title'=>'Penarikan Saldo','heading'=>'Penarikan Saldo'])
 @section('content')
 <div class="stats-grid" style="margin-bottom:20px">
     <div class="stat-card"><div class="label">Menunggu Verifikasi</div><div class="value">Rp {{ number_format($summary['menunggu'] ?? 0,0,',','.') }}</div><div style="font-size:12px;color:#64748b">{{ $summary['count_menunggu'] ?? 0 }} permintaan</div></div>
@@ -16,7 +16,7 @@
 </div>
 
 <div class="panel-card">
-    <div class="panel-title">Permintaan Penarikan Admin Venue</div>
+    <div class="panel-title">Permintaan Penarikan Saldo</div>
     <div style="overflow-x:auto">
         <table class="marketplace-table">
             <thead>
