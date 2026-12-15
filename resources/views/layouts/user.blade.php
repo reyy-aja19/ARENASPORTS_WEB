@@ -53,12 +53,10 @@
 
     <nav class="u-nav{{ ($user ?? false) ? ' u-nav-authenticated' : '' }}">
 
-        @unless($user ?? false)
-            <a class="{{ request()->routeIs($homeRoute) ? 'active' : '' }}"
-               href="{{ route($homeRoute) }}">
-                {{ __('Beranda') }}
-            </a>
-        @endunless
+        <a class="{{ request()->routeIs($homeRoute) ? 'active' : '' }}"
+           href="{{ route($homeRoute) }}">
+            {{ __('Beranda') }}
+        </a>
 
         <a class="{{ request()->routeIs('user.venues*') ? 'active' : '' }}"
            href="{{ route('user.venues') }}">
@@ -93,13 +91,6 @@
                 {{ __('Tukar Poin') }}
             </a>
 
-            {{-- MENU DAFTARKAN VENUE --}}
-            <a class="{{ request()->routeIs('user.venue-application*') ? 'active' : '' }}"
-               href="{{ route('user.venue-application') }}">
-                <i class="fa-solid fa-building"></i>
-                {{ __('Daftarkan Venue') }}
-            </a>
-
         @endif
 
     </nav>
@@ -107,12 +98,6 @@
     @if($user ?? false)
 
         <div class="u-user">
-
-            @if($user->role === 'venue_admin')
-                <a class="u-admin-link" href="{{ route('admin.dashboard') }}" style="display:inline-flex; align-items:center; gap:6px; padding:7px 14px; border-radius:10px; background:#0e5a36; color:#fff; font-size:12px; font-weight:700; text-decoration:none; margin-right:6px;">
-                    <i class="fa-solid fa-chart-line"></i> <span>{{ __('Panel Admin Venue') }}</span>
-                </a>
-            @endif
 
             {{-- NOTIFIKASI --}}
             <div class="u-notif-wrap">

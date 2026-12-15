@@ -116,7 +116,7 @@ class MarketplaceController extends Controller
      */
     public function venues(Request $request)
     {
-        $user = User::whereKey($request->session()->get('admin_user_id'))->whereIn('role', ['user', 'venue_admin'])->where('status', 'Aktif')->first();
+        $user = User::whereKey($request->session()->get('admin_user_id'))->where('role', 'user')->where('status', 'Aktif')->first();
 
         if ($request->has('clear_location')) {
             $request->session()->forget(['user_lat', 'user_lng']);
@@ -224,7 +224,20 @@ class MarketplaceController extends Controller
         $availableCities = Venue::where('status', 'Aktif')->whereNotNull('city')->where('city', '!=', '')->distinct()->orderBy('city')->pluck('city');
         $availableSports = collect(['Futsal', 'Badminton', 'Basket', 'Voli', 'Mini Soccer', 'Tenis']);
 
-        return view('user.venues', compact('user', 'venues', 'sort', 'availableCities', 'availableSports', 'hasGps'));
+        $promoService = app(PromoService::class);
+        $promoBanners = $promoService->activeBanners(6);
+        $promoSummaries = $promoService->promoSummariesForVenues($venues->pluck('id')->all());
+
+        return view('user.venues', compact(
+            'user',
+            'venues',
+            'sort',
+            'availableCities',
+            'availableSports',
+            'hasGps',
+            'promoBanners',
+            'promoSummaries'
+        ));
     }
 
     /**
@@ -232,7 +245,7 @@ class MarketplaceController extends Controller
      */
     public function venueDetail(Request $request, Venue $venue)
     {
-        $user = User::whereKey($request->session()->get('admin_user_id'))->whereIn('role', ['user', 'venue_admin'])->where('status', 'Aktif')->first();
+        $user = User::whereKey($request->session()->get('admin_user_id'))->where('role', 'user')->where('status', 'Aktif')->first();
 
         abort_unless($venue->status === 'Aktif', 404);
 
@@ -997,7 +1010,8 @@ class MarketplaceController extends Controller
         string $documentType,
         UploadedFile $file
     ): void {
-        $path = Storage::disk('local')->putFile(
+        $disk = (string) env('VENUE_DOCUMENTS_DISK', 'local');
+        $path = Storage::disk($disk)->putFile(
             'venue-applications/' . $application->id,
             $file
         );
@@ -1015,6 +1029,31 @@ class MarketplaceController extends Controller
         ]);
     }
 
+    /**
+     * Cari dokumen di disk yang dikonfigurasi lalu fallback ke disk umum.
+     * Mengembalikan [disk, absolute path] atau null jika file benar-benar hilang.
+     */
+    private function resolveApplicationDocument(VenueApplicationDocument $document): ?array
+    {
+        $disks = array_values(array_unique(array_filter([
+            (string) env('VENUE_DOCUMENTS_DISK', 'local'),
+            'local',
+            'public',
+        ])));
+
+        foreach ($disks as $disk) {
+            try {
+                if (Storage::disk($disk)->exists($document->file_path)) {
+                    return [$disk, Storage::disk($disk)->path($document->file_path)];
+                }
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
+        return null;
+    }
+
     public function applicationDocument(
         Request $request,
         VenueApplication $application,
@@ -1030,13 +1069,11 @@ class MarketplaceController extends Controller
             404
         );
 
-        abort_unless(
-            Storage::disk('local')->exists($document->file_path),
-            404
-        );
+        $resolved = $this->resolveApplicationDocument($document);
+        abort_unless($resolved !== null, 404);
 
         return response()->download(
-            Storage::disk('local')->path($document->file_path),
+            $resolved[1],
             $document->original_name ?: basename($document->file_path)
         );
     }
@@ -1045,11 +1082,40 @@ class MarketplaceController extends Controller
     {
         abort_unless($request->session()->get('admin_role') === 'superadmin', 403);
         abort_unless((int) $document->venue_application_id === (int) $application->id, 404);
-        abort_unless(Storage::disk('local')->exists($document->file_path), 404);
+
+        $resolved = $this->resolveApplicationDocument($document);
+
+        // File hilang (mis. container Railway di-redeploy): tampilkan placeholder
+        // yang rapi, bukan halaman 404 mentah di dalam modal.
+        if ($resolved === null) {
+            $svg = <<<SVG
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420" viewBox="0 0 640 420">
+  <rect width="640" height="420" fill="#f6fbf8"/>
+  <rect x="24" y="24" width="592" height="372" rx="18" fill="#ffffff" stroke="#d8e5dc" stroke-dasharray="8 6"/>
+  <circle cx="320" cy="170" r="46" fill="#edf7f0"/>
+  <path d="M300 168h40M320 148v40" stroke="#7ab894" stroke-width="8" stroke-linecap="round"/>
+  <text x="320" y="250" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="700" fill="#2c5641">Dokumen tidak ditemukan</text>
+  <text x="320" y="280" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-size="13" fill="#7b8a83">File mungkin hilang setelah redeploy. Minta pemilik venue mengunggah ulang.</text>
+</svg>
+SVG;
+
+            return response($svg, 200, [
+                'Content-Type' => 'image/svg+xml',
+                'Cache-Control' => 'no-store, max-age=0',
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
+        }
 
         $mime = strtolower((string) $document->mime_type);
-        abort_unless(in_array($mime, ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'], true), 415);
-        return response()->file(Storage::disk('local')->path($document->file_path), [
+        if (!in_array($mime, ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'], true)) {
+            $mime = mime_content_type($resolved[1]) ?: 'application/octet-stream';
+        }
+
+        if (!in_array($mime, ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'], true)) {
+            abort(415, 'Tipe dokumen ini tidak dapat dipratinjau. Silakan unduh.');
+        }
+
+        return response()->file($resolved[1], [
             'Content-Type' => $mime,
             'X-Content-Type-Options' => 'nosniff',
             'Content-Security-Policy' => "default-src 'none'; sandbox",

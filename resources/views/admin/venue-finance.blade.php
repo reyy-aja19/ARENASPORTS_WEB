@@ -252,19 +252,6 @@
     <div class="stat-card"><div class="label">Saldo Dapat Ditarik</div><div class="value" style="color:#15803d">Rp {{ number_format($balance,0,',','.') }}</div></div>
 </div>
 
-<div class="panel-card" style="margin-bottom:22px">
-    <div class="panel-title">Alur Saldo & Penarikan</div>
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:14px">
-        <div style="padding:14px;border:1px solid #dbe7e0;border-radius:12px;background:#f8fffb"><strong>1. Saldo masuk</strong><div style="font-size:13px;color:#64748b;margin-top:4px">Dari pembayaran booking yang sudah lunas/berhasil. Komisi platform dipotong otomatis.</div></div>
-        <div style="padding:14px;border:1px solid #dbe7e0;border-radius:12px;background:#f8fffb"><strong>2. Ajukan penarikan</strong><div style="font-size:13px;color:#64748b;margin-top:4px">Isi jumlah dan tujuan transfer (Bank/E-Wallet, nomor rekening/akun, nama pemilik).</div></div>
-        <div style="padding:14px;border:1px solid #dbe7e0;border-radius:12px;background:#f8fffb"><strong>3. Diproses Superadmin</strong><div style="font-size:13px;color:#64748b;margin-top:4px">Superadmin verifikasi dan transfer dana secara manual ke rekening/e-wallet tujuan.</div></div>
-        <div style="padding:14px;border:1px solid #dbe7e0;border-radius:12px;background:#f8fffb"><strong>4. Status akhir</strong><div style="font-size:13px;color:#64748b;margin-top:4px">Status menjadi <b>Dibayar</b> setelah transfer dilakukan, atau <b>Ditolak</b> jika ada kendala.</div></div>
-    </div>
-    <div style="padding:12px 14px;border-radius:10px;background:#eff6ff;color:#1e3a8a;font-size:13px;line-height:1.7">
-        <strong><i class="fa-solid fa-circle-info"></i> Ke mana saldo ditarik?</strong>
-        Saldo ditransfer manual oleh Superadmin ArenaSports ke <b>rekening bank/e-wallet tujuan</b> yang Anda isi pada form penarikan. Pastikan nama bank/e-wallet, nomor rekening/akun, dan nama pemilik benar.
-    </div>
-</div>
 
 <div class="panel-card" style="margin-bottom:22px;overflow:visible;position:relative;z-index:2">
     <div class="panel-title">Ajukan Penarikan</div>
@@ -350,7 +337,6 @@
 
 <div class="panel-card" style="margin-bottom:22px">
     <div class="panel-title">Riwayat Pendapatan</div>
-    <p style="color:#64748b;margin-top:-6px">Filter transaksi yang sudah berhasil dibayar berdasarkan tanggal pembayaran dan metode.</p>
     <form method="GET" action="{{ route('admin.venue-finance') }}" style="display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin:16px 0">
         @if(isset($venues) && $venues->count() > 1)<input type="hidden" name="venue_id" value="{{ $venue->id }}">@endif
         <label style="display:grid;gap:6px">Dari tanggal<input type="date" name="from" value="{{ $from }}" style="padding:10px;border:1px solid #d5dee7;border-radius:8px"></label>

@@ -1197,6 +1197,25 @@ class MidtransController extends Controller
                 $booking->status = 'Dibatalkan';
                 $booking->save();
 
+                // Kembalikan kuota promo dan simpan riwayat status.
+                try {
+                    app(\App\Services\PromoService::class)->releaseForBooking($booking);
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+                try {
+                    if (\Illuminate\Support\Facades\Schema::hasTable('booking_status_logs')) {
+                        \App\Models\BookingStatusLog::create([
+                            'booking_id' => $booking->id,
+                            'from_status' => 'Menunggu',
+                            'to_status' => 'Dibatalkan',
+                            'reason' => 'Midtrans mengirim status ' . $transactionStatus . '.',
+                        ]);
+                    }
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+
                 // Lepaskan slot agar bisa dipesan user lain (idempotent)
                 try {
                     if (class_exists(\App\Models\BookingSlot::class)) {
@@ -1287,17 +1306,91 @@ class MidtransController extends Controller
             $alreadyPaid = $payment->status === 'Lunas'
                 && $booking->status === 'Lunas';
 
-            // Poin hanya diberikan sekali, masuk ke saldo venue booking.
-            if (!$payment->reward_points_awarded) {
+            if ($alreadyPaid) {
+                $payment->save();
+                return;
+            }
+
+            // Pembayaran sukses datang setelah booking dibatalkan/kedaluwarsa.
+            // Slot sudah dilepas untuk user lain, jadi booking TIDAK diaktifkan
+            // kembali otomatis. Dana dicatat untuk rekonsiliasi manual.
+            $bookingCancelled = in_array(
+                strtolower((string) $booking->status),
+                ['dibatalkan', 'batal', 'expired', 'kedaluwarsa'],
+                true
+            );
+
+            if ($bookingCancelled) {
+                $wasReconciliation = strtolower((string) $payment->status) === 'perlu rekonsiliasi';
+
+                $payment->midtrans_order_id = $orderId;
+                $payment->transaction_id = $midtransTransactionId;
+                $payment->status = 'Perlu Rekonsiliasi';
+                $payment->paid_at = $payment->paid_at ?? now();
+                $payment->save();
+
+                try {
+                    if (\Illuminate\Support\Facades\Schema::hasTable('booking_status_logs')) {
+                        \App\Models\BookingStatusLog::create([
+                            'booking_id' => $booking->id,
+                            'from_status' => (string) $booking->status,
+                            'to_status' => (string) $booking->status,
+                            'reason' => 'Pembayaran Midtrans sukses setelah booking dibatalkan/kedaluwarsa. Perlu rekonsiliasi/refund.',
+                        ]);
+                    }
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+
+                if (! $wasReconciliation) {
+                    try {
+                        $user->notify(new ArenaUserNotification(
+                            'Pembayaran Perlu Rekonsiliasi',
+                            'Pembayaran booking #' . $booking->id . ' diterima setelah booking dibatalkan karena melewati batas waktu. Tim ArenaSports akan menghubungi Anda untuk penanganan/refund.',
+                            route('user.bookings', [], false),
+                            'payment',
+                            true,
+                            ['reference_id' => (string) $booking->id, 'booking_id' => (string) $booking->id, 'action' => 'payment_reconciliation']
+                        ));
+                    } catch (\Throwable $e) {
+                        report($e);
+                    }
+
+                    $superadmins = User::where('role', 'superadmin')
+                        ->where('status', 'Aktif')
+                        ->get();
+
+                    foreach ($superadmins as $superadmin) {
+                        try {
+                            $superadmin->notify(new ArenaUserNotification(
+                                'Pembayaran Terlambat Perlu Rekonsiliasi',
+                                'Booking #' . $booking->id . ' sudah dibatalkan, tetapi pembayaran Midtrans sebesar Rp ' . number_format((float) $payment->amount, 0, ',', '.') . ' tetap masuk. Periksa untuk refund/rekonsiliasi.',
+                                route('admin.payments', [], false),
+                                'payment',
+                                false,
+                                ['reference_id' => (string) $payment->id, 'payment_id' => (string) $payment->id, 'action' => 'payment_reconciliation']
+                            ));
+                        } catch (\Throwable $e) {
+                            report($e);
+                        }
+                    }
+                }
+
+                Log::warning('Pembayaran Midtrans sukses untuk booking yang sudah dibatalkan.', [
+                    'payment_id' => $payment->id,
+                    'booking_id' => $booking->id,
+                    'order_id' => $orderId,
+                ]);
+
+                return;
+            }
+
+            // Poin hanya diberikan sekali untuk pembayaran yang benar-benar mengaktifkan booking.
+            if (! $payment->reward_points_awarded) {
                 $booking->loadMissing('lapangan');
                 $venueId = $booking->lapangan?->venue_id ? (int) $booking->lapangan->venue_id : null;
                 app(\App\Services\PointService::class)->awardBookingPoints($user, $venueId);
                 $payment->reward_points_awarded = true;
-            }
-
-            if ($alreadyPaid) {
-                $payment->save();
-                return;
             }
 
             $payment->midtrans_order_id = $orderId;

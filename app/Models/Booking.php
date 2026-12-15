@@ -87,9 +87,16 @@ class Booking extends Model
         return $this->hasMany(BookingSlot::class)->orderBy('start_time');
     }
 
+    public function statusLogs()
+    {
+        return $this->hasMany(BookingStatusLog::class)->latest();
+    }
+
     /**
-     * Status efektif: booking yang sudah lewat jam selesai dianggap Selesai
-     * tanpa mengubah data aslinya.
+     * Status efektif:
+     * - Booking pending yang sudah lewat batas pembayaran dianggap Dibatalkan.
+     * - Booking yang sudah dibayar dan lewat jam main dianggap Selesai.
+     * - Status lain dikembalikan apa adanya.
      */
     public function getEffectiveStatusAttribute(): string
     {
@@ -99,12 +106,30 @@ class Booking extends Model
             return $status;
         }
 
+        $pending = in_array(strtolower($status), ['menunggu', 'pending', 'dp', 'menunggu pembayaran', 'menunggu konfirmasi'], true);
+
+        if ($pending) {
+            $payment = $this->relationLoaded('payment') ? $this->payment : $this->payment()->first();
+            $paymentStatus = strtolower((string) ($payment?->status ?? ''));
+
+            if (in_array($paymentStatus, config('payments.paid_statuses', []), true)) {
+                // Sudah dibayar: pending lokal tidak relevan, lanjut cek jam main.
+            } elseif ($payment && $payment->expired_at && $payment->expired_at->isPast()) {
+                return 'Dibatalkan';
+            }
+        }
+
         if ($this->booking_date) {
             $end = Carbon::parse(
                 $this->booking_date->toDateString().' '.substr((string) $this->end_time, 0, 5)
             );
 
             if ($end->isPast()) {
+                // Booking yang belum dibayar dan lewat jadwal tidak boleh tampil "Selesai".
+                if ($pending && ! $this->is_paid) {
+                    return 'Dibatalkan';
+                }
+
                 return 'Selesai';
             }
         }

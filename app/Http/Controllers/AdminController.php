@@ -250,6 +250,9 @@ class AdminController extends Controller
             '/admin/venue-applications' => route('admin.venue-applications'),
             '/admin/venue-finance' => route('admin.venue-finance'),
             '/admin/control-center' => route('admin.dashboard'),
+            '/profile' => route('admin.profile'),
+            '/user/profil' => route('admin.profile'),
+            '/user/profile' => route('admin.profile'),
         ];
 
         foreach ($adminMap as $from => $to) {
@@ -1477,6 +1480,27 @@ class AdminController extends Controller
         };
 
         $openMatch->update(['status' => $next]);
+
+        try {
+            $openMatch->loadMissing(['booking.user', 'participants']);
+            $recipients = collect([$openMatch->booking?->user])
+                ->merge($openMatch->participants)
+                ->filter()
+                ->unique('id');
+            foreach ($recipients as $recipient) {
+                $recipient->notify(new ArenaUserNotification(
+                    'Status Open Match Berubah',
+                    'Status open match "' . $openMatch->title . '" sekarang: ' . $next . '.',
+                    route('user.openmatches', [], false),
+                    'open_match',
+                    false,
+                    ['reference_id' => (string) $openMatch->id, 'open_match_id' => (string) $openMatch->id, 'action' => 'open_match_status_changed', 'status' => $next]
+                ));
+            }
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
         return back()->with('success', 'Status open match berhasil diperbarui.');
     }
 
@@ -1833,11 +1857,31 @@ class AdminController extends Controller
     {
         $ownedCourtIds = $this->ownedCourtsQuery($request)->select('id');
 
+        // Proses kedaluwarsa memakai aturan backend yang sama (expired_at / TTL),
+        // bukan lagi batas 5 menit yang bertentangan dengan countdown user.
+        try {
+            app(\App\Services\BookingExpiryService::class)->expirePendingPayments();
+        } catch (\Throwable $e) {
+            Log::warning('Gagal memproses kedaluwarsa pembayaran dari halaman admin.', [
+                'message' => $e->getMessage(),
+            ]);
+        }
+
+        // Sinkronkan pembayaran Midtrans yang masih pending dan sudah mendekati batas
+        // agar status terbaru dari Midtrans ikut terbaca sebelum ditampilkan.
         $staleMidtransPayments = Payment::with(['booking', 'extension'])
             ->whereHas('booking.lapangan', fn ($q) => $q->whereIn('id', $ownedCourtIds))
             ->whereRaw('LOWER(method) = ?', ['midtrans'])
             ->whereIn(DB::raw('LOWER(status)'), ['menunggu', 'pending', 'menunggu pembayaran'])
-            ->where('created_at', '<=', now()->subMinutes(5))
+            ->where(function ($q) {
+                $q->where(function ($q2) {
+                    $q2->whereNotNull('expired_at')
+                        ->where('expired_at', '<=', now()->addMinutes(2));
+                })->orWhere(function ($q2) {
+                    $q2->whereNull('expired_at')
+                        ->where('created_at', '<=', now()->subMinutes(8));
+                });
+            })
             ->latest()
             ->limit(20)
             ->get();
@@ -1845,56 +1889,14 @@ class AdminController extends Controller
         foreach ($staleMidtransPayments as $stalePayment) {
             try {
                 app(\App\Http\Controllers\MidtransController::class)->syncForAdmin($stalePayment);
-                $stalePayment->refresh();
             } catch (\Throwable $e) {
-                Log::warning('Gagal sinkronisasi otomatis pembayaran Midtrans kedaluwarsa.', [
+                Log::warning('Gagal sinkronisasi otomatis pembayaran Midtrans.', [
                     'payment_id' => $stalePayment->id,
                     'message' => $e->getMessage(),
                 ]);
             }
-
-            $stalePayment->refresh();
-            $status = strtolower((string) $stalePayment->status);
-            $isStillPending = in_array($status, ['menunggu', 'pending', 'menunggu pembayaran'], true);
-
-            // Fallback lokal: jika sudah lewat 5 menit dan masih pending, batalkan agar tidak menggantung di panel admin.
-            if ($isStillPending && $stalePayment->created_at && $stalePayment->created_at->lte(now()->subMinutes(5))) {
-                DB::transaction(function () use ($stalePayment): void {
-                    $lockedPayment = Payment::whereKey($stalePayment->id)->lockForUpdate()->first();
-                    if (!$lockedPayment) {
-                        return;
-                    }
-
-                    $lockedStatus = strtolower((string) $lockedPayment->status);
-                    if (!in_array($lockedStatus, ['menunggu', 'pending', 'menunggu pembayaran'], true)) {
-                        return;
-                    }
-
-                    $lockedPayment->status = 'Dibatalkan';
-                    $lockedPayment->save();
-
-                    if ($lockedPayment->booking_extension_id) {
-                        $extension = BookingExtension::whereKey($lockedPayment->booking_extension_id)->lockForUpdate()->first();
-                        if ($extension && in_array(strtolower((string) $extension->status), ['menunggu', 'pending', 'menunggu pembayaran'], true)) {
-                            $extension->status = 'Dibatalkan';
-                            $extension->processed_at = $extension->processed_at ?? now();
-                            $note = trim((string) $extension->note);
-                            $extension->note = $note !== ''
-                                ? $note . ' Dibatalkan otomatis karena pembayaran Midtrans melewati batas 5 menit.'
-                                : 'Dibatalkan otomatis karena pembayaran Midtrans melewati batas 5 menit.';
-                            $extension->save();
-                        }
-                    } else {
-                        $booking = Booking::whereKey($lockedPayment->booking_id)->lockForUpdate()->first();
-                        if ($booking && in_array(strtolower((string) $booking->status), ['menunggu', 'pending', 'menunggu pembayaran', 'dp'], true)) {
-                            $booking->status = 'Dibatalkan';
-                            $booking->save();
-                            app(\App\Services\PromoService::class)->releaseForBooking($booking);
-                        }
-                    }
-                }, 3);
-            }
         }
+
 
         $methodFilter = strtolower(trim((string) $request->query('method', '')));
         $statusFilter = strtolower(trim((string) $request->query('status', '')));

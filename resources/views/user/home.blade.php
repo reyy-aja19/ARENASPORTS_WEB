@@ -821,23 +821,7 @@
             </a>
         </div>
 
-        <aside class="uh-hero-visual" aria-label="Ringkasan ArenaSports">
-            <span class="uh-hero-summary-kicker">
-                <i class="fa-solid fa-sparkles"></i>
-                ARENASPORTS SNAPSHOT
-            </span>
-            <strong>Siap untuk permainan berikutnya?</strong>
-            <div class="uh-hero-summary-grid">
-                <div class="uh-hero-summary-item">
-                    <small>Venue aktif</small>
-                    <strong>{{ $venueCount }}</strong>
-                </div>
-                <div class="uh-hero-summary-item">
-                    <small>Saldo poin</small>
-                    <strong>{{ number_format($user->points) }}</strong>
-                </div>
-            </div>
-        </aside>
+
     </section>
 
     {{-- QUICK ACTIONS GRID --}}
@@ -848,7 +832,7 @@
             </span>
             <span class="uh-quick-copy">
                 <strong>{{ __('Venue Terdekat') }}</strong>
-                <small>{{ __('Cari dengan GPS') }}</small>
+                <small>{{ __('Otomatis deteksi lokasi') }}</small>
             </span>
         </a>
 
@@ -901,44 +885,6 @@
         </div>
     @endif
 
-    {{-- STATISTIK --}}
-    <section class="uh-stats">
-
-        <div class="uh-stat">
-            <span class="uh-stat-icon">
-                <i class="fa-solid fa-calendar-check"></i>
-            </span>
-            <div>
-                <small>Total booking kamu</small>
-                <strong>{{ $user->bookings()->count() }}</strong>
-            </div>
-        </div>
-
-        <div class="uh-stat">
-            <span class="uh-stat-icon">
-                <i class="fa-solid fa-coins"></i>
-            </span>
-            <div>
-                <small>Saldo poin</small>
-                <strong>
-                    {{ number_format($user->points) }}
-                    <small style="display:inline;color:#168b50">poin</small>
-                </strong>
-            </div>
-        </div>
-
-        <div class="uh-stat">
-            <span class="uh-stat-icon">
-                <i class="fa-solid fa-building"></i>
-            </span>
-            <div>
-                <small>Venue aktif</small>
-                <strong>{{ $venueCount }}</strong>
-            </div>
-        </div>
-
-    </section>
-
     {{-- VENUE PILIHAN --}}
     <section class="uh-section">
 
@@ -962,7 +908,7 @@
 
         <div class="uh-cards uh-venue-cards-home">
             @forelse($venues as $venue)
-                @include('user.partials.venue-card', ['venue' => $venue, 'variant' => 'detailed'])
+                @include('user.partials.venue-card', ['venue' => $venue, 'variant' => 'detailed', 'promoSummary' => ($promoSummaries ?? collect())->get($venue->id)])
             @empty
                 <div class="uh-empty" style="grid-column:1/-1">
                     <i class="fa-solid fa-store" style="font-size:30px;color:#168b50;margin-bottom:10px"></i>
@@ -1048,7 +994,7 @@
                     $bookingSlots = $booking->slots && $booking->slots->count() ? $booking->slots : collect();
                     $timeLabel = $bookingSlots->isNotEmpty()
                         ? $bookingSlots->pluck('start_time')->map(fn($t) => substr((string) $t, 0, 5))->implode(', ')
-                        : substr((string) $booking->start_time, 0, 5) . '–' . substr((string) $booking->end_time, 0, 5);
+                        : substr((string) $booking->start_time, 0, 5) . ' - ' . substr((string) $booking->end_time, 0, 5);
                 @endphp
 
                 <div class="uh-row">
@@ -1157,23 +1103,7 @@
 
     </section>
 
-    @include('user.partials.promo-styles')
-    @if($promos->isNotEmpty())
-        <section class="promo-section-wrap" style="padding-left:0;padding-right:0;">
-            <div class="promo-section-head">
-                <div>
-                    <h2>Promo Menarik di Sekitarmu</h2>
-                    <p>Penawaran aktif yang bisa langsung dipakai saat booking.</p>
-                </div>
-                <a href="{{ route('promos.index') }}">Lihat semua promo <i class="fa-solid fa-arrow-right"></i></a>
-            </div>
-            <div class="promo-cards">
-                @foreach($promos as $promo)
-                    @include('user.partials.promo-card', ['promo' => $promo])
-                @endforeach
-            </div>
-        </section>
-    @endif
+
 
 </div>
 

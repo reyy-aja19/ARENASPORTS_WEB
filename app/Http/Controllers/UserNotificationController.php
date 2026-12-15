@@ -30,14 +30,60 @@ class UserNotificationController extends Controller
         $item = $user->notifications()->where('id', $notification)->firstOrFail();
         $item->markAsRead();
 
-        $url = $item->data['url'] ?? '/user';
+        return redirect($this->resolveUserNotificationUrl($item->data['url'] ?? null));
+    }
 
-        // Cegah redirect ke alamat eksternal.
-        if (!is_string($url) || !str_starts_with($url, '/') || str_starts_with($url, '//')) {
-            $url = '/user';
+    /**
+     * Pastikan tautan notifikasi selalu menuju halaman user yang benar-benar ada.
+     * Notifikasi lama menyimpan /profile yang kini 404; dipetakan ke profil user.
+     */
+    private function resolveUserNotificationUrl(mixed $url): string
+    {
+        $fallback = route('user.home', [], false);
+
+        if (! is_string($url) || trim($url) === '') {
+            return $fallback;
         }
 
-        return redirect($url);
+        $url = trim($url);
+
+        // Cegah redirect ke alamat eksternal/protocol-relative.
+        if (! str_starts_with($url, '/') || str_starts_with($url, '//')) {
+            return $fallback;
+        }
+
+        $path = parse_url($url, PHP_URL_PATH) ?: '/';
+        $path = '/' . ltrim($path, '/');
+
+        // Alias lama area user.
+        $aliases = [
+            '/profile' => route('user.profile', [], false),
+            '/user/profile' => route('user.profile', [], false),
+            '/user/profil' => route('user.profile', [], false),
+            '/user/dashboard' => route('user.home', [], false),
+            '/user/home' => route('user.home', [], false),
+            '/user/notifikasi' => route('user.notifications', [], false),
+        ];
+
+        foreach ($aliases as $from => $to) {
+            if ($path === $from) {
+                return $to;
+            }
+        }
+
+        // Notifikasi admin tidak boleh membawa user ke area admin.
+        if (str_starts_with($path, '/admin')) {
+            return $fallback;
+        }
+
+        // Pastikan path benar-benar cocok dengan route yang terdaftar.
+        try {
+            app('router')->getRoutes()->match(\Illuminate\Http\Request::create($path, 'GET'));
+
+            return $url;
+        } catch (\Throwable $e) {
+            return $fallback;
+        }
     }
 
     /** Tandai notifikasi sebagai sudah dibaca tanpa membuka tautan tujuannya. */

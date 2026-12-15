@@ -1,18 +1,6 @@
 @extends('layouts.admin', ['title' => 'Manajemen Open Match', 'heading' => 'Manajemen Open Match'])
 
 @section('content')
-<div class="openmatch-admin-shell">
-    <div class="surface" style="padding:18px 20px;margin-bottom:18px;border-radius:16px;background:linear-gradient(115deg,#effaf1,#ffffff);border:1px solid #d9efdf; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
-        <div>
-            <strong><i class="fa-solid fa-people-group"></i> Manajemen Open Match Komunitas</strong>
-            <p style="margin:7px 0 0;color:#52645a">
-                Kelola pertandingan terbuka untuk mempertemukan pemain dan tim komunitas. Untuk mengadakan turnamen/event resmi venue berhadiah, gunakan menu <strong>Manajemen Event</strong>.
-            </p>
-        </div>
-        <a href="{{ route('admin.events.create') }}" class="btn-ui btn-green" style="background:#0e623a; text-decoration:none;">
-            <i class="fa-solid fa-trophy"></i> Buat Event Resmi Venue
-        </a>
-    </div>
     <div class="openmatch-mobile-head">
         <div>
             <h2>Manajemen Open Match</h2>

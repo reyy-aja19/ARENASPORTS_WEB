@@ -275,9 +275,52 @@ class BookingController extends BaseApiController
                 'method' => $paymentMethod,
                 'amount' => $totalPrice,
                 'status' => $paymentStatus,
+                'expired_at' => $isFreePaid
+                    ? null
+                    : now()->addMinutes(
+                        $paymentMethod === 'Cash'
+                            ? (int) config('payments.cash_ttl_minutes', 30)
+                            : (int) config('payments.midtrans_ttl_minutes', 10)
+                    ),
                 'paid_at' => $isFreePaid ? now() : null,
                 'transaction_id' => $isFreePaid ? strtoupper($freeMethod === 'Promo' ? 'PROMO-' : 'VOUCHER-').strtoupper(Str::random(8)) : null,
             ]);
+
+            // Simpan detail slot agar availability dan pelepasan slot konsisten dengan web.
+            $promoService = app(PromoService::class);
+            $slotStarts = [];
+            $cursor = substr((string) $data['start_time'], 0, 5);
+            for ($i = 0; $i < max(1, (int) $data['hours']); $i++) {
+                $slotStarts[] = $cursor;
+                $cursor = $promoService->addHour($cursor);
+            }
+
+            foreach ($slotStarts as $index => $slotStart) {
+                $slotEnd = $promoService->addHour($slotStart);
+                if (!empty($bonusSlots)) {
+                    foreach ($bonusSlots as $bonusSlot) {
+                        if (substr((string) $bonusSlot['start_time'], 0, 5) === $slotStart) {
+                            continue 2;
+                        }
+                    }
+                }
+                $booking->slots()->create([
+                    'slot_date' => $data['booking_date'],
+                    'start_time' => $slotStart,
+                    'end_time' => $slotEnd,
+                    'price' => (int) (app(\App\Services\CourtPricingService::class)
+                        ->quote($lapangan, $data['booking_date'], $slotStart, 1)['total'] ?? 0),
+                ]);
+            }
+
+            foreach ($bonusSlots as $bonusSlot) {
+                $booking->slots()->create([
+                    'slot_date' => $data['booking_date'],
+                    'start_time' => substr((string) $bonusSlot['start_time'], 0, 5),
+                    'end_time' => substr((string) $bonusSlot['end_time'], 0, 5),
+                    'price' => 0,
+                ]);
+            }
 
             if ($appliedVoucher) {
                 $appliedVoucher->update([
@@ -575,6 +618,7 @@ class BookingController extends BaseApiController
             ]);
 
             $paymentStatus = $extensionStatus === 'Lunas' ? 'Lunas' : 'Menunggu';
+            $isCashExtension = in_array(strtolower((string) $paymentMethod), ['cash', 'tunai'], true);
             Payment::create([
                 'booking_id' => $locked->id,
                 'booking_extension_id' => $extension->id,
@@ -583,6 +627,11 @@ class BookingController extends BaseApiController
                 'amount' => $amount,
                 'status' => $paymentStatus,
                 'paid_at' => $paymentStatus === 'Lunas' ? now() : null,
+                'expired_at' => $paymentStatus === 'Lunas'
+                    ? null
+                    : now()->addMinutes($isCashExtension
+                        ? (int) config('payments.cash_ttl_minutes', 30)
+                        : (int) config('payments.midtrans_ttl_minutes', 10)),
                 'transaction_id' => $paymentStatus === 'Lunas' ? 'VOUCHER-EXT-'.strtoupper(Str::random(8)) : null,
             ]);
 

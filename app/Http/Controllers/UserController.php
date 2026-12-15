@@ -43,7 +43,7 @@ class UserController extends Controller
     private function optionalUser(Request $request): ?User
     {
         return User::whereKey($request->session()->get('admin_user_id'))
-            ->whereIn('role', ['user', 'venue_admin'])
+            ->where('role', 'user')
             ->where('status', 'Aktif')
             ->first();
     }
@@ -195,11 +195,7 @@ class UserController extends Controller
             ->take(4)
             ->get();
 
-        $promos = app(PromoService::class)->publicActiveQuery()->take(6)->get();
-
-        foreach ($promos as $promo) {
-            app(PromoService::class)->recordStat($promo, 'impressions');
-        }
+        $promoSummaries = app(PromoService::class)->promoSummariesForVenues($venues->pluck('id')->all());
 
         return view('user.home', compact(
             'user',
@@ -210,7 +206,7 @@ class UserController extends Controller
             'matches',
             'pendingVenueApp',
             'upcomingEvents',
-            'promos'
+            'promoSummaries'
         ));
     }
 
@@ -739,7 +735,11 @@ public function courtDetail(
             $paymentStatus = ($finalTotal <= 0) ? 'Lunas' : 'Menunggu';
             $paymentExpiredAt = null;
             if ($finalTotal > 0) {
-                $paymentExpiredAt = $method === 'Cash' ? now()->addMinutes(60) : now()->addMinutes(15);
+                $paymentExpiredAt = now()->addMinutes(
+                    $method === 'Cash'
+                        ? (int) config('payments.cash_ttl_minutes', 30)
+                        : (int) config('payments.midtrans_ttl_minutes', 10)
+                );
             }
             $freeMethod = $appliedPromo && !$appliedVoucher ? 'Promo' : 'Voucher';
 
@@ -1255,7 +1255,11 @@ public function courtDetail(
 
             $extensionExpiredAt = null;
             if ($extensionStatus !== 'Lunas') {
-                $extensionExpiredAt = $paymentMethod === 'Tunai' ? now()->addMinutes(60) : now()->addMinutes(15);
+                $extensionExpiredAt = now()->addMinutes(
+                $paymentMethod === 'Tunai'
+                    ? (int) config('payments.cash_ttl_minutes', 30)
+                    : (int) config('payments.midtrans_ttl_minutes', 10)
+            );
             }
 
             $extension = BookingExtension::create([
@@ -2261,7 +2265,11 @@ public function courtDetail(
             'member_since' => $user->created_at,
         ];
 
-        return view('user.profile', compact('user', 'stats'));
+        $venueApplication = \App\Models\VenueApplication::where('user_id', $user->id)
+            ->latest()
+            ->first();
+
+        return view('user.profile', compact('user', 'stats', 'venueApplication'));
     }
 
     public function profileUpdate(

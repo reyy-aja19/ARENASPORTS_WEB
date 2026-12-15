@@ -48,7 +48,7 @@ class AccountActivityNotification extends Notification implements ShouldQueue
         return [
             'title' => $this->subject,
             'message' => $this->message,
-            'url' => '/profile',
+            'url' => $this->profileUrl($notifiable),
             'type' => 'account',
         ];
     }
@@ -60,8 +60,27 @@ class AccountActivityNotification extends Notification implements ShouldQueue
             'body' => $this->message,
             'data' => [
                 'type' => 'account',
-                'url' => '/profile',
+                'url' => $this->profileUrl($notifiable),
             ],
         ];
+    }
+
+    private function profileUrl(object $notifiable): string
+    {
+        $role = (string) ($notifiable->role ?? 'user');
+
+        if (in_array($role, ['admin', 'superadmin', 'venue_admin'], true)) {
+            try {
+                return route('admin.profile', [], false);
+            } catch (\Throwable $e) {
+                return '/admin/profile';
+            }
+        }
+
+        try {
+            return route('user.profile', [], false);
+        } catch (\Throwable $e) {
+            return '/user/profil';
+        }
     }
 }

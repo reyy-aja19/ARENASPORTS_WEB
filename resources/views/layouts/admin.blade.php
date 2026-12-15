@@ -221,12 +221,6 @@
             <div class="topbar-spacer" style="flex:1;"></div>
 
             <div class="topbar-right">
-                @if($isVenueAdmin)
-                <a href="{{ route('user.home') }}" class="btn-ui btn-gray" style="text-decoration:none; display:inline-flex; align-items:center; gap:6px; font-size:12px; padding:7px 12px; border-radius:10px;" title="Lihat aplikasi dari sisi pemain/pembeli">
-                    <i class="fa-solid fa-store"></i> Mode Pengunjung
-                </a>
-                @endif
-
                 <div class="notification-wrap">
                     <button
                         class="topbar-chip bell-chip anim-click"

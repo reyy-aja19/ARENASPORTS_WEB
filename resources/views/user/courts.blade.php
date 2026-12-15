@@ -181,7 +181,7 @@
                 <i class="fa-solid fa-location-crosshairs"></i> Gunakan lokasi saya
             </button>
             @if(session('user_lat') && session('user_lng'))
-                <a href="{{ route('user.courts', array_merge(request()->query(), ['clear_location' => 1])) }}" class="u-btn" style="background:#fff;color:#b23b3b;font-size:12px;border:1px solid #f1c7c7;text-decoration:none">
+                <a href="{{ route('user.courts', array_merge(request()->query(), ['clear_location' => 1])) }}" id="clearLocationBtn" class="u-btn" style="background:#fff;color:#b23b3b;font-size:12px;border:1px solid #f1c7c7;text-decoration:none">
                     Hapus lokasi
                 </a>
             @endif
@@ -229,26 +229,44 @@ document.addEventListener('DOMContentLoaded', function () {
     document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
 
     const btn = document.getElementById('use-location-btn');
-    if (btn) {
-        btn.addEventListener('click', function () {
-            if (!navigator.geolocation) {
-                alert('Browser tidak mendukung deteksi lokasi.');
-                return;
-            }
+    const clearBtn = document.getElementById('clearLocationBtn');
+    const skipKey = 'arena_geo_skip_courts';
+    const hasCoords = @json((bool) (session('user_lat') && session('user_lng')));
+
+    function requestLocation(manual) {
+        if (!navigator.geolocation) {
+            if (manual) alert('Browser tidak mendukung deteksi lokasi.');
+            return;
+        }
+        if (btn) {
             btn.disabled = true;
-            const original = btn.innerHTML;
+            btn.dataset.original = btn.innerHTML;
             btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Mendeteksi...';
-            navigator.geolocation.getCurrentPosition(function (position) {
-                const url = new URL(window.location.href);
-                url.searchParams.set('lat', position.coords.latitude.toFixed(6));
-                url.searchParams.set('lng', position.coords.longitude.toFixed(6));
-                window.location.href = url.toString();
-            }, function () {
+        }
+        navigator.geolocation.getCurrentPosition(function (position) {
+            try { sessionStorage.removeItem(skipKey); } catch (e) {}
+            const url = new URL(window.location.href);
+            url.searchParams.set('lat', position.coords.latitude.toFixed(6));
+            url.searchParams.set('lng', position.coords.longitude.toFixed(6));
+            window.location.href = url.toString();
+        }, function () {
+            try { sessionStorage.setItem(skipKey, '1'); } catch (e) {}
+            if (btn) {
                 btn.disabled = false;
-                btn.innerHTML = original;
-                alert('Gagal mendeteksi lokasi. Pastikan izin lokasi diaktifkan.');
-            }, { enableHighAccuracy: true, timeout: 10000 });
-        });
+                btn.innerHTML = btn.dataset.original || '<i class="fa-solid fa-location-crosshairs"></i> Gunakan lokasi saya';
+            }
+            if (manual) alert('Gagal mendeteksi lokasi. Pastikan izin lokasi diaktifkan.');
+        }, { enableHighAccuracy: true, timeout: 10000 });
+    }
+
+    btn?.addEventListener('click', function () { requestLocation(true); });
+    clearBtn?.addEventListener('click', function () { try { sessionStorage.setItem(skipKey, '1'); } catch (e) {} });
+
+    // Auto-minta izin lokasi saat halaman dibuka, kecuali sudah ada koordinat / user memilih hapus lokasi.
+    let skipped = false;
+    try { skipped = sessionStorage.getItem(skipKey) === '1'; } catch (e) {}
+    if (!hasCoords && !skipped) {
+        requestLocation(false);
     }
 });
 </script>

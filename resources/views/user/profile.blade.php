@@ -46,8 +46,6 @@
 
 <div class="pf-grid">
     <section class="pf-card">
-        <h2>Informasi Profil</h2>
-        <p class="lead">Pastikan data akun kamu akurat agar notifikasi booking, WhatsApp, dan penukaran reward berjalan lancar.</p>
 
         <form method="POST" action="{{ route('user.profile.update') }}" enctype="multipart/form-data">
             @csrf
@@ -105,39 +103,18 @@
             <div class="pf-field">
                 <label for="email">Alamat email</label>
                 <input id="email" type="email" name="email" value="{{ old('email', $user->email) }}" placeholder="nama@email.com">
-                <small class="pf-help">Email digunakan untuk menerima notifikasi aktivitas akun.</small>
             </div>
 
             <div class="pf-field">
-                <label for="phone">Nomor WhatsApp</label>
+                <label for="phone">No Handphone</label>
                 <input id="phone" name="phone" type="tel" value="{{ old('phone', $user->phone) }}" placeholder="081234567890">
-                <small class="pf-help">Nomor ini digunakan untuk notifikasi WhatsApp jika tersedia.</small>
             </div>
 
             <div class="pf-actions">
                 <button class="pf-btn" type="submit"><i class="fa-solid fa-floppy-disk"></i> Simpan perubahan</button>
-                <a class="pf-btn ghost" href="{{ route('user.bookings') }}"><i class="fa-solid fa-receipt"></i> Booking saya</a>
             </div>
         </form>
     </section>
-
-    <aside class="pf-card">
-        <h2>Informasi Akun</h2>
-        <p class="lead">Ringkasan data dan status akun kamu.</p>
-
-        <div class="pf-info"><span class="lbl">Nama</span><span class="val">{{ $user->name }}</span></div>
-        <div class="pf-info"><span class="lbl">Email</span><span class="val">{{ $user->email ?: '-' }}</span></div>
-        <div class="pf-info"><span class="lbl">WhatsApp</span><span class="val">{{ $user->phone ?: '-' }}</span></div>
-        <div class="pf-info"><span class="lbl">Status akun</span><span class="val"><span class="pf-badge">{{ $user->status ?: 'Aktif' }}</span></span></div>
-        <div class="pf-info"><span class="lbl">Total booking</span><span class="val">{{ number_format($stats['bookings'] ?? 0) }}</span></div>
-        <div class="pf-info"><span class="lbl">Reward ditukar</span><span class="val">{{ number_format($stats['redemptions'] ?? 0) }}</span></div>
-        <div class="pf-info"><span class="lbl">Member sejak</span><span class="val">{{ optional($stats['member_since'] ?? $user->created_at)->format('d M Y') }}</span></div>
-
-        <div class="pf-actions">
-            <a class="pf-btn ghost" href="{{ route('user.rewards') }}"><i class="fa-solid fa-gift"></i> Lihat reward</a>
-            <a class="pf-btn ghost" href="{{ route('user.notifications') }}"><i class="fa-regular fa-bell"></i> Notifikasi</a>
-        </div>
-    </aside>
 </div>
 
 <section class="pf-card" style="margin-top:22px">
@@ -188,6 +165,44 @@
             </div>
         </form>
     </div>
+</section>
+
+<section class="pf-card" style="margin-top:22px">
+    <h2><i class="fa-solid fa-building"></i> Daftarkan Venue</h2>
+    <p class="lead">Punya lapangan atau venue olahraga? Ajukan venue Anda agar dapat dikelola di ArenaSports.</p>
+
+    @php
+        $appStatus = strtolower((string) ($venueApplication->status ?? ''));
+        $isPendingApp = in_array($appStatus, ['pending', 'revision', 'menunggu', 'perlu revisi'], true);
+    @endphp
+
+    @if($venueApplication && $isPendingApp)
+        <div class="pf-note" style="margin-bottom:16px">
+            <i class="fa-solid fa-clock-rotate-left"></i>
+            <div>
+                <strong>Pengajuan "{{ $venueApplication->venue_name ?? 'Venue Anda' }}" sedang diproses</strong>
+                <p style="margin:4px 0 0;">Status: <strong>{{ ucfirst((string) ($venueApplication->status ?? 'pending')) }}</strong>. Anda dapat melihat detail dan status terbaru pengajuan.</p>
+            </div>
+        </div>
+        <a class="pf-btn" href="{{ route('user.venue-application') }}">
+            <i class="fa-solid fa-file-signature"></i> Lihat Status Pengajuan
+        </a>
+    @elseif($venueApplication)
+        <div class="pf-note" style="margin-bottom:16px">
+            <i class="fa-solid fa-circle-check"></i>
+            <div>
+                <strong>Pengajuan "{{ $venueApplication->venue_name ?? 'Venue Anda' }}"</strong>
+                <p style="margin:4px 0 0;">Status terakhir: <strong>{{ ucfirst((string) ($venueApplication->status ?? '-')) }}</strong>.</p>
+            </div>
+        </div>
+        <a class="pf-btn ghost" href="{{ route('user.venue-application') }}">
+            <i class="fa-solid fa-file-signature"></i> Lihat Pengajuan
+        </a>
+    @else
+        <a class="pf-btn" href="{{ route('user.venue-application') }}">
+            <i class="fa-solid fa-building"></i> Daftarkan Venue
+        </a>
+    @endif
 </section>
 
 <section class="pf-card" style="margin-top:22px">

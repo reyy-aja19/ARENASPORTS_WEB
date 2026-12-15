@@ -2,54 +2,36 @@
     const headers = document.querySelectorAll('.landing-page .nav, .user-body .u-top');
     if (!headers.length) return;
 
-    let scrollDirection = 0;
-    let lastTouchY = null;
+    let lastY = window.scrollY || 0;
+    let ticking = false;
 
     const updateHeaders = () => {
-        const scrollY = window.scrollY;
-        headers.forEach(header => {
-            header.classList.toggle('is-compact', scrollY > 24);
+        const y = window.scrollY || 0;
+        const delta = y - lastY;
 
-            if (scrollY <= 24 || scrollDirection < 0) {
-                header.classList.remove('is-hidden');
-            } else if (scrollDirection > 0 && scrollY > 160) {
-                header.classList.add('is-hidden');
-            }
+        headers.forEach((header) => {
+            const compact = header.classList.contains('is-compact');
+            // Hysteresis agar tidak kedip/getar di batas scroll.
+            const nextCompact = compact ? y > 20 : y > 90;
+            if (nextCompact !== compact) header.classList.toggle('is-compact', nextCompact);
+
+            const hidden = header.classList.contains('is-hidden');
+            let nextHidden = hidden;
+            if (y <= 40) nextHidden = false;
+            else if (delta > 8 && y > 180) nextHidden = true;
+            else if (delta < -8) nextHidden = false;
+            if (nextHidden !== hidden) header.classList.toggle('is-hidden', nextHidden);
         });
+
+        lastY = y;
+        ticking = false;
     };
 
-    window.addEventListener('wheel', event => {
-        if (event.deltaY) {
-            scrollDirection = Math.sign(event.deltaY);
-            updateHeaders();
-        }
+    window.addEventListener('scroll', () => {
+        if (ticking) return;
+        ticking = true;
+        window.requestAnimationFrame(updateHeaders);
     }, { passive: true });
 
-    window.addEventListener('touchstart', event => {
-        if (event.touches.length) lastTouchY = event.touches[0].clientY;
-    }, { passive: true });
-
-    window.addEventListener('touchmove', event => {
-        if (!event.touches.length || lastTouchY === null) return;
-        scrollDirection = Math.sign(lastTouchY - event.touches[0].clientY);
-        lastTouchY = event.touches[0].clientY;
-        updateHeaders();
-    }, { passive: true });
-
-    window.addEventListener('touchend', () => {
-        lastTouchY = null;
-    }, { passive: true });
-
-    window.addEventListener('keydown', event => {
-        if (['ArrowDown', 'PageDown', 'End', ' '].includes(event.key)) {
-            scrollDirection = 1;
-            updateHeaders();
-        } else if (['ArrowUp', 'PageUp', 'Home'].includes(event.key)) {
-            scrollDirection = -1;
-            updateHeaders();
-        }
-    });
-
-    window.addEventListener('scroll', updateHeaders, { passive: true });
     updateHeaders();
 })();

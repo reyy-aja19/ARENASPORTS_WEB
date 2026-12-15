@@ -141,6 +141,17 @@ class BaseApiController extends Controller
         $venueLat = is_numeric($venue->latitude) ? (float) $venue->latitude : null;
         $venueLng = is_numeric($venue->longitude) ? (float) $venue->longitude : null;
 
+        $activePromoCount = 0;
+        $activePromoLabel = null;
+        try {
+            $activePromos = app(\App\Services\PromoService::class)->promosForVenue($venue);
+            $activePromoCount = $activePromos->count();
+            $firstPromo = $activePromos->first();
+            $activePromoLabel = $firstPromo?->value_label;
+        } catch (\Throwable $e) {
+            // Jangan gagalkan payload venue jika promo bermasalah.
+        }
+
         return [
             'id' => (int) $venue->id,
             'name' => $venue->name,
@@ -181,6 +192,9 @@ class BaseApiController extends Controller
                 ? round((float) $reviewStats->rating, 1)
                 : round((float) ($courtStats->rating ?? 0), 1),
             'review_count' => $reviewCount,
+            'has_active_promo' => $activePromoCount > 0,
+            'active_promo_count' => $activePromoCount,
+            'promo_label' => $activePromoLabel,
             'courts' => $withCourts
                 ? $courts->map(fn (Lapangan $court) => $this->courtPayload($court, $lat, $lng, true))->values()->all()
                 : [],

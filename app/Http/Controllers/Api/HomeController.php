@@ -13,7 +13,7 @@ class HomeController extends BaseApiController
 {
     public function index(Request $request)
     {
-        $user = $this->currentUser($request);
+        $user = $request->user('sanctum');
 
         $lat = is_numeric($request->query('lat')) ? (float) $request->query('lat') : null;
         $lng = is_numeric($request->query('lng')) ? (float) $request->query('lng') : null;
@@ -54,13 +54,15 @@ class HomeController extends BaseApiController
             ->filter()
             ->values();
 
-        $bookings = Booking::with(['lapangan.venue', 'payment', 'payments', 'extensions.payment'])
-            ->where('user_id', $user->id)
-            ->latest()
-            ->take(4)
-            ->get()
-            ->map(fn (Booking $booking) => $this->bookingPayload($booking))
-            ->values();
+        $bookings = $user
+            ? Booking::with(['lapangan.venue', 'payment', 'payments', 'extensions.payment'])
+                ->where('user_id', $user->id)
+                ->latest()
+                ->take(4)
+                ->get()
+                ->map(fn (Booking $booking) => $this->bookingPayload($booking))
+                ->values()
+            : collect();
 
         $matches = OpenMatch::with('booking.lapangan.venue')
             ->whereIn('status', ['Open', 'Penuh'])
@@ -71,9 +73,11 @@ class HomeController extends BaseApiController
             ->map(fn (OpenMatch $match) => $this->matchPayload($match, $user))
             ->values();
 
-        $notifications = $user->notifications()->latest()->take(5)->get()
-            ->map(fn ($notification) => $this->notificationPayload($notification))
-            ->values();
+        $notifications = $user
+            ? $user->notifications()->latest()->take(5)->get()
+                ->map(fn ($notification) => $this->notificationPayload($notification))
+                ->values()
+            : collect();
 
         $promos = app(\App\Services\PromoService::class)->publicActiveQuery()
             ->take(6)
@@ -82,12 +86,12 @@ class HomeController extends BaseApiController
             ->values();
 
         return $this->ok([
-            'user' => $this->userPayload($user),
+            'user' => $user ? $this->userPayload($user) : null,
             'stats' => [
                 'venue_count' => $venueCount,
-                'booking_count' => Booking::where('user_id', $user->id)->count(),
-                'points' => (int) $user->points,
-                'unread_notifications' => $user->unreadNotifications()->count(),
+                'booking_count' => $user ? Booking::where('user_id', $user->id)->count() : 0,
+                'points' => $user ? (int) $user->points : 0,
+                'unread_notifications' => $user ? $user->unreadNotifications()->count() : 0,
             ],
             'venues' => $venues,
             'courts' => $courts,

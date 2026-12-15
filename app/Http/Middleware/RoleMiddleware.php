@@ -28,9 +28,17 @@ class RoleMiddleware
         }
 
         if (!in_array($role, $roles, true)) {
-            // Jika user adalah venue_admin dan mencoba mengakses area user biasa, izinkan (dual mode)
-            if ($role === 'venue_admin' && in_array('user', $roles, true)) {
-                return $next($request);
+            // Pemisahan role ketat: admin tidak boleh masuk area user, user tidak boleh masuk area admin.
+            $adminRoles = ['admin', 'superadmin', 'venue_admin'];
+
+            if (in_array($role, $adminRoles, true) && in_array('user', $roles, true)) {
+                return redirect()->route('admin.dashboard')
+                    ->with('error', 'Akun admin hanya dapat mengakses dashboard admin.');
+            }
+
+            if ($role === 'user' && (in_array('superadmin', $roles, true) || in_array('venue_admin', $roles, true))) {
+                return redirect()->route('user.home')
+                    ->with('error', 'Akun pengguna hanya dapat mengakses halaman pengguna.');
             }
 
             abort(403, 'Anda tidak memiliki akses ke halaman ini.');

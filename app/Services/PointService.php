@@ -6,6 +6,7 @@ use App\Models\Booking;
 use App\Models\Reward;
 use App\Models\User;
 use App\Models\UserPointBalance;
+use App\Notifications\ArenaUserNotification;
 use Illuminate\Support\Facades\DB;
 
 class PointService

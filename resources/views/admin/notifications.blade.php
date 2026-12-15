@@ -35,8 +35,7 @@
 
 <div class="an-page-head">
     <div>
-        <h2 style="margin:0;color:#123b2b;font-size:24px;font-weight:800;">Riwayat Notifikasi</h2>
-        <p>Kelola notifikasi akun admin/venue Anda.</p>
+        <p style="margin:0;color:#6b7280;font-size:13px;">Kelola notifikasi akun admin/venue Anda di satu tempat.</p>
     </div>
     <div class="an-actions">
         <form method="POST" action="{{ route('admin.notifications.read-all') }}">

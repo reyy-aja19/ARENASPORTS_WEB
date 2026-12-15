@@ -1,11 +1,6 @@
-@props(['venue', 'variant' => 'detailed'])
+@props(['venue', 'variant' => 'detailed', 'promoSummary' => null])
 @php
     $variant = $variant === 'compact' ? 'compact' : 'detailed';
-    $sports = $venue->sports ?? [];
-    if (is_string($sports)) { $decoded = json_decode($sports, true); $sports = is_array($decoded) ? $decoded : [$sports]; }
-    if (!is_array($sports)) { $sports = []; }
-    $sports = array_values(array_filter($sports, fn($s) => is_string($s) && trim($s) !== ''));
-    $sportLabel = count($sports) ? implode(', ', array_slice($sports, 0, 2)) . (count($sports) > 2 ? ' +' . (count($sports)-2) : '') : 'Venue Olahraga';
     $name = $venue->name ?: ($venue->company_name ?: 'Venue ArenaSports');
     $cityLine = collect([$venue->city, $venue->province])->filter(fn($v)=>trim((string)$v) !== '')->implode(', ');
     $shortLocation = $cityLine !== '' ? $cityLine : (\Illuminate\Support\Str::limit((string)($venue->address ?: 'Lokasi belum tersedia'), 42));
@@ -22,9 +17,27 @@
     $mainFacilities = array_slice($facilities, 0, 3);
     $photoUrl = $venue->photo_url ?? null;
     $fallback = $venue->fallback_photo_url ?? null;
-    $status = $venue->status ?? 'Aktif';
-    $isActive = strtolower((string)$status) === 'aktif';
     $detailUrl = route('user.venues.show', $venue);
+
+    // Simulasi harga promo untuk card. Perhitungan final tetap di backend saat booking.
+    $promoBadge = null;
+    $promoFinalPrice = null;
+    if ($promoSummary && $minPrice) {
+        $promoBadge = $promoSummary['label'] ?? 'Promo';
+        $type = $promoSummary['type'] ?? null;
+        $value = (int) ($promoSummary['value'] ?? 0);
+        if ($type === 'percentage') {
+            $cut = (int) floor($minPrice * max(1, min(100, $value)) / 100);
+            if (!empty($promoSummary['max_discount'])) {
+                $cut = min($cut, (int) $promoSummary['max_discount']);
+            }
+            $promoFinalPrice = max(0, (int) $minPrice - $cut);
+        } elseif ($type === 'nominal') {
+            $promoFinalPrice = max(0, (int) $minPrice - min($value, (int) $minPrice));
+        } elseif ($type === 'special_price' && $value > 0) {
+            $promoFinalPrice = min((int) $minPrice, $value);
+        }
+    }
 @endphp
 
 @once
@@ -35,10 +48,10 @@
 .vc-media img{width:100%;height:100%;object-fit:cover;display:block}
 .vc-ph{width:100%;height:100%;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;color:#6a9a7d;background:linear-gradient(135deg,#edf7f1,#d7e8dd)}
 .vc-ph i{font-size:34px}.vc-ph span{font-size:11px;font-weight:700;letter-spacing:.03em}
-.vc-badge{position:absolute;top:12px;left:12px;display:inline-flex;align-items:center;gap:6px;padding:7px 10px;border-radius:999px;background:rgba(255,255,255,.95);color:#166534;font-size:10px;font-weight:800;box-shadow:0 4px 10px rgba(0,0,0,.06);max-width:calc(100% - 24px)}
-.vc-badge span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.vc-status{position:absolute;top:12px;right:12px;display:inline-flex;align-items:center;padding:6px 10px;border-radius:999px;font-size:10px;font-weight:800;background:#fff}
-.vc-status.ok{color:#166534}.vc-status.off{color:#b45309}
+.vc-promo{position:absolute;left:12px;bottom:12px;display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;background:linear-gradient(135deg,#f59e0b,#ef4444);color:#fff;font-size:10px;font-weight:900;letter-spacing:.03em;box-shadow:0 6px 14px rgba(239,68,68,.35);max-width:calc(100% - 24px)}
+.vc-promo span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vc-price-old{text-decoration:line-through;color:#98a39c;font-size:12px;margin-right:4px}
+.vc-price-promo{color:#b42318;font-weight:900}
 .vc-body{padding:16px;display:flex;flex-direction:column;gap:10px;flex:1}
 .vc-name{margin:0;color:#173b2b;font-size:17px;line-height:1.35;font-weight:700;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.7em}
 .vc.compact .vc-name{font-size:15px;min-height:2.7em}
@@ -86,9 +99,8 @@
         @else
             <div class="vc-ph"><i class="fa-solid fa-building-circle-check"></i><span>Foto venue belum tersedia</span></div>
         @endif
-        <span class="vc-badge" title="{{ $sportLabel }}"><i class="fa-solid fa-futbol"></i><span>{{ $sportLabel }}</span></span>
-        @if($variant === 'detailed')
-            <span class="vc-status {{ $isActive ? 'ok' : 'off' }}">{{ $isActive ? 'Aktif' : $status }}</span>
+        @if($promoBadge)
+            <span class="vc-promo" title="Promo aktif: {{ $promoBadge }}"><i class="fa-solid fa-tags"></i><span>PROMO · {{ $promoBadge }}</span></span>
         @endif
     </a>
 
@@ -141,7 +153,13 @@
         @if($variant === 'detailed')
             <div class="vc-price">
                 @if($minPrice)
-                    Mulai dari <strong>Rp {{ number_format($minPrice, 0, ',', '.') }}</strong> <span style="font-size:11px;color:#7b8a83">/ jam</span>
+                    @if($promoFinalPrice !== null && $promoFinalPrice < (int) $minPrice)
+                        <span class="vc-price-old">Rp {{ number_format($minPrice, 0, ',', '.') }}</span>
+                        <strong class="vc-price-promo">Rp {{ number_format($promoFinalPrice, 0, ',', '.') }}</strong>
+                        <span style="font-size:11px;color:#7b8a83">/ jam (estimasi promo)</span>
+                    @else
+                        Mulai dari <strong>Rp {{ number_format($minPrice, 0, ',', '.') }}</strong> <span style="font-size:11px;color:#7b8a83">/ jam</span>
+                    @endif
                 @else
                     <span style="color:#7b8a83;font-size:12px">Harga belum tersedia</span>
                 @endif

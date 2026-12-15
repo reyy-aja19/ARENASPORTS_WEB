@@ -156,9 +156,6 @@
                 <strong>{{ number_format($totalPoints) }}</strong>
                 <span>poin</span>
             </div>
-            <div class="rw-points-note">
-                Poin dihitung per venue/partner. Reward venue tertentu memakai saldo venue tersebut, sedangkan reward Global ArenaSports dapat ditukar menggunakan total poin gabungan Anda.
-            </div>
             @if($pointBalances->count() > 0)
                 <div class="rw-balance-list">
                     @foreach($pointBalances->take(4) as $balance)
@@ -172,10 +169,7 @@
         </div>
     </section>
 
-    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:18px">
-        <a class="rw-btn {{ ($tab ?? '') !== 'wallet' ? 'primary' : 'ghost' }}" href="{{ route('user.rewards') }}" style="{{ ($tab ?? '') !== 'wallet' ? '' : 'background:#fff;color:#166534;border:1px solid #dbe7e0' }}"><i class="fa-solid fa-gift"></i> Katalog Hadiah</a>
-        <a class="rw-btn {{ ($tab ?? '') === 'wallet' ? 'primary' : 'ghost' }}" href="{{ route('user.rewards.wallet') }}" style="{{ ($tab ?? '') === 'wallet' ? '' : 'background:#fff;color:#166534;border:1px solid #dbe7e0' }}"><i class="fa-solid fa-ticket"></i> Reward Saya</a>
-    </div>
+
 
     <section class="rw-stats" aria-label="Ringkasan poin">
         <div class="rw-stat">
@@ -252,7 +246,7 @@
                     $scopeLabel = $reward->scope_label;
                     $balanceLabel = $venueName
                         ? 'Saldo ' . $venueName
-                        : 'Saldo global ArenaSports (gabungan seluruh venue)';
+                        : 'Saldo global ArenaSports';
                 @endphp
                 <article class="rw-card">
                     <div class="rw-card-media">
@@ -277,7 +271,6 @@
                         <h3>{{ $reward->title }}</h3>
                         <p>{{ \Illuminate\Support\Str::limit($reward->description ?: 'Reward menarik dari ArenaSports.', 110) }}</p>
                         <div class="rw-provider">Penyedia: <strong>{{ $reward->provider_label }}</strong></div>
-                        <div class="rw-provider">Cakupan: <strong>{{ $scopeLabel }}</strong> · {{ $venueName ? 'Hanya berlaku di venue ini' : 'Berlaku di venue peserta' }}</div>
                         <div class="rw-card-foot">
                             <div class="rw-need">
                                 <span>{{ $balanceLabel }}</span>

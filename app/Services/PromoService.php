@@ -52,7 +52,86 @@ class PromoService
             ->with(['venue', 'venues'])
             ->orderByDesc('priority')
             ->orderBy('end_date')
-            ->get();
+            ->get()
+            ->unique('id')
+            ->values();
+    }
+
+    /**
+     * Ringkasan promo aktif untuk banyak venue sekaligus (dipakai card & banner).
+     * Menghindari query berulang dan memastikan satu promo hanya muncul sekali.
+     *
+     * @param  array<int, int|string>  $venueIds
+     * @return \Illuminate\Support\Collection<int, array<string, mixed>>
+     */
+    public function promoSummariesForVenues(array $venueIds): Collection
+    {
+        $venueIds = collect($venueIds)
+            ->map(fn ($id) => (int) $id)
+            ->filter(fn ($id) => $id > 0)
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($venueIds === []) {
+            return collect();
+        }
+
+        $promos = Promo::query()
+            ->active()
+            ->where(function ($query) use ($venueIds) {
+                $query->whereIn('venue_id', $venueIds)
+                    ->orWhere(function ($global) use ($venueIds) {
+                        $global->whereNull('venue_id')
+                            ->whereHas('venues', fn ($q) => $q->whereIn('venues.id', $venueIds));
+                    });
+            })
+            ->with(['venues:id'])
+            ->orderByDesc('priority')
+            ->orderBy('end_date')
+            ->get()
+            ->unique('id');
+
+        $summaries = [];
+
+        foreach ($promos as $promo) {
+            $targetVenueIds = $promo->venue_id
+                ? [(int) $promo->venue_id]
+                : $promo->venues->pluck('id')->map(fn ($id) => (int) $id)->all();
+
+            foreach ($targetVenueIds as $venueId) {
+                if (! in_array($venueId, $venueIds, true) || isset($summaries[$venueId])) {
+                    continue;
+                }
+
+                $summaries[$venueId] = [
+                    'id' => (int) $promo->id,
+                    'name' => $promo->name,
+                    'label' => $promo->value_label,
+                    'type' => $promo->type,
+                    'value' => (int) $promo->value,
+                    'max_discount' => $promo->max_discount !== null ? (int) $promo->max_discount : null,
+                    'min_transaction' => $promo->min_transaction !== null ? (int) $promo->min_transaction : null,
+                    'end_date' => $promo->end_date?->toDateString(),
+                    'is_global' => $promo->venue_id === null,
+                    'venue_id' => $venueId,
+                ];
+            }
+        }
+
+        return collect($summaries);
+    }
+
+    /**
+     * Promo aktif untuk banner halaman Cari Venue.
+     */
+    public function activeBanners(int $limit = 8): Collection
+    {
+        return $this->publicActiveQuery()
+            ->limit(max(1, $limit))
+            ->get()
+            ->unique('id')
+            ->values();
     }
 
     /**
@@ -76,6 +155,7 @@ class PromoService
             ->orderByDesc('priority')
             ->orderBy('end_date')
             ->get()
+            ->unique('id')
             ->filter(fn (Promo $promo) => $this->matchesSport($promo, $court))
             ->values();
     }

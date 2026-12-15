@@ -175,7 +175,7 @@
                             <div class="va-docs">
                                 @foreach($app->documents as $document)
                                     <span style="display:inline-flex;gap:6px;flex-wrap:wrap">
-                                        <a class="va-doc" href="{{ route('admin.venue-applications.documents.preview', [$app, $document]) }}" target="_blank" rel="noopener"><i class="fa-regular fa-eye"></i> Preview · {{ $document->document_type }}</a>
+                                        <button type="button" class="va-doc" data-va-preview="{{ route('admin.venue-applications.documents.preview', [$app, $document]) }}" data-va-mime="{{ $document->mime_type }}" data-va-title="{{ $document->document_type }}"><i class="fa-regular fa-eye"></i> Preview &middot; {{ $document->document_type }}</button>
                                         <a class="va-doc" href="{{ route('admin.venue-applications.documents.download', [$app, $document]) }}"><i class="fa-solid fa-download"></i> Unduh</a>
                                     </span>
                                 @endforeach
@@ -252,4 +252,72 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 </script>
 @endif
+
+<div id="vaDocModal" aria-hidden="true" style="position:fixed;inset:0;z-index:13000;display:none">
+    <div data-va-close style="position:absolute;inset:0;background:rgba(9,32,21,.55);backdrop-filter:blur(3px)"></div>
+    <div role="dialog" aria-modal="true" aria-label="Preview dokumen" style="position:relative;width:min(920px,calc(100vw - 24px));max-height:calc(100vh - 40px);margin:20px auto;background:#fff;border-radius:18px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 26px 70px rgba(0,0,0,.25)">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 18px;border-bottom:1px solid #e8f0eb">
+            <div style="display:flex;align-items:center;gap:10px;min-width:0">
+                <span style="width:36px;height:36px;border-radius:10px;background:#edf7f0;color:#187044;display:grid;place-items:center"><i class="fa-regular fa-file-lines"></i></span>
+                <div style="min-width:0">
+                    <strong id="vaDocTitle" style="display:block;color:#143e26;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Preview Dokumen</strong>
+                    <small id="vaDocHint" style="color:#7b8a83;font-size:11px">Dokumen pengajuan venue</small>
+                </div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center">
+                <a id="vaDocOpen" href="#" target="_blank" rel="noopener" style="padding:8px 12px;border-radius:9px;border:1px solid #dce8e0;color:#17633e;font-size:12px;font-weight:700;text-decoration:none"><i class="fa-solid fa-arrow-up-right-from-square"></i> Buka tab</a>
+                <button type="button" data-va-close aria-label="Tutup" style="width:36px;height:36px;border-radius:10px;border:1px solid #dce5df;background:#fff;color:#4b5f54;cursor:pointer"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+        </div>
+        <div style="flex:1;min-height:320px;background:#f6fbf8;display:grid;place-items:center;overflow:auto;padding:10px">
+            <img id="vaDocImg" alt="Preview dokumen" style="display:none;max-width:100%;max-height:calc(100vh - 190px);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.12)">
+            <iframe id="vaDocFrame" title="Preview dokumen" style="display:none;width:100%;height:calc(100vh - 190px);min-height:340px;border:0;border-radius:10px;background:#fff"></iframe>
+        </div>
+    </div>
+</div>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const modal = document.getElementById('vaDocModal');
+    if (!modal) return;
+    const img = document.getElementById('vaDocImg');
+    const frame = document.getElementById('vaDocFrame');
+    const title = document.getElementById('vaDocTitle');
+    const hint = document.getElementById('vaDocHint');
+    const openLink = document.getElementById('vaDocOpen');
+
+    const close = () => {
+        modal.style.display = 'none';
+        modal.setAttribute('aria-hidden', 'true');
+        img.src = '';
+        frame.src = 'about:blank';
+        document.body.style.overflow = '';
+    };
+
+    document.querySelectorAll('[data-va-preview]').forEach(function (button) {
+        button.addEventListener('click', function () {
+            const url = button.getAttribute('data-va-preview');
+            const mime = (button.getAttribute('data-va-mime') || '').toLowerCase();
+            const label = button.getAttribute('data-va-title') || 'Dokumen';
+            title.textContent = label;
+            hint.textContent = mime === 'application/pdf' ? 'Pratinjau PDF' : 'Pratinjau gambar';
+            openLink.href = url;
+            if (mime.indexOf('image/') === 0) {
+                img.src = url;
+                img.style.display = 'block';
+                frame.style.display = 'none';
+            } else {
+                frame.src = url;
+                frame.style.display = 'block';
+                img.style.display = 'none';
+            }
+            modal.style.display = 'block';
+            modal.setAttribute('aria-hidden', 'false');
+            document.body.style.overflow = 'hidden';
+        });
+    });
+
+    modal.querySelectorAll('[data-va-close]').forEach(el => el.addEventListener('click', close));
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && modal.style.display === 'block') close(); });
+});
+</script>
 @endsection

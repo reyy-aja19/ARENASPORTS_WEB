@@ -349,7 +349,6 @@
                         <span><i class="cdp-dot booked"></i> Sudah dipesan</span>
                         <span><i class="cdp-dot past"></i> Tidak tersedia / lewat</span>
                     </div>
-                    <small class="cdp-help">Kamu bisa memilih lebih dari satu slot jam. Slot yang sudah dipesan atau sudah lewat tidak dapat dipilih.</small>
                 </div>
 
                 <div id="selected-slots-inputs"></div>
@@ -401,26 +400,33 @@
                     <strong id="summary-promo-discount" style="color:#15803d">-Rp 0</strong>
                 </div>
 
-                @if(($promos ?? collect())->isNotEmpty())
+                @php
+                    $hasPromo = ($promos ?? collect())->isNotEmpty();
+                    $hasVoucher = ($discountVouchers ?? collect())->count() > 0;
+                @endphp
+
+                @if($hasPromo || $hasVoucher)
                 <div class="cdp-field cdp-pay" style="margin-top:0">
-                    <label class="cdp-label" for="promo_id">Promo (opsional)</label>
-                    <select name="promo_id" id="promo_id" class="cdp-select">
+                    <label class="cdp-label">Promo &amp; Voucher</label>
+                    <button type="button" id="openVoucherModal" class="cdp-select" style="display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:pointer;text-align:left;width:100%">
+                        <span id="voucherTriggerText">Pilih promo atau voucher (opsional)</span>
+                        <i class="fa-solid fa-ticket" style="color:#15803d"></i>
+                    </button>
+                    <small class="cdp-help">Pilih salah satu. Promo dan voucher reward tidak dapat digabung.</small>
+
+                    <select name="promo_id" id="promo_id" class="cdp-select" style="display:none" aria-hidden="true" tabindex="-1">
                         <option value="">Tanpa promo</option>
-                        <option value="auto" @selected(old('promo_id') === 'auto')>Gunakan promo terbaik otomatis</option>
+                        @if($hasPromo)
+                            <option value="auto" @selected(old('promo_id') === 'auto')>Gunakan promo terbaik otomatis</option>
+                        @endif
                         @foreach($promos as $promo)
                             <option value="{{ $promo->id }}" @selected((string) old('promo_id') === (string) $promo->id)>
                                 {{ $promo->name }} - {{ $promo->value_label }}
                             </option>
                         @endforeach
                     </select>
-                    <small class="cdp-help">Promo tidak dapat digabung dengan voucher. Promo dihitung otomatis oleh sistem.</small>
-                </div>
-                @endif
 
-                @if(($discountVouchers ?? collect())->count() > 0)
-                <div class="cdp-field cdp-pay" style="margin-top:0">
-                    <label class="cdp-label" for="discount_voucher_id">Voucher Diskon (opsional)</label>
-                    <select name="discount_voucher_id" id="discount_voucher_id" class="cdp-select">
+                    <select name="discount_voucher_id" id="discount_voucher_id" class="cdp-select" style="display:none" aria-hidden="true" tabindex="-1">
                         <option value="">Tanpa voucher</option>
                         @foreach($discountVouchers as $voucher)
                             @php $pct = (int) ($voucher->reward?->discount_percent ?? 0); @endphp
@@ -429,7 +435,6 @@
                             </option>
                         @endforeach
                     </select>
-                    <small class="cdp-help">Voucher diskon hanya berlaku untuk venue ini dan hanya bisa dipakai satu kali.</small>
                 </div>
                 @endif
 
@@ -443,7 +448,6 @@
                             Cash / Bayar di Tempat
                         </option>
                     </select>
-                    <small class="cdp-help">Midtrans diproses online. Cash dibayar di venue dan dikonfirmasi oleh Admin Venue. Jika total setelah diskon menjadi Rp0, booking dikonfirmasi otomatis.</small>
                 </div>
 
                 <div id="booking-selected-times" style="display:none"></div>
@@ -452,7 +456,6 @@
                 <button type="submit" class="cdp-submit" id="booking-submit-btn" @disabled(!$lapangan->is_bookable)>
                     <i class="fa-solid fa-calendar-check" aria-hidden="true"></i> Booking &amp; Bayar
                 </button>
-                <div class="cdp-secure"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Jadwal dicek kembali sebelum booking dibuat.</div>
             </aside>
         </form>
     </section>
@@ -525,8 +528,112 @@
     </section>
 </div>
 
-<div id="cdp-lightbox" class="cdp-lightbox" role="dialog" aria-modal="true" aria-label="Foto lapangan" aria-hidden="true">
-    <button type="button" class="cdp-lightbox-close" id="cdp-lightbox-close" aria-label="Tutup foto">&times;</button>
+@if(($promos ?? collect())->isNotEmpty() || ($discountVouchers ?? collect())->count() > 0)
+<div id="cdp-voucher-modal" class="cdp-vm" aria-hidden="true">
+    <div class="cdp-vm-backdrop" data-vm-close></div>
+    <div class="cdp-vm-dialog" role="dialog" aria-modal="true" aria-label="Pilih promo atau voucher">
+        <div class="cdp-vm-head">
+            <div>
+                <h3>Promo &amp; Voucher</h3>
+                <p>Pilih satu yang ingin dipakai. Harga akhir dihitung ulang oleh sistem.</p>
+            </div>
+            <button type="button" class="cdp-vm-close" data-vm-close aria-label="Tutup"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="cdp-vm-tabs" role="tablist">
+            <button type="button" class="cdp-vm-tab active" data-vm-tab="promo" role="tab">Promo Venue</button>
+            <button type="button" class="cdp-vm-tab" data-vm-tab="voucher" role="tab">Voucher Reward</button>
+        </div>
+        <div class="cdp-vm-body">
+            <div class="cdp-vm-panel active" data-vm-panel="promo">
+                <button type="button" class="cdp-vm-card cdp-vm-none" data-vm-kind="none" data-vm-value="" data-vm-label="Tanpa promo atau voucher">
+                    <span class="cdp-vm-icon"><i class="fa-solid fa-ban"></i></span>
+                    <span class="cdp-vm-info"><strong>Tanpa Promo</strong><small>Gunakan harga normal tanpa potongan.</small></span>
+                    <span class="cdp-vm-check"><i class="fa-solid fa-check"></i></span>
+                </button>
+                @if(($promos ?? collect())->isNotEmpty())
+                    <button type="button" class="cdp-vm-card" data-vm-kind="promo" data-vm-value="auto" data-vm-label="Promo terbaik otomatis">
+                        <span class="cdp-vm-icon"><i class="fa-solid fa-wand-magic-sparkles"></i></span>
+                        <span class="cdp-vm-info"><strong>Gunakan Promo Terbaik</strong><small>Pilih otomatis promo dengan potongan terbesar sesuai jadwal.</small></span>
+                        <span class="cdp-vm-check"><i class="fa-solid fa-check"></i></span>
+                    </button>
+                    @foreach($promos as $promo)
+                        <button type="button" class="cdp-vm-card" data-vm-kind="promo" data-vm-value="{{ $promo->id }}" data-vm-label="Promo: {{ $promo->name }}">
+                            <span class="cdp-vm-icon"><i class="fa-solid fa-tags"></i></span>
+                            <span class="cdp-vm-info">
+                                <strong>{{ $promo->name }}</strong>
+                                <small>{{ $promo->value_label }} · {{ $promo->venue_label }}</small>
+                                <small>Periode: {{ $promo->period_label }}</small>
+                                @if($promo->min_transaction)
+                                    <small>Min. transaksi Rp {{ number_format((int) $promo->min_transaction, 0, ',', '.') }}</small>
+                                @endif
+                                @if($promo->max_discount)
+                                    <small>Maks. potongan Rp {{ number_format((int) $promo->max_discount, 0, ',', '.') }}</small>
+                                @endif
+                            </span>
+                            <span class="cdp-vm-check"><i class="fa-solid fa-check"></i></span>
+                        </button>
+                    @endforeach
+                @else
+                    <div class="cdp-vm-empty">Belum ada promo aktif untuk lapangan ini.</div>
+                @endif
+            </div>
+            <div class="cdp-vm-panel" data-vm-panel="voucher">
+                <button type="button" class="cdp-vm-card cdp-vm-none" data-vm-kind="none" data-vm-value="" data-vm-label="Tanpa promo atau voucher">
+                    <span class="cdp-vm-icon"><i class="fa-solid fa-ban"></i></span>
+                    <span class="cdp-vm-info"><strong>Tanpa Voucher</strong><small>Gunakan harga normal tanpa potongan voucher.</small></span>
+                    <span class="cdp-vm-check"><i class="fa-solid fa-check"></i></span>
+                </button>
+                @forelse($discountVouchers as $voucher)
+                    @php $pct = (int) ($voucher->reward?->discount_percent ?? 0); @endphp
+                    <button type="button" class="cdp-vm-card" data-vm-kind="voucher" data-vm-value="{{ $voucher->id }}" data-vm-label="Voucher: {{ $voucher->reward?->title ?? 'Voucher' }}">
+                        <span class="cdp-vm-icon"><i class="fa-solid fa-ticket"></i></span>
+                        <span class="cdp-vm-info">
+                            <strong>{{ $voucher->reward?->title ?? 'Voucher Diskon' }}</strong>
+                            <small>Diskon {{ $pct }}% · Kode {{ $voucher->qr_code }}</small>
+                            @if($voucher->expires_at)
+                                <small>Berlaku sampai {{ $voucher->expires_at->format('d M Y') }}</small>
+                            @endif
+                            <small>Hanya untuk venue ini dan sekali pakai.</small>
+                        </span>
+                        <span class="cdp-vm-check"><i class="fa-solid fa-check"></i></span>
+                    </button>
+                @empty
+                    <div class="cdp-vm-empty">Belum ada voucher reward yang bisa dipakai di venue ini.</div>
+                @endforelse
+            </div>
+        </div>
+    </div>
+</div>
+<style>
+.cdp-vm{position:fixed;inset:0;z-index:13000;display:none}
+.cdp-vm.open{display:block}
+.cdp-vm-backdrop{position:absolute;inset:0;background:rgba(9,32,21,.5);backdrop-filter:blur(3px)}
+.cdp-vm-dialog{position:relative;width:min(560px,calc(100vw - 24px));max-height:calc(100vh - 60px);margin:30px auto;background:#fff;border-radius:20px;box-shadow:0 26px 60px rgba(0,0,0,.22);display:flex;flex-direction:column;overflow:hidden}
+.cdp-vm-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:18px 20px;border-bottom:1px solid #e8f0eb}
+.cdp-vm-head h3{margin:0;color:#123b2b;font-size:18px;font-weight:850}
+.cdp-vm-head p{margin:4px 0 0;color:#7b8a83;font-size:12px}
+.cdp-vm-close{width:36px;height:36px;border-radius:10px;border:1px solid #dce5df;background:#fff;color:#4b5f54;cursor:pointer}
+.cdp-vm-tabs{display:flex;gap:8px;padding:12px 20px 0;border-bottom:1px solid #eef4f0}
+.cdp-vm-tab{border:0;background:transparent;padding:10px 4px;font-size:13px;font-weight:800;color:#7b8a83;cursor:pointer;border-bottom:3px solid transparent}
+.cdp-vm-tab.active{color:#15803d;border-bottom-color:#15803d}
+.cdp-vm-body{overflow:auto;padding:16px 20px 20px}
+.cdp-vm-panel{display:none;gap:10px}
+.cdp-vm-panel.active{display:grid}
+.cdp-vm-card{display:flex;align-items:flex-start;gap:12px;width:100%;text-align:left;padding:13px 14px;border:1px solid #dce8e0;border-radius:13px;background:#fff;cursor:pointer;transition:.15s}
+.cdp-vm-card:hover{border-color:#9ed3b4;background:#f7fdf9}
+.cdp-vm-card.selected{border-color:#15803d;background:#eefaf1;box-shadow:0 0 0 2px rgba(21,128,61,.12)}
+.cdp-vm-icon{flex:0 0 38px;width:38px;height:38px;display:grid;place-items:center;border-radius:11px;background:#e9f7ee;color:#15803d}
+.cdp-vm-info{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}
+.cdp-vm-info strong{color:#153b2c;font-size:13.5px;font-weight:800}
+.cdp-vm-info small{color:#718078;font-size:11.5px;line-height:1.45}
+.cdp-vm-check{flex:0 0 auto;color:#15803d;opacity:0;font-size:16px;margin-top:8px}
+.cdp-vm-card.selected .cdp-vm-check{opacity:1}
+.cdp-vm-empty{padding:26px 16px;text-align:center;color:#829087;font-size:13px;border:1px dashed #d8e5dc;border-radius:12px}
+@media(max-width:560px){.cdp-vm-dialog{margin:12px auto;max-height:calc(100vh - 24px)}}
+</style>
+@endif
+
+<div id="cdp-lightbox" class="cdp-lightbox" role="dialog" aria-modal="true" aria-label="Foto lapangan" aria-hidden="true">    <button type="button" class="cdp-lightbox-close" id="cdp-lightbox-close" aria-label="Tutup foto">&times;</button>
     <img id="cdp-lightbox-img" src="" alt="Foto lapangan">
 </div>
 
@@ -589,6 +696,7 @@
     const summaryDuration = document.getElementById('summary-duration');
     const summaryPriceHour = document.getElementById('summary-price-hour');
     const promoSelect = document.getElementById('promo_id');
+    const voucherSelect = document.getElementById('discount_voucher_id');
     const promoRow = document.getElementById('summary-promo-row');
     const promoLabel = document.getElementById('summary-promo-label');
     const promoDiscountEl = document.getElementById('summary-promo-discount');
@@ -644,7 +752,6 @@
         const prices = [...new Set(selectedSlots.map(s => Number(s.price || 0)))];
         const start = count ? selectedSlots[0].start_time : '-';
         const end = count ? selectedSlots[selectedSlots.length - 1].end_time : '-';
-        const voucherSelect = document.getElementById('discount_voucher_id');
         const discountRow = document.getElementById('summary-discount-row');
         const discountEl = document.getElementById('summary-discount');
         const voucherActive = !!(voucherSelect && voucherSelect.value);
@@ -804,6 +911,83 @@
             updateSummary();
         }
     }
+
+    // Modal promo & voucher
+    (function initVoucherModal() {
+        const modal = document.getElementById('cdp-voucher-modal');
+        if (!modal) return;
+        const trigger = document.getElementById('openVoucherModal');
+        const triggerText = document.getElementById('voucherTriggerText');
+        const cards = [...modal.querySelectorAll('[data-vm-kind]')];
+        const tabs = [...modal.querySelectorAll('[data-vm-tab]')];
+        const panels = [...modal.querySelectorAll('[data-vm-panel]')];
+
+        const anySelected = () => (promoSelect && promoSelect.value) || (voucherSelect && voucherSelect.value);
+
+        const markSelected = () => {
+            cards.forEach((card) => {
+                const kind = card.dataset.vmKind;
+                const value = card.dataset.vmValue || '';
+                let selected = false;
+                if (kind === 'none') selected = !anySelected();
+                else if (kind === 'promo') selected = !!promoSelect && promoSelect.value === value;
+                else if (kind === 'voucher') selected = !!voucherSelect && voucherSelect.value === value;
+                card.classList.toggle('selected', selected);
+            });
+        };
+
+        const labelFor = () => {
+            if (voucherSelect && voucherSelect.value) {
+                const opt = voucherSelect.options[voucherSelect.selectedIndex];
+                return 'Voucher: ' + (opt ? opt.textContent.trim().split(' - ')[0] : 'dipilih');
+            }
+            if (promoSelect && promoSelect.value) {
+                if (promoSelect.value === 'auto') return 'Promo terbaik otomatis';
+                const opt = promoSelect.options[promoSelect.selectedIndex];
+                return 'Promo: ' + (opt ? opt.textContent.trim().split(' - ')[0] : 'dipilih');
+            }
+            return 'Pilih promo atau voucher (opsional)';
+        };
+
+        const open = () => {
+            markSelected();
+            modal.classList.add('open');
+            modal.setAttribute('aria-hidden', 'false');
+            document.body.style.overflow = 'hidden';
+        };
+        const close = () => {
+            modal.classList.remove('open');
+            modal.setAttribute('aria-hidden', 'true');
+            document.body.style.overflow = '';
+        };
+
+        trigger?.addEventListener('click', open);
+        modal.querySelectorAll('[data-vm-close]').forEach((el) => el.addEventListener('click', close));
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+
+        tabs.forEach((tab) => tab.addEventListener('click', () => {
+            const key = tab.dataset.vmTab;
+            tabs.forEach((t) => t.classList.toggle('active', t === tab));
+            panels.forEach((p) => p.classList.toggle('active', p.dataset.vmPanel === key));
+        }));
+
+        cards.forEach((card) => card.addEventListener('click', () => {
+            if (promoSelect) promoSelect.value = '';
+            if (voucherSelect) voucherSelect.value = '';
+            const kind = card.dataset.vmKind;
+            const value = card.dataset.vmValue || '';
+            if (kind === 'promo' && promoSelect) promoSelect.value = value;
+            if (kind === 'voucher' && voucherSelect) voucherSelect.value = value;
+            promoSelect?.dispatchEvent(new Event('change', { bubbles: true }));
+            voucherSelect?.dispatchEvent(new Event('change', { bubbles: true }));
+            if (triggerText) triggerText.textContent = labelFor();
+            markSelected();
+            close();
+        }));
+
+        if (triggerText) triggerText.textContent = labelFor();
+        markSelected();
+    })();
 
     dateInput.addEventListener('change', load);
     document.getElementById('discount_voucher_id')?.addEventListener('change', updateSummary);

@@ -24,13 +24,45 @@ use Illuminate\Support\Facades\Storage;
 */
 
 Route::get('/', function () {
-    $promos = app(\App\Services\PromoService::class)->publicActiveQuery()->take(6)->get();
+    $promoService = app(\App\Services\PromoService::class);
+    $promos = $promoService->publicActiveQuery()->take(6)->get()->unique('id')->values();
 
     foreach ($promos as $promo) {
-        app(\App\Services\PromoService::class)->recordStat($promo, 'impressions');
+        $promoService->recordStat($promo, 'impressions');
     }
 
-    return view('welcome', compact('promos'));
+    $cities = \App\Models\Venue::query()
+        ->where('status', 'Aktif')
+        ->whereNotNull('city')
+        ->where('city', '!=', '')
+        ->distinct()
+        ->orderBy('city')
+        ->pluck('city')
+        ->values();
+
+    $sports = \App\Models\Lapangan::query()
+        ->whereNotNull('jenis')
+        ->where('jenis', '!=', '')
+        ->distinct()
+        ->orderBy('jenis')
+        ->pluck('jenis')
+        ->values();
+
+    // Navigasi sadar-sesi: admin diarahkan ke dashboard admin, user ke beranda user.
+    $sessionUser = null;
+    if (session()->get('admin_logged_in') && session()->get('admin_user_id')) {
+        $sessionUser = \App\Models\User::find(session()->get('admin_user_id'));
+    }
+
+    $dashboardUrl = null;
+    if ($sessionUser) {
+        $isAdminRole = in_array($sessionUser->role, ['admin', 'superadmin', 'venue_admin'], true);
+        $dashboardUrl = $isAdminRole
+            ? route('admin.dashboard')
+            : route('user.home');
+    }
+
+    return view('welcome', compact('promos', 'cities', 'sports', 'sessionUser', 'dashboardUrl'));
 })->name('welcome');
 
 Route::post('/kontak', [ContactController::class, 'send'])
@@ -476,7 +508,7 @@ Route::middleware([CekLogin::class, 'role:user'])
 |--------------------------------------------------------------------------
 */
 
-Route::middleware([CekLogin::class, 'role:user,venue_admin'])
+Route::middleware([CekLogin::class, 'role:user'])
     ->prefix('user')
     ->name('user.')
     ->group(function () {
@@ -498,7 +530,7 @@ Route::middleware([CekLogin::class, 'role:user,venue_admin'])
 |--------------------------------------------------------------------------
 */
 
-Route::middleware([CekLogin::class, 'role:superadmin,venue_admin'])
+Route::middleware([CekLogin::class, 'role:superadmin,admin,venue_admin'])
     ->prefix('admin')
     ->name('admin.')
     ->group(function () {

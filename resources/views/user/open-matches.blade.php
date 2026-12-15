@@ -90,16 +90,9 @@
             <span class="omx-kicker"><i class="fa-solid fa-people-group"></i> Open Match</span>
             <h1>Temukan Teman Bermain &amp; Gabung Pertandingan</h1>
             <p>Cari open match yang sesuai, lihat detailnya, lalu gabung untuk sparing seru bersama komunitas ArenaSports.</p>
-            <div class="omx-hero-actions">
-                <a class="omx-btn primary" href="#daftar-open-match"><i class="fa-solid fa-magnifying-glass"></i> Cari Open Match</a>
-                <button type="button" class="omx-btn ghost" id="openCreateBtn"><i class="fa-solid fa-plus"></i> Buat Open Match</button>
-            </div>
+            
         </div>
-        <div class="omx-hero-side">
-            <div class="label">Match Tersedia</div>
-            <div class="big">{{ $matches->count() }}</div>
-            <div class="note">Open match aktif yang bisa kamu ikuti. Gunakan filter untuk menemukan pertandingan berdasarkan olahraga, tanggal, atau status.</div>
-        </div>
+       
     </section>
 
     @if(session('success'))

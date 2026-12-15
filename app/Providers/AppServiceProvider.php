@@ -59,12 +59,24 @@ class AppServiceProvider extends ServiceProvider
          * pengguna aktif (nama dan saldo poin). Sebagian halaman lama belum
          * mengirimkan variabel $user dari controller, sehingga ambil dari
          * ID sesi yang sudah divalidasi oleh middleware CekLogin.
+         *
+         * HANYA role "user" yang diperlakukan sebagai pengguna login di layout
+         * user. Admin/superadmin/venue_admin yang membuka halaman publik tetap
+         * diperlakukan sebagai tamu agar tidak "masuk" ke area user.
          */
         View::composer('layouts.user', function ($view): void {
             $user = $view->getData()['user'] ?? null;
 
-            if (!$user && session()->has('admin_user_id')) {
-                $user = User::find(session('admin_user_id'));
+            if (!$user && session()->has('admin_user_id') && session('admin_role') === 'user') {
+                $user = User::whereKey(session('admin_user_id'))
+                    ->where('role', 'user')
+                    ->where('status', 'Aktif')
+                    ->first();
+            }
+
+            // Safety: jangan pernah merender layout user sebagai admin login.
+            if ($user && $user->role !== 'user') {
+                $user = null;
             }
 
             $view->with('user', $user);

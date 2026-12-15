@@ -838,13 +838,19 @@
         </nav>
 
         <div class="nav-actions">
-            <a class="btn btn-ghost" href="{{ route('login') }}">
-                Masuk
-            </a>
+            @if(!empty($dashboardUrl))
+                <a class="btn btn-primary" href="{{ $dashboardUrl }}">
+                    Dashboard <i class="fa-solid fa-gauge-high"></i>
+                </a>
+            @else
+                <a class="btn btn-ghost" href="{{ route('login') }}">
+                    Masuk
+                </a>
 
-            <a class="btn btn-primary" href="{{ route('register') }}">
-                Daftar <i class="fa-solid fa-arrow-right"></i>
-            </a>
+                <a class="btn btn-primary" href="{{ route('register') }}">
+                    Daftar <i class="fa-solid fa-arrow-right"></i>
+                </a>
+            @endif
         </div>
 
     </header>
@@ -880,17 +886,10 @@
                         <i class="fa-solid fa-arrow-right"></i>
                     </a>
 
-                    <a href="{{ route('user.openmatches') }}" class="btn btn-ghost">
-                        <i class="fa-regular fa-circle-play"></i>
-                        Lihat Open Match
-                    </a>
 
                 </div>
 
-                <div class="hero-note">
-                    <i class="fa-solid fa-circle-check"></i>
-                    Booking lapangan kini lebih praktis.
-                </div>
+                
 
             </div>
 
@@ -899,8 +898,17 @@
                     <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
                     <span>
                         <strong>Lokasi</strong>
-                        <input type="search" name="lokasi" placeholder="Pilih lokasi">
+                        <select name="lokasi" id="landingLokasi">
+                            <option value="">Semua lokasi</option>
+                            @foreach(($cities ?? collect()) as $city)
+                                <option value="{{ $city }}" @selected(request('lokasi') === $city)>{{ $city }}</option>
+                            @endforeach
+                        </select>
                     </span>
+                    <button type="button" id="landingGpsBtn" title="Gunakan lokasi saya" aria-label="Gunakan lokasi saya"
+                            style="margin-left:auto;border:0;background:#e9f7ee;color:#15803d;width:34px;height:34px;border-radius:9px;cursor:pointer;flex:0 0 34px">
+                        <i class="fa-solid fa-crosshairs"></i>
+                    </button>
                 </label>
 
                 <label class="hero-search-field">
@@ -909,8 +917,12 @@
                         <strong>Olahraga</strong>
                         <select name="jenis">
                             <option value="">Pilih olahraga</option>
-                            <option value="Futsal">Futsal</option>
-                            <option value="Badminton">Badminton</option>
+                            @forelse(($sports ?? collect()) as $sport)
+                                <option value="{{ $sport }}" @selected(request('jenis') === $sport)>{{ $sport }}</option>
+                            @empty
+                                <option value="Futsal">Futsal</option>
+                                <option value="Badminton">Badminton</option>
+                            @endforelse
                         </select>
                     </span>
                 </label>
@@ -942,6 +954,8 @@
                 }
             }
             $featuredVenues = $featuredVenues->unique('id')->take(3)->values();
+            $featuredPromoSummaries = app(\App\Services\PromoService::class)
+                ->promoSummariesForVenues($featuredVenues->pluck('id')->all());
             $highlightPromo = ($promos ?? collect())->first();
         @endphp
 
@@ -958,7 +972,7 @@
             @if($featuredVenues->isNotEmpty())
                 <div class="landing-venue-grid">
                     @foreach($featuredVenues as $venue)
-                        @include('user.partials.venue-card', ['venue' => $venue, 'variant' => 'detailed'])
+                        @include('user.partials.venue-card', ['venue' => $venue, 'variant' => 'detailed', 'promoSummary' => ($featuredPromoSummaries ?? collect())->get($venue->id)])
                     @endforeach
                 </div>
             @else
@@ -1027,6 +1041,34 @@
         @include('layouts.partials.site-footer')
 
     <script src="{{ asset('nav-scroll.js') }}"></script>
+
+    <script>
+    (function () {
+        const button = document.getElementById('landingGpsBtn');
+        if (!button) return;
+        const venuesUrl = @json(route('user.venues'));
+        button.addEventListener('click', function () {
+            if (!navigator.geolocation) {
+                alert('Browser Anda tidak mendukung layanan lokasi GPS.');
+                return;
+            }
+            const original = button.innerHTML;
+            button.disabled = true;
+            button.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+            navigator.geolocation.getCurrentPosition(
+                function (pos) {
+                    window.location.href = venuesUrl + '?lat=' + encodeURIComponent(pos.coords.latitude) + '&lng=' + encodeURIComponent(pos.coords.longitude);
+                },
+                function () {
+                    alert('Lokasi tidak dapat diambil. Silakan pilih kota pada dropdown atau izinkan akses lokasi.');
+                    button.disabled = false;
+                    button.innerHTML = original;
+                },
+                { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 }
+            );
+        });
+    })();
+    </script>
 
 </body>
 </html>

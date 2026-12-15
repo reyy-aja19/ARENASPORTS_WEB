@@ -55,27 +55,53 @@
     </div>
 
     @php $isGpsActive = session()->has('user_lat') && session()->has('user_lng'); @endphp
-    <div class="u-location-bar" style="margin-bottom:20px;">
-        <span style="display:flex; align-items:center; gap:8px;">
-            <i class="fa-solid fa-location-crosshairs" style="color:#168653; font-size:16px;"></i>
-            @if($isGpsActive)
-                <strong>{{ __('Lokasi GPS aktif!') }}</strong> {{ __('Menampilkan venue terurut dari yang terdekat dengan lokasimu.') }}
-            @else
-                {{ __('Aktifkan GPS untuk menemukan venue olahraga yang paling dekat dengan posisimu.') }}
-            @endif
-        </span>
-        <div style="display:flex; gap:8px; align-items:center;">
-            @if($isGpsActive)
-                <a href="{{ route('user.venues', array_merge(request()->except(['clear_location']), ['clear_location' => 1])) }}" class="u-btn ghost" style="padding:8px 12px; font-size:11px; text-decoration:none;">
-                    <i class="fa-solid fa-rotate-left"></i> {{ __('Reset Jarak') }}
-                </a>
-            @endif
-            <button class="u-btn ghost" type="button" id="venueNearbyButton" style="white-space:nowrap;">
-                <i class="fa-solid fa-location-dot"></i>
-                {{ $isGpsActive ? __('Perbarui Lokasi GPS') : __('Cari Venue Terdekat') }}
-            </button>
+
+    @if(($promoBanners ?? collect())->isNotEmpty())
+        <style>
+            .vp-promo-wrap{position:relative;margin-bottom:22px}
+            .vp-promo-track{display:flex;gap:14px;overflow-x:auto;padding:4px 2px 12px;scroll-snap-type:x mandatory;scrollbar-width:none}
+            .vp-promo-track::-webkit-scrollbar{display:none}
+            .vp-promo-card{position:relative;flex:0 0 clamp(260px,32%,360px);min-height:150px;border-radius:18px;overflow:hidden;scroll-snap-align:start;text-decoration:none;color:#fff;display:flex;flex-direction:column;justify-content:flex-end;padding:18px;background:linear-gradient(135deg,#0b5136,#168653);box-shadow:0 10px 24px rgba(13,81,55,.16)}
+            .vp-promo-card img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.55}
+            .vp-promo-card::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.05),rgba(0,32,20,.82))}
+            .vp-promo-card > *{position:relative;z-index:2}
+            .vp-promo-tag{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;background:#f59e0b;color:#3b1d00;font-size:10px;font-weight:900;letter-spacing:.04em;margin-bottom:auto}
+            .vp-promo-title{margin:10px 0 4px;font-size:17px;font-weight:900;line-height:1.3}
+            .vp-promo-meta{font-size:11.5px;color:rgba(255,255,255,.88);line-height:1.5}
+            .vp-promo-value{font-size:14px;font-weight:900;color:#b5f56e;margin-top:4px}
+            .vp-promo-nav{position:absolute;top:-42px;right:0;display:flex;gap:6px}
+            .vp-promo-nav button{width:34px;height:34px;border-radius:50%;border:1px solid #dcece1;background:#fff;color:#168653;cursor:pointer;box-shadow:0 4px 10px rgba(13,81,55,.08)}
+            @media(max-width:640px){.vp-promo-card{flex-basis:82%}.vp-promo-nav{display:none}}
+        </style>
+        <div class="vp-promo-wrap">
+            <div class="vp-promo-nav">
+                <button type="button" id="vpPromoPrev" aria-label="Promo sebelumnya"><i class="fa-solid fa-chevron-left"></i></button>
+                <button type="button" id="vpPromoNext" aria-label="Promo berikutnya"><i class="fa-solid fa-chevron-right"></i></button>
+            </div>
+            <div class="vp-promo-track" id="vpPromoTrack">
+                @foreach($promoBanners as $promo)
+                    <a class="vp-promo-card" href="{{ route('promo.show', $promo) }}">
+                        @if($promo->banner_url)
+                            <img src="{{ $promo->banner_url }}" alt="Banner {{ $promo->name }}" loading="lazy">
+                        @endif
+                        <span class="vp-promo-tag"><i class="fa-solid fa-tags"></i> PROMO</span>
+                        <span class="vp-promo-title">{{ $promo->name }}</span>
+                        <span class="vp-promo-value">{{ $promo->value_label }}</span>
+                        <span class="vp-promo-meta">{{ $promo->venue_label }} · {{ $promo->period_label }}</span>
+                    </a>
+                @endforeach
+            </div>
         </div>
-    </div>
+        <script>
+            document.addEventListener('DOMContentLoaded', function () {
+                const track = document.getElementById('vpPromoTrack');
+                if (!track) return;
+                const step = () => Math.min(track.clientWidth * 0.9, 380);
+                document.getElementById('vpPromoPrev')?.addEventListener('click', () => track.scrollBy({ left: -step(), behavior: 'smooth' }));
+                document.getElementById('vpPromoNext')?.addEventListener('click', () => track.scrollBy({ left: step(), behavior: 'smooth' }));
+            });
+        </script>
+    @endif
 
     @php
         $activeVenueFilters = collect([request('city'), request('sport'), request('sort') && request('sort') !== 'newest' ? request('sort') : null])->filter(fn($v)=>filled($v))->count();
@@ -115,15 +141,22 @@
                 <i class="fa-solid fa-sliders"></i>
                 @if($activeVenueFilters > 0)<span class="vf-count">{{ $activeVenueFilters }}</span>@endif
             </button>
+            <button type="button" class="vf-icon-btn {{ $isGpsActive ? 'active' : '' }}" id="venueUseLocation" aria-label="Gunakan lokasi saya" title="{{ $isGpsActive ? 'Perbarui lokasi' : 'Gunakan lokasi saya' }}">
+                <i class="fa-solid fa-location-crosshairs"></i>
+            </button>
             <button class="u-btn" type="submit" style="padding:11px 16px"><i class="fa-solid fa-magnifying-glass"></i> Cari</button>
         </div>
 
-        @if($activeVenueFilters > 0 || request('q'))
+        @if($activeVenueFilters > 0 || request('q') || $isGpsActive)
             <div class="vf-chip-row">
                 @if(request('q'))<span class="vf-chip"><i class="fa-solid fa-magnifying-glass"></i> "{{ request('q') }}"</span>@endif
                 @if(request('city'))<span class="vf-chip"><i class="fa-solid fa-city"></i> {{ request('city') }}</span>@endif
                 @if(request('sport'))<span class="vf-chip"><i class="fa-solid fa-futbol"></i> {{ request('sport') }}</span>@endif
                 @if(request('sort') && request('sort') !== 'newest')<span class="vf-chip"><i class="fa-solid fa-arrow-up-wide-short"></i> {{ request('sort') }}</span>@endif
+                @if($isGpsActive)
+                    <span class="vf-chip"><i class="fa-solid fa-location-crosshairs"></i> Terdekat dari lokasimu</span>
+                    <a href="{{ route('user.venues', array_merge(request()->except(['clear_location']), ['clear_location' => 1])) }}" id="venueClearLocation" style="font-size:12px;color:#b23b3b;font-weight:700;text-decoration:none;align-self:center">Hapus lokasi</a>
+                @endif
                 <a href="{{ route('user.venues') }}" style="font-size:12px;color:#b23b3b;font-weight:700;text-decoration:none;align-self:center">Reset semua</a>
             </div>
         @endif
@@ -192,7 +225,7 @@
     </style>
     <div class="u-cards venue-cards-detailed">
         @forelse($venues as $venue)
-            @include('user.partials.venue-card', ['venue' => $venue, 'variant' => 'detailed'])
+            @include('user.partials.venue-card', ['venue' => $venue, 'variant' => 'detailed', 'promoSummary' => ($promoSummaries ?? collect())->get($venue->id)])
         @empty
             <div class="venue-empty" style="grid-column:1/-1">
                 <i class="fa-solid fa-store-slash"></i>
@@ -213,35 +246,52 @@
 </form>
 
 <script>
-document.getElementById('venueNearbyButton')?.addEventListener('click', function () {
-    const button = this;
-    const originalText = button.innerHTML;
-    button.disabled = true;
-    button.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Mendeteksi koordinat GPS…';
-    if (!navigator.geolocation) {
-        alert('Browser Anda tidak mendukung layanan geolokasi GPS.');
-        button.disabled = false;
-        button.innerHTML = originalText;
-        return;
+(function () {
+    const isGpsActive = @json($isGpsActive);
+    const skipKey = 'arena_geo_skip_venues';
+    const btn = document.getElementById('venueUseLocation');
+    const clearLink = document.getElementById('venueClearLocation');
+
+    function setLoading(on) {
+        if (!btn) return;
+        btn.disabled = !!on;
+        btn.innerHTML = on
+            ? '<i class="fa-solid fa-spinner fa-spin"></i>'
+            : '<i class="fa-solid fa-location-crosshairs"></i>';
     }
-    navigator.geolocation.getCurrentPosition(
-        function (pos) {
-            document.getElementById('gpsFormLat').value = pos.coords.latitude;
-            document.getElementById('gpsFormLng').value = pos.coords.longitude;
-            document.getElementById('gpsSessionForm').submit();
-        },
-        function (err) {
-            let msg = 'Izin lokasi tidak tersedia. Silakan izinkan akses lokasi pada browser Anda.';
-            if (err.code === err.PERMISSION_DENIED) msg = 'Akses lokasi ditolak. Buka izin lokasi di pengaturan browser untuk mencari venue terdekat.';
-            else if (err.code === err.POSITION_UNAVAILABLE) msg = 'Sinyal GPS / posisi saat ini tidak terdeteksi. Silakan coba kembali.';
-            else if (err.code === err.TIMEOUT) msg = 'Waktu pencarian lokasi habis. Silakan coba kembali.';
-            alert(msg);
-            button.disabled = false;
-            button.innerHTML = originalText;
-        },
-        { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 }
-    );
-});
+
+    function requestLocation(manual) {
+        if (!navigator.geolocation) {
+            if (manual) alert('Browser Anda tidak mendukung layanan geolokasi GPS.');
+            return;
+        }
+        setLoading(true);
+        navigator.geolocation.getCurrentPosition(
+            function (pos) {
+                try { sessionStorage.removeItem(skipKey); } catch (e) {}
+                document.getElementById('gpsFormLat').value = pos.coords.latitude;
+                document.getElementById('gpsFormLng').value = pos.coords.longitude;
+                document.getElementById('gpsSessionForm').submit();
+            },
+            function () {
+                try { sessionStorage.setItem(skipKey, '1'); } catch (e) {}
+                setLoading(false);
+                if (manual) alert('Izin lokasi tidak tersedia. Aktifkan izin lokasi di browser lalu coba lagi.');
+            },
+            { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 }
+        );
+    }
+
+    btn?.addEventListener('click', function () { requestLocation(true); });
+    clearLink?.addEventListener('click', function () { try { sessionStorage.setItem(skipKey, '1'); } catch (e) {} });
+
+    document.addEventListener('DOMContentLoaded', function () {
+        let skipped = false;
+        try { skipped = sessionStorage.getItem(skipKey) === '1'; } catch (e) {}
+        if (isGpsActive || skipped) return;
+        requestLocation(false);
+    });
+})();
 </script>
 
 @endsection

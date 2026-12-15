@@ -102,7 +102,8 @@
     .vdp-company-grid span{display:block;color:#345242;font-size:12px;line-height:1.65;overflow-wrap:anywhere}
     .vdp-company-desc{margin:16px 0 0;padding-top:14px;border-top:1px solid #e7eeea;color:#64776b;font-size:12px;line-height:1.75}
 
-    .vdp-side{position:sticky;top:20px;display:grid;gap:16px}
+    .vdp-side{align-self:stretch}
+    .vdp-side-inner{position:sticky;top:20px;display:grid;gap:16px}
     .vdp-side-card{overflow:hidden;border:1px solid var(--vd-line);border-radius:16px;background:#fff;box-shadow:0 6px 18px rgba(22,53,36,.05)}
     .vdp-side-head{padding:18px 18px 16px;background:linear-gradient(135deg,#166534,#15803D);color:#fff}
     .vdp-side-head small{display:block;color:#cfead8;font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
@@ -143,7 +144,8 @@
     @media(max-width:860px){
         .vdp{padding:12px 16px 42px}
         .vdp-layout{grid-template-columns:1fr}
-        .vdp-side{position:static;grid-row:1}
+        .vdp-side{grid-row:1}
+        .vdp-side-inner{position:static}
         .vdp-stats{grid-template-columns:repeat(2,minmax(0,1fr));margin:14px 0 0;padding:0}
         .vdp-stat:nth-child(2){border-right:0}
         .vdp-stat:nth-child(-n+2){border-bottom:1px solid var(--vd-line)}
@@ -419,6 +421,7 @@
         </div>
 
         <aside class="vdp-side" aria-label="Ringkasan venue">
+            <div class="vdp-side-inner">
             <div class="vdp-side-card">
                 <div class="vdp-side-head">
                     <small>Ringkasan</small>
@@ -460,6 +463,7 @@
                 <h3>Ingin bermain hari ini?</h3>
                 <p>Pilih lapangan dan jadwalkan pertandinganmu sekarang.</p>
                 <a class="vdp-side-btn" href="{{ route('user.courts') }}">Cari Lapangan</a>
+            </div>
             </div>
         </aside>
     </div>

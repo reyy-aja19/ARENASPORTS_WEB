@@ -20,12 +20,7 @@
     </div>
     <div style="display:flex; gap:10px; flex-wrap:wrap;">
         @if($isVenueAdmin ?? false)
-            <a href="{{ route('admin.venue-profile') }}" class="btn-ui btn-gray" style="background:rgba(255,255,255,0.15); color:#fff; border:1px solid rgba(255,255,255,0.3); text-decoration:none;">
-                <i class="fa-solid fa-store"></i> Profil Venue
-            </a>
-            <a href="{{ route('admin.venue-finance') }}" class="btn-ui btn-green" style="background:#a3e635; color:#14532d; font-weight:800; text-decoration:none;">
-                <i class="fa-solid fa-wallet"></i> Saldo & Penarikan
-            </a>
+        
         @else
             <a href="{{ route('admin.venue-applications') }}" class="btn-ui btn-gray" style="background:rgba(255,255,255,0.15); color:#fff; border:1px solid rgba(255,255,255,0.3); text-decoration:none;">
                 <i class="fa-solid fa-file-signature"></i> Verifikasi Venue

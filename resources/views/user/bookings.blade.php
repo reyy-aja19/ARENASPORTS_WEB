@@ -132,8 +132,7 @@
 <div class="ticket-page">
     <div class="ticket-heading">
         <div>
-            <span class="ticket-eyebrow">ARENASPORTS · AREA PERSONAL</span>
-            <h2>{{ __('Booking Saya') }}</h2>
+        <h2>{{ __('Booking Saya') }}</h2>
             <p>{{ __('Semua booking dan status pembayaran kamu ada di sini.') }}</p>
         </div>
         <a class="ticket-btn no-print" href="{{ route('user.venues') }}">

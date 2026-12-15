@@ -238,17 +238,33 @@ class CatalogController extends BaseApiController
         }
 
         $promoInput = $request->query('promo_id');
-        $promoId = null;
-        if ($promoInput !== null && $promoInput !== '' && $promoInput !== 'auto') {
-            $promoId = is_numeric($promoInput) ? (int) $promoInput : null;
+        $explicitPromoId = null;
+        $autoBest = false;
+        if ($promoInput === 'auto') {
+            $autoBest = true;
+        } elseif ($promoInput !== null && $promoInput !== '') {
+            $explicitPromoId = is_numeric($promoInput) ? (int) $promoInput : null;
         }
 
+        // Default: jangan auto-terapkan promo hanya karena slot dipilih.
+        // Promo hanya diterapkan bila user memilih promo eksplisit (atau mode auto yang memang diminta).
         $quote = app(PromoService::class)->quote(
             $lapangan,
             $date,
             $slotStarts->all(),
-            $promoId
+            $explicitPromoId
         );
+
+        if (!$autoBest && $explicitPromoId === null) {
+            $quote['original_total'] = $quote['base_total'];
+            $quote['discount'] = 0;
+            $quote['total'] = $quote['base_total'];
+            $quote['bonus_hours'] = 0;
+            $quote['bonus_slots'] = [];
+            $quote['promo'] = null;
+            $quote['promo_id'] = null;
+            $quote['label'] = null;
+        }
 
         return [
             'base_total' => (int) $quote['base_total'],

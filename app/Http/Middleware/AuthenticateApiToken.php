@@ -66,6 +66,19 @@ class AuthenticateApiToken
             ], 403);
         }
 
+        // Aplikasi mobile hanya untuk akun pengguna (role user).
+        // Akun admin/venue dikelola melalui web.
+        if ($user->role !== 'user') {
+            if ($optional) {
+                return $next($request);
+            }
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Aplikasi mobile hanya untuk akun pengguna. Akun admin dikelola melalui web.',
+            ], 403);
+        }
+
         // Keep one timestamp update per minute to reduce write amplification.
         if (! $record->last_used_at || $record->last_used_at->lt(now()->subMinute())) {
             $record->forceFill(['last_used_at' => now()])->save();
