@@ -82,7 +82,7 @@ class VenueApplicationController extends BaseApiController
             'contact_phone' => ['required', 'string', 'max:30'],
             'description' => ['required', 'string', 'max:3000'],
             'sports' => ['required', 'array', 'min:1'],
-            'sports.*' => ['required', 'in:Badminton,Futsal,Basketball,Tenis,Mini Soccer'],
+            'sports.*' => ['required', 'in:Badminton,Futsal'],
             'ownership_type' => ['required', 'in:Milik Sendiri,Sewa'],
             'google_maps_url' => ['nullable', 'url', 'max:500'],
             'operating_hours' => ['required', 'string', 'max:150'],
