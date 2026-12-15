@@ -49,13 +49,14 @@ COPY docker/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 
 EXPOSE 80
 
-# Buat folder uploads, session/cache & set permission untuk www-data
+# Buat folder uploads, session/cache/logs & set permission untuk www-data
 RUN mkdir -p /var/www/html/public/uploads/courts \
     /var/www/html/storage/framework/sessions \
     /var/www/html/storage/framework/views \
     /var/www/html/storage/framework/cache \
+    /var/www/html/storage/logs \
     && rm -f /var/www/html/bootstrap/cache/*.php \
     && chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache /var/www/html/public/uploads \
     && chmod -R 775 /var/www/html/storage /var/www/html/bootstrap/cache /var/www/html/public/uploads
 
-CMD ["sh", "-c", "mkdir -p /var/www/html/public/uploads/courts && chown -R www-data:www-data /var/www/html/storage /var/www/html/public/uploads && chmod -R 775 /var/www/html/storage /var/www/html/public/uploads; php artisan storage:link || true; php artisan migrate --force; php artisan config:clear && php artisan cache:clear && /usr/bin/supervisord -c /etc/supervisor/conf.d/supervisord.conf"]
+CMD ["sh", "-c", "mkdir -p /var/www/html/public/uploads/courts /var/www/html/storage/logs /var/www/html/storage/framework/sessions /var/www/html/storage/framework/views /var/www/html/storage/framework/cache && chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache /var/www/html/public/uploads && chmod -R 775 /var/www/html/storage /var/www/html/bootstrap/cache /var/www/html/public/uploads; php artisan storage:link || true; php artisan migrate --force; php artisan config:clear && php artisan cache:clear && /usr/bin/supervisord -c /etc/supervisor/conf.d/supervisord.conf"]
