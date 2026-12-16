@@ -6,6 +6,7 @@ use App\Models\Event;
 use App\Models\User;
 use App\Models\Venue;
 use App\Notifications\ArenaUserNotification;
+use App\Services\MediaStorage;
 use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
@@ -50,7 +51,7 @@ class EventController extends Controller
         }
 
         if ($source === 'upload' && $r->hasFile('cover_image')) {
-            return \App\Services\MediaStorage::store($r->file('cover_image'), 'events/covers');
+            return app(MediaStorage::class)->store($r->file('cover_image'), 'events/covers');
         }
 
         $default = trim((string) $r->input('cover_image_default', ''));
