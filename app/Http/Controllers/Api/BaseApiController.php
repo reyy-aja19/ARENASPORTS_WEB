@@ -463,8 +463,9 @@ class BaseApiController extends Controller
             'venue_longitude' => $venue?->longitude,
             'google_maps_url' => $match->maps_url,
             'google_maps_embed_url' => $match->maps_embed_url,
-            'contact_phone' => null,
-            'contact_whatsapp' => null,
+            'contact_phone' => $match->contact_phone,
+            'contact_whatsapp' => $match->whatsapp_number,
+            'contact_whatsapp_url' => $match->whatsapp_number ? ('https://wa.me/' . $match->whatsapp_number) : null,
             'participants' => $match->participants->map(fn ($participant) => [
                 'id' => (int) $participant->id,
                 'name' => $participant->name,

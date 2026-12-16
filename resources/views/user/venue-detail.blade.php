@@ -420,17 +420,25 @@
                         @php
                             $isMaintenance = $court->is_under_maintenance;
                             $canBook = $court->is_bookable && $isOperating;
+                            $computedStatus = $court->availability_status ?? null;
                             $cardStatus = $isMaintenance
                                 ? ($court->operational_status ?: 'Perawatan')
-                                : ($canBook ? ($court->operational_status ?: 'Beroperasi') : 'Tidak Tersedia');
-                            $cardTone = $canBook ? 'available' : ($isMaintenance ? 'warning' : 'unavailable');
+                                : ($computedStatus ?: ($canBook ? ($court->operational_status ?: 'Beroperasi') : 'Tidak Tersedia'));
+                            $cardTone = match($cardStatus) {
+                                'Tersedia', 'Beroperasi' => 'available',
+                                'Penuh' => 'warning',
+                                'Maintenance', 'Perawatan' => 'warning',
+                                default => $canBook ? 'available' : 'unavailable',
+                            };
+                            $availabilityReason = $court->availability_reason
+                                ?? ($court->maintenance_note ?: ((!$canBook || $cardStatus === 'Penuh') ? 'Lapangan ini sementara belum dapat dipesan.' : null));
                         @endphp
                         <x-court-card
                             :court="$court"
                             :status="$cardStatus"
                             :status-tone="$cardTone"
                             :price="$court->min_price"
-                            :availability-reason="$court->maintenance_note ?: (!$canBook ? 'Lapangan ini sementara belum dapat dipesan.' : null)"
+                            :availability-reason="$availabilityReason"
                         />
                     @empty
                         <div class="vdp-empty">

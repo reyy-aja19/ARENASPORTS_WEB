@@ -126,26 +126,63 @@ class CatalogController extends BaseApiController
 
         $date = $data['date'];
 
-        $bookings = Booking::where('lapangan_id', $lapangan->id)
+        $bookings = Booking::with([
+                'slots:id,booking_id,start_time,end_time',
+                'payment:id,booking_id,status,method,expired_at,created_at',
+            ])
+            ->where('lapangan_id', $lapangan->id)
             ->whereDate('booking_date', $date)
             ->whereIn('status', ['Menunggu', 'DP', 'Lunas'])
             ->orderBy('start_time')
-            ->get(['start_time', 'end_time', 'hours', 'status']);
+            ->get(['id', 'start_time', 'end_time', 'hours', 'status']);
 
-        $extensions = BookingExtension::where('status', 'Menunggu')
+        $expiry = app(\App\Services\BookingExpiryService::class);
+        $bookings = $bookings->filter(fn ($booking) => $expiry->isPendingBookingStillValid($booking))->values();
+
+        $extensions = BookingExtension::with('payment:id,booking_extension_id,status,method,expired_at,created_at')
+            ->where('status', 'Menunggu')
             ->whereHas('booking', function ($query) use ($lapangan, $date) {
                 $query->where('lapangan_id', $lapangan->id)
                     ->whereDate('booking_date', $date)
                     ->whereIn('status', ['Menunggu', 'DP', 'Lunas']);
             })
-            ->get(['previous_end_time', 'new_end_time']);
+            ->get(['id', 'previous_end_time', 'new_end_time', 'status']);
 
-        $booked = $bookings->map(fn (Booking $booking) => [
-            'start_time' => substr((string) $booking->start_time, 0, 5),
-            'end_time' => substr((string) $booking->end_time, 0, 5),
-            'hours' => (int) $booking->hours,
-            'status' => $booking->status,
-        ])->values()->all();
+        $extensions = $extensions->filter(function ($ext) use ($expiry) {
+            $payment = $ext->payment;
+            if (! $payment) {
+                return true;
+            }
+            $payStatus = strtolower((string) $payment->status);
+            if (in_array($payStatus, $expiry->paidStatuses(), true)) {
+                return true;
+            }
+            if (! in_array($payStatus, $expiry->pendingStatuses(), true)) {
+                return false;
+            }
+            return ! $expiry->isPendingPaymentExpired($payment);
+        })->values();
+
+        $booked = [];
+        foreach ($bookings as $booking) {
+            if ($booking->slots && $booking->slots->isNotEmpty()) {
+                foreach ($booking->slots as $slot) {
+                    $booked[] = [
+                        'start_time' => substr((string) $slot->start_time, 0, 5),
+                        'end_time' => substr((string) $slot->end_time, 0, 5),
+                        'hours' => 1,
+                        'status' => $booking->status,
+                    ];
+                }
+            } else {
+                $booked[] = [
+                    'start_time' => substr((string) $booking->start_time, 0, 5),
+                    'end_time' => substr((string) $booking->end_time, 0, 5),
+                    'hours' => (int) $booking->hours,
+                    'status' => $booking->status,
+                ];
+            }
+        }
 
         foreach ($extensions as $extension) {
             $booked[] = [
@@ -154,6 +191,28 @@ class CatalogController extends BaseApiController
                 'hours' => 0,
                 'status' => 'Perpanjangan',
             ];
+        }
+
+        if (\Illuminate\Support\Facades\Schema::hasTable('venue_schedule_blocks')) {
+            $scheduleBlocks = \App\Models\VenueScheduleBlock::whereDate('block_date', $date)
+                ->where(function ($q) use ($lapangan) {
+                    $q->where('lapangan_id', $lapangan->id);
+                    if ($lapangan->venue_id) {
+                        $q->orWhere(function ($vq) use ($lapangan) {
+                            $vq->where('venue_id', $lapangan->venue_id)->whereNull('lapangan_id');
+                        });
+                    }
+                })
+                ->get(['start_time', 'end_time']);
+
+            foreach ($scheduleBlocks as $block) {
+                $booked[] = [
+                    'start_time' => substr((string) $block->start_time, 0, 5),
+                    'end_time' => substr((string) $block->end_time, 0, 5),
+                    'hours' => 0,
+                    'status' => 'Diblokir',
+                ];
+            }
         }
 
         $opening = $lapangan->venue?->opening_time
@@ -172,6 +231,10 @@ class CatalogController extends BaseApiController
             $closingTimestamp += 24 * 3600;
         }
 
+        $nowWib = now('Asia/Jakarta');
+        $todayWib = $nowWib->toDateString();
+        $nowMinutesWib = ((int) $nowWib->format('H')) * 60 + (int) $nowWib->format('i');
+
         while ($cursor < $closingTimestamp) {
             $slotStart = date('H:i', $cursor);
             $slotEnd = date('H:i', $cursor + 3600);
@@ -184,10 +247,15 @@ class CatalogController extends BaseApiController
                 }
             }
 
+            $slotStartMin = ((int) substr($slotStart, 0, 2)) * 60 + (int) substr($slotStart, 3, 2);
+            $isPast = ($date === $todayWib) && ($slotStartMin <= $nowMinutesWib);
+
             $slots[] = [
                 'start_time' => $slotStart,
                 'end_time' => $slotEnd,
-                'available' => ! $isBooked,
+                'available' => ! $isBooked && ! $isPast,
+                'booked' => $isBooked,
+                'is_past' => $isPast,
                 'price' => $pricing->quote($lapangan, $date, $slotStart, 1)['total'],
             ];
 

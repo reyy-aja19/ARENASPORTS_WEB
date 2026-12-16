@@ -212,9 +212,8 @@
                     <div class="omd-row"><span>Jadwal</span><strong>{{ $openMatch->tanggal?->format('d M Y') ?? '-' }}, {{ substr((string) $openMatch->start_time, 0, 5) }}-{{ substr((string) $openMatch->end_time, 0, 5) }}</strong></div>
                     <div class="omd-row"><span>Pembayaran</span><strong>{{ $openMatch->is_free ? 'Gratis / tidak ada' : 'Patungan ke host' }}</strong></div>
                 </div>
-                @if($openMatch->contact_phone)
-                    @php $wa = preg_replace('/[^0-9]/', '', (string) $openMatch->contact_phone); if (str_starts_with($wa, '0')) $wa = '62' . substr($wa, 1); @endphp
-                    <a href="https://wa.me/{{ $wa }}" target="_blank" rel="noopener" style="margin-top:12px;display:inline-flex;align-items:center;gap:8px;padding:11px 14px;border-radius:12px;background:#ecfdf3;color:#166534;border:1px solid #cfe7d8;text-decoration:none;font-weight:700;font-size:13px"><i class="fa-brands fa-whatsapp"></i> WhatsApp Host</a>
+                @if($openMatch->whatsapp_number)
+                    <a href="https://wa.me/{{ $openMatch->whatsapp_number }}" target="_blank" rel="noopener" style="margin-top:12px;display:inline-flex;align-items:center;gap:8px;padding:11px 14px;border-radius:12px;background:#ecfdf3;color:#166534;border:1px solid #cfe7d8;text-decoration:none;font-weight:700;font-size:13px"><i class="fa-brands fa-whatsapp"></i> WhatsApp Host</a>
                 @endif
             </section>
 

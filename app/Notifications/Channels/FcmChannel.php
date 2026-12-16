@@ -28,9 +28,21 @@ class FcmChannel
             return;
         }
 
-        $title = (string) ($payload['title'] ?? 'ARENASPORTS');
-        $body = (string) ($payload['body'] ?? $payload['message'] ?? '');
+        $title = trim((string) ($payload['title'] ?? ''));
+        $body = trim((string) ($payload['body'] ?? $payload['message'] ?? ''));
         $data = is_array($payload['data'] ?? null) ? $payload['data'] : [];
+
+        // Jangan kirim push kosong (mencegah notif "ARENASPORTS" tanpa isi).
+        if ($title === '' && $body === '') {
+            return;
+        }
+        if ($title === '') {
+            $title = 'ARENASPORTS';
+        }
+        if ($body === '') {
+            // Body kosong membuat notifikasi tidak informatif; pakai title sebagai fallback.
+            $body = $title;
+        }
 
         if (empty($data)) {
             $data = array_filter([

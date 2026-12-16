@@ -77,7 +77,10 @@ class UserController extends Controller
      */
     private function bookingSlotsConflict(int $lapanganId, string $bookingDate, array $slotItems, ?int $excludeBookingId = null): ?string
     {
-        $bookingsQuery = Booking::with('slots:id,booking_id,start_time,end_time')
+        $bookingsQuery = Booking::with([
+                'slots:id,booking_id,start_time,end_time',
+                'payment:id,booking_id,status,method,expired_at,created_at',
+            ])
             ->where('lapangan_id', $lapanganId)
             ->whereDate('booking_date', $bookingDate)
             ->whereIn('status', ['Menunggu', 'DP', 'Lunas']);
@@ -86,7 +89,9 @@ class UserController extends Controller
             $bookingsQuery->where('id', '!=', $excludeBookingId);
         }
 
-        $bookings = $bookingsQuery->get(['id', 'start_time', 'end_time']);
+        $bookings = $bookingsQuery->get(['id', 'start_time', 'end_time', 'status']);
+        $expiry = app(\App\Services\BookingExpiryService::class);
+        $bookings = $bookings->filter(fn ($booking) => $expiry->isPendingBookingStillValid($booking))->values();
 
         foreach ($slotItems as $slot) {
             $start = $slot['start_time'];
@@ -261,13 +266,7 @@ class UserController extends Controller
             }], 'rating')
             ->bookable();
 
-        if ($date) {
-            $query->with(['bookings' => function ($booking) use ($date) {
-                $booking->whereDate('booking_date', $date)
-                    ->whereIn('status', ['Menunggu', 'DP', 'Lunas'])
-                    ->select('id', 'lapangan_id', 'booking_date', 'start_time', 'end_time');
-            }]);
-        }
+        // Status ketersediaan card dihitung terpusat via CourtAvailabilityService (booking valid, blok jadwal, jam lewat WIB).
 
         if (!empty($filters['q'])) {
             $term = trim($filters['q']);
@@ -308,78 +307,20 @@ class UserController extends Controller
         $courts = $query->latest()->get();
 
         $pricing = app(\App\Services\CourtPricingService::class);
+        $availability = app(\App\Services\CourtAvailabilityService::class);
         $userLat = $request->session()->get('user_lat');
         $userLng = $request->session()->get('user_lng');
+        $availabilityDate = $date ?: $availability->todayWib();
 
-        $courts = $courts->map(function (Lapangan $court) use ($pricing, $date, $startTime, $duration) {
+        $courts = $courts->map(function (Lapangan $court) use ($pricing, $availability, $date, $startTime, $duration, $availabilityDate) {
             $court->effective_price = ($date && $startTime)
                 ? $pricing->quote($court, $date, $startTime, $duration)['total']
                 : $pricing->minimumPrice($court);
 
-            $isBookable = (bool) $court->is_bookable;
-            $isAvailable = $isBookable;
-            $availabilityLabel = $isBookable ? 'Tersedia' : 'Tidak Tersedia';
-            $availabilityReason = $isBookable ? null : 'Lapangan sedang tidak dapat dipesan.';
-
-            if ($date && !$pricing->isOperatingDay($court->venue, $date)) {
-                $isAvailable = false;
-                $availabilityLabel = 'Penuh';
-                $availabilityReason = 'Venue tidak beroperasi pada tanggal dipilih.';
-            }
-
-            if ($date && $startTime) {
-                $endTime = Carbon::parse($startTime)->addHours($duration)->format('H:i');
-                $withinHours = $pricing->withinOperatingHours($court->venue, $startTime, $duration);
-
-                $hasConflict = false;
-                foreach (($court->bookings ?? collect()) as $booking) {
-                    $bs = substr((string) $booking->start_time, 0, 5);
-                    $be = substr((string) $booking->end_time, 0, 5);
-                    if ($bs < $endTime && $be > $startTime) {
-                        $hasConflict = true;
-                        break;
-                    }
-                }
-
-                if (!$withinHours || $hasConflict) {
-                    $isAvailable = false;
-                    $availabilityLabel = 'Penuh';
-                    $availabilityReason = !$withinHours
-                        ? 'Di luar jam operasional.'
-                        : 'Jadwal pada waktu yang dipilih sudah terisi.';
-                } elseif ($isBookable) {
-                    $isAvailable = true;
-                    $availabilityLabel = 'Tersedia';
-                }
-            } elseif ($date && $isBookable) {
-                // Tanpa jam spesifik: tandai penuh hanya jika tidak ada slot kosong sama sekali di jam operasional.
-                $open = substr((string) ($court->venue?->operating_hours_start ?? '08:00'), 0, 5);
-                $close = substr((string) ($court->venue?->operating_hours_end ?? '23:00'), 0, 5);
-                $cursor = strtotime($open);
-                $closeTs = strtotime($close);
-                $hasFreeSlot = false;
-                while ($cursor !== false && $closeTs !== false && $cursor < $closeTs) {
-                    $s = date('H:i', $cursor);
-                    $e = date('H:i', $cursor + 3600);
-                    $conflict = false;
-                    foreach (($court->bookings ?? collect()) as $booking) {
-                        $bs = substr((string) $booking->start_time, 0, 5);
-                        $be = substr((string) $booking->end_time, 0, 5);
-                        if ($bs < $e && $be > $s) { $conflict = true; break; }
-                    }
-                    if (!$conflict) { $hasFreeSlot = true; break; }
-                    $cursor += 3600;
-                }
-                if (!$hasFreeSlot) {
-                    $isAvailable = false;
-                    $availabilityLabel = 'Penuh';
-                    $availabilityReason = 'Jadwal pada tanggal dipilih sudah penuh.';
-                }
-            }
-
-            $court->availability_status = $availabilityLabel;
-            $court->is_available = $isAvailable;
-            $court->availability_reason = $availabilityReason;
+            $status = $availability->statusForDate($court, $availabilityDate, $startTime ?: null, (int) $duration);
+            $court->availability_status = $status['availability_status'];
+            $court->is_available = $status['is_available'];
+            $court->availability_reason = $status['availability_reason'];
             $court->reviews_count = (int) ($court->reviews_count ?? 0);
             $court->avg_rating = $court->reviews_avg_rating !== null ? (float) $court->reviews_avg_rating : null;
 

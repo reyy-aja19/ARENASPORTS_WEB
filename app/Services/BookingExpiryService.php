@@ -55,6 +55,55 @@ class BookingExpiryService
         return Carbon::parse($payment->created_at)->addMinutes(max(1, $minutes));
     }
 
+    public function isPendingPaymentExpired(Payment $payment): bool
+    {
+        if (! in_array(strtolower((string) $payment->status), $this->pendingStatuses(), true)) {
+            return false;
+        }
+
+        $expiry = $this->effectiveExpiry($payment);
+
+        return $expiry ? $expiry->isPast() : false;
+    }
+
+    /**
+     * Booking Menunggu hanya dianggap memblokir slot jika reservasi/pembayarannya masih valid.
+     * DP/Lunas tetap memblokir. Status batal/kedaluwarsa tidak memblokir.
+     */
+    public function isPendingBookingStillValid(Booking $booking): bool
+    {
+        $status = strtolower((string) $booking->status);
+
+        if (in_array($status, ['dp', 'lunas', 'selesai'], true)) {
+            return true;
+        }
+
+        if (in_array($status, ['dibatalkan', 'kedaluwarsa', 'gagal', 'expired', 'ditolak'], true)) {
+            return false;
+        }
+
+        if ($status !== 'menunggu') {
+            return false;
+        }
+
+        $payment = $booking->relationLoaded('payment') ? $booking->payment : $booking->payment()->first();
+        if (! $payment) {
+            // Tanpa payment, anggap masih valid sebagai reservasi sementara (konservatif).
+            return true;
+        }
+
+        $paymentStatus = strtolower((string) $payment->status);
+        if (in_array($paymentStatus, $this->paidStatuses(), true)) {
+            return true;
+        }
+
+        if (! in_array($paymentStatus, $this->pendingStatuses(), true)) {
+            return false;
+        }
+
+        return ! $this->isPendingPaymentExpired($payment);
+    }
+
     /**
      * Proses semua pembayaran yang sudah melewati batas waktu.
      * Mengembalikan jumlah pembayaran yang benar-benar diubah menjadi kedaluwarsa.

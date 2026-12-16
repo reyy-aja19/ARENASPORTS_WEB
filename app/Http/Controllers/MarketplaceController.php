@@ -331,6 +331,17 @@ class MarketplaceController extends Controller
             ->orderBy('nama')
             ->get();
 
+        $availability = app(\App\Services\CourtAvailabilityService::class);
+        $todayWib = $availability->todayWib();
+
+        $courts = $courts->map(function ($court) use ($availability, $todayWib) {
+            $status = $availability->statusForDate($court, $todayWib);
+            $court->availability_status = $status['availability_status'];
+            $court->is_available = $status['is_available'];
+            $court->availability_reason = $status['availability_reason'];
+            return $court;
+        });
+
         return view(
             'user.venue-detail',
             compact('user', 'venue', 'courts', 'promos')
@@ -1396,11 +1407,17 @@ SVG;
             'selected_slots.*' => 'date_format:H:i',
         ]);
 
-        $bookings = Booking::with('slots:id,booking_id,start_time,end_time')
+        $bookings = Booking::with([
+                'slots:id,booking_id,start_time,end_time',
+                'payment:id,booking_id,status,method,expired_at,created_at',
+            ])
             ->where('lapangan_id', $lapangan->id)
             ->whereDate('booking_date', $data['date'])
             ->whereIn('status', ['Menunggu', 'DP', 'Lunas'])
             ->get(['id', 'start_time', 'end_time', 'hours', 'status']);
+
+        $expiry = app(\App\Services\BookingExpiryService::class);
+        $bookings = $bookings->filter(fn ($booking) => $expiry->isPendingBookingStillValid($booking))->values();
 
         $bookedIntervals = [];
         foreach ($bookings as $booking) {
@@ -1419,13 +1436,29 @@ SVG;
             }
         }
 
-        $pendingExtensions = \App\Models\BookingExtension::where('status', 'Menunggu')
+        $pendingExtensions = \App\Models\BookingExtension::with('payment:id,booking_extension_id,status,method,expired_at,created_at')
+            ->where('status', 'Menunggu')
             ->whereHas('booking', function ($query) use ($lapangan, $data) {
                 $query->where('lapangan_id', $lapangan->id)
                     ->whereDate('booking_date', $data['date'])
                     ->whereIn('status', ['Menunggu', 'DP', 'Lunas']);
             })
-            ->get(['previous_end_time', 'new_end_time']);
+            ->get(['id', 'previous_end_time', 'new_end_time', 'status']);
+
+        $pendingExtensions = $pendingExtensions->filter(function ($ext) use ($expiry) {
+            $payment = $ext->payment;
+            if (! $payment) {
+                return true;
+            }
+            $payStatus = strtolower((string) $payment->status);
+            if (in_array($payStatus, $expiry->paidStatuses(), true)) {
+                return true;
+            }
+            if (! in_array($payStatus, $expiry->pendingStatuses(), true)) {
+                return false;
+            }
+            return ! $expiry->isPendingPaymentExpired($payment);
+        })->values();
 
         foreach ($pendingExtensions as $ext) {
             $bookedIntervals[] = [
@@ -1469,6 +1502,20 @@ SVG;
         $closing = $venue?->closing_time ? substr((string) $venue->closing_time, 0, 5) : '23:00';
         $isOperatingDay = $pricing->isOperatingDay($venue, $data['date']);
 
+        $scheduleBlocks = collect();
+        if (\Illuminate\Support\Facades\Schema::hasTable('venue_schedule_blocks')) {
+            $scheduleBlocks = \App\Models\VenueScheduleBlock::whereDate('block_date', $data['date'])
+                ->where(function ($q) use ($lapangan) {
+                    $q->where('lapangan_id', $lapangan->id);
+                    if ($lapangan->venue_id) {
+                        $q->orWhere(function ($vq) use ($lapangan) {
+                            $vq->where('venue_id', $lapangan->venue_id)->whereNull('lapangan_id');
+                        });
+                    }
+                })
+                ->get(['start_time', 'end_time']);
+        }
+
         $slots = [];
         $openMin = ((int) substr($opening, 0, 2)) * 60 + ((int) substr($opening, 3, 2));
         $closeMin = ((int) substr($closing, 0, 2)) * 60 + ((int) substr($closing, 3, 2));
@@ -1476,12 +1523,14 @@ SVG;
             $slotStart = str_pad((string) intdiv($m, 60), 2, '0', STR_PAD_LEFT) . ':' . str_pad((string) ($m % 60), 2, '0', STR_PAD_LEFT);
             $slotEnd = str_pad((string) intdiv($m + 60, 60), 2, '0', STR_PAD_LEFT) . ':' . str_pad((string) (($m + 60) % 60), 2, '0', STR_PAD_LEFT);
             $booked = collect($bookedIntervals)->contains(fn ($i) => $i['start_time'] < $slotEnd && $i['end_time'] > $slotStart);
+            $blocked = $scheduleBlocks->contains(fn ($b) => substr((string) $b->start_time, 0, 5) < $slotEnd && substr((string) $b->end_time, 0, 5) > $slotStart);
             $price = $pricing->quote($lapangan, $data['date'], $slotStart, 1)['items'][0]['price'] ?? (int) $lapangan->harga;
             $slots[] = [
                 'start_time' => $slotStart,
                 'end_time' => $slotEnd,
                 'price' => (int) $price,
-                'booked' => $booked,
+                'booked' => $booked || $blocked,
+                'blocked' => $blocked,
             ];
         }
 

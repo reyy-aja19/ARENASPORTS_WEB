@@ -333,11 +333,11 @@
                         class="cdp-input"
                         type="date"
                         name="booking_date"
-                        min="{{ now()->toDateString() }}"
-                        value="{{ old('booking_date', $bookingDraft['booking_date'] ?? now()->addDay()->toDateString()) }}"
+                        min="{{ now('Asia/Jakarta')->toDateString() }}"
+                        value="{{ old('booking_date', $bookingDraft['booking_date'] ?? now('Asia/Jakarta')->toDateString()) }}"
                         required
                     >
-                    <small class="cdp-help">Pilih tanggal bermain. Slot dan harga akan menyesuaikan jadwal venue.</small>
+                    <small class="cdp-help">Pilih tanggal bermain (WIB). Slot dan harga akan menyesuaikan jadwal venue.</small>
                 </div>
 
                 <div class="cdp-field">
@@ -702,7 +702,7 @@
     const promoDiscountEl = document.getElementById('summary-promo-discount');
     const promoQuoteUrl = @json(route('courts.promo-quote', $lapangan));
     const url = @json(route('user.courts.availability', $lapangan));
-    const today = @json(now()->toDateString());
+    const today = @json(now('Asia/Jakarta')->toDateString());
 
     if (!dateInput || !grid) return;
 
@@ -729,11 +729,29 @@
         return date.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     }
 
+    function jakartaNowParts() {
+        const parts = new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Asia/Jakarta',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+            hourCycle: 'h23'
+        }).formatToParts(new Date());
+        const get = (type) => parts.find((p) => p.type === type)?.value || '';
+        const hour = Number(get('hour') === '24' ? '0' : get('hour'));
+        const minute = Number(get('minute'));
+        return {
+            date: `${get('year')}-${get('month')}-${get('day')}`,
+            minutes: (hour * 60) + minute,
+        };
+    }
+
     function isPastSlot(startTime) {
-        if (dateInput.value !== today) return false;
-        const now = new Date();
-        const nowMin = now.getHours() * 60 + now.getMinutes();
-        return toMinutes(startTime) <= nowMin;
+        const nowJakarta = jakartaNowParts();
+        if (dateInput.value !== nowJakarta.date) return false;
+        return toMinutes(startTime) <= nowJakarta.minutes;
     }
 
     function updateSummary() {
@@ -839,6 +857,23 @@
             return;
         }
 
+        const nowJakarta = jakartaNowParts();
+        const isToday = dateInput.value === nowJakarta.date;
+        const hasSelectable = slots.some((slot) => !slot.booked && !isPastSlot(slot.start_time));
+
+        if (!hasSelectable) {
+            const notice = document.createElement('div');
+            notice.className = 'cdp-empty-slots';
+            if (isToday) {
+                notice.style.cssText = 'color:#92400e;border-color:#fde68a;background:#fffbeb;grid-column:1/-1;';
+                notice.innerHTML = '<strong>Jadwal hari ini sudah habis atau sudah lewat.</strong><br><span style="font-size:12px">Silakan pilih tanggal berikutnya untuk melihat slot yang tersedia.</span>';
+            } else {
+                notice.style.cssText = 'color:#b91c1c;border-color:#f1caca;background:#fff7f7;grid-column:1/-1;';
+                notice.innerHTML = '<strong>Jadwal pada tanggal ini sudah penuh.</strong><br><span style="font-size:12px">Silakan pilih tanggal lain.</span>';
+            }
+            grid.appendChild(notice);
+        }
+
         slots.forEach(slot => {
             const booked = !!slot.booked;
             const past = isPastSlot(slot.start_time);
@@ -850,7 +885,7 @@
 
             let label = 'Tersedia';
             if (booked) { btn.classList.add('is-booked'); label = 'Sudah dipesan'; }
-            else if (past) { btn.classList.add('is-past'); label = 'Tidak tersedia'; }
+            else if (past) { btn.classList.add('is-past'); label = 'Lewat'; }
             else if (isSelected) { btn.classList.add('is-selected'); label = 'Dipilih'; }
 
             btn.innerHTML = `<span class="cdp-slot-time">${slot.start_time}</span><span class="cdp-slot-price">${formatRupiah(slot.price)}</span><span class="cdp-slot-state">${label}</span>`;
