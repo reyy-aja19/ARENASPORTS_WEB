@@ -23,6 +23,9 @@ class Booking extends Model
         'bonus_hours',
         'original_price',
         'discount_amount',
+        'discount_source',
+        'venue_discount_amount',
+        'platform_discount_amount',
         'total_price',
         'status',
     ];
@@ -34,6 +37,8 @@ class Booking extends Model
             'promo_snapshot' => 'array',
             'original_price' => 'integer',
             'discount_amount' => 'integer',
+            'venue_discount_amount' => 'integer',
+            'platform_discount_amount' => 'integer',
             'bonus_hours' => 'integer',
         ];
     }

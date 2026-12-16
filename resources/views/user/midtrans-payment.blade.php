@@ -29,7 +29,7 @@
 
 <div class="pay-shell">
     <div class="pay-head">
-        <span>ARENASPORTS · PEMBAYARAN</span>
+        <span>ARENASPORTS - PEMBAYARAN</span>
         <h2>Pembayaran Booking</h2>
         <p>Pilih metode pembayaran pada jendela Midtrans. Halaman ini tidak akan berpindah.</p>
     </div>

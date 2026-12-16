@@ -1387,7 +1387,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const item = document.createElement('button'); item.type = 'button';
             item.style.cssText = 'display:block;width:100%;padding:11px 13px;text-align:left;border:0;border-bottom:1px solid #edf2ee;background:#fff;cursor:pointer;color:#244235';
             const name = document.createElement('strong'); name.textContent = r.display_name || 'Lokasi ditemukan'; name.style.display = 'block';
-            const coords = document.createElement('small'); coords.textContent = `Lat ${Number(r.lat).toFixed(6)} · Long ${Number(r.lon).toFixed(6)} · ${r.source || 'OpenStreetMap'}`; coords.style.color = '#718078';
+            const coords = document.createElement('small'); coords.textContent = `Lat ${Number(r.lat).toFixed(6)} - Long ${Number(r.lon).toFixed(6)} - ${r.source || 'OpenStreetMap'}`; coords.style.color = '#718078';
             item.append(name, coords);
             item.addEventListener('click', () => {
                 const lat = Number(r.lat), lng = Number(r.lon);

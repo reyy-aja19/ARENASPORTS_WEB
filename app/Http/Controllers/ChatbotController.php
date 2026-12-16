@@ -146,7 +146,7 @@ class ChatbotController extends Controller
             'longitude' => ['nullable', 'numeric', 'between:-180,180'],
         ]);
 
-        $reply = $gemini->reply(
+        $result = $gemini->reply(
             $data['message'],
             isset($data['latitude']) ? (float) $data['latitude'] : null,
             isset($data['longitude']) ? (float) $data['longitude'] : null,
@@ -154,7 +154,8 @@ class ChatbotController extends Controller
 
         return response()->json([
             'success' => true,
-            'reply' => $reply,
+            'reply' => $result['reply'] ?? '',
+            'cards' => $result['cards'] ?? [],
         ]);
     }
 }

@@ -380,7 +380,7 @@ class AdminController extends Controller
 
             $bookingStatus = [
                 'Menunggu' => Booking::where('status', 'Menunggu')->count(),
-                'Lunas/DP' => Booking::whereIn('status', ['Lunas', 'DP'])->count(),
+                'Lunas' => Booking::whereIn('status', ['Lunas', 'DP'])->count(),
                 'Selesai' => Booking::where('status', 'Selesai')->count(),
                 'Dibatalkan' => Booking::where('status', 'Dibatalkan')->count(),
             ];
@@ -393,7 +393,16 @@ class AdminController extends Controller
                     $q->where('status', 'Menunggu')
                         ->orWhereNotIn('status', array_merge($paidStatuses, ['Gagal', 'Expired', 'Dibatalkan', 'Ditolak']));
                 })->count();
-            $grossVenue = (int) (clone $ownedPayments)->whereIn('status', $paidStatuses)->sum('amount');
+            $paidOwnedPayments = (clone $ownedPayments)->whereIn('payments.status', $paidStatuses);
+            $grossVenuePaid = (int) (clone $paidOwnedPayments)->sum('payments.amount');
+            $platformSubsidyVenue = 0;
+            if (\Illuminate\Support\Facades\Schema::hasColumn('bookings', 'platform_discount_amount')) {
+                $platformSubsidyVenue = (int) (clone $paidOwnedPayments)
+                    ->whereNull('payments.booking_extension_id')
+                    ->join('bookings', 'bookings.id', '=', 'payments.booking_id')
+                    ->sum('bookings.platform_discount_amount');
+            }
+            $grossVenue = $grossVenuePaid + $platformSubsidyVenue;
             $netVenue = (int) floor($grossVenue * (100 - $commissionPercent) / 100);
 
             $stats = [
@@ -415,7 +424,7 @@ class AdminController extends Controller
 
             $bookingStatus = [
                 'Menunggu' => (clone $ownedBookings)->where('status', 'Menunggu')->count(),
-                'Lunas/DP' => (clone $ownedBookings)->whereIn('status', ['Lunas', 'DP'])->count(),
+                'Lunas' => (clone $ownedBookings)->whereIn('status', ['Lunas', 'DP'])->count(),
                 'Selesai' => (clone $ownedBookings)->where('status', 'Selesai')->count(),
                 'Dibatalkan' => (clone $ownedBookings)->where('status', 'Dibatalkan')->count(),
             ];
@@ -544,7 +553,35 @@ class AdminController extends Controller
         $targetPoints = $pointsProvided ? (int) $data['points'] : null;
         unset($data['points']);
 
+        $previousRole = (string) $user->role;
+        $previousStatus = (string) $user->status;
+
         $user->update($data);
+
+        $roleChanged = $previousRole !== (string) $user->role;
+        $statusChanged = $previousStatus !== (string) $user->status;
+        $shouldRevokeMobileTokens = (string) $user->role !== 'user' || (string) $user->status !== 'Aktif';
+
+        if (($roleChanged || $statusChanged) && $shouldRevokeMobileTokens) {
+            \App\Models\ApiToken::where('user_id', $user->id)->delete();
+        }
+
+        if ($roleChanged || $statusChanged) {
+            \App\Services\AuditLogService::record(
+                (int) $request->session()->get('admin_user_id'),
+                (string) $request->session()->get('admin_role'),
+                'user.updated',
+                \App\Models\User::class,
+                $user->id,
+                [
+                    'role_from' => $previousRole,
+                    'role_to' => (string) $user->role,
+                    'status_from' => $previousStatus,
+                    'status_to' => (string) $user->status,
+                ]
+            );
+        }
+
         if ($pointsProvided) {
             app(\App\Services\PointService::class)->setTotalPoints($user->fresh(), $targetPoints);
         }
@@ -558,6 +595,11 @@ class AdminController extends Controller
             return back()->with('error', 'Status akun superadmin tidak dapat diubah dari menu ini.');
         }
         $user->update(['status' => $user->status === 'Aktif' ? 'Nonaktif' : 'Aktif']);
+
+        if ($user->status !== 'Aktif' || $user->role !== 'user') {
+            \App\Models\ApiToken::where('user_id', $user->id)->delete();
+        }
+
         return back()->with('success', 'Status user berhasil diperbarui.');
     }
 
@@ -566,7 +608,10 @@ class AdminController extends Controller
         if (in_array($user->role, ['admin', 'superadmin', 'venue_admin'], true) || $user->id === request()->session()->get('admin_user_id')) {
             return back()->with('error', 'Akun administrator atau akun yang sedang digunakan tidak dapat dihapus.');
         }
+
+        \App\Models\ApiToken::where('user_id', $user->id)->delete();
         $user->delete();
+
         return back()->with('success', 'User berhasil dihapus.');
     }
 
@@ -701,14 +746,14 @@ class AdminController extends Controller
         $data['gallery'] = array_values(array_unique($gallery->all()));
 
         if (!empty($data['opening_time']) && !empty($data['closing_time'])) {
-            $data['operating_hours'] = $data['opening_time'] . ' — ' . $data['closing_time'];
+            $data['operating_hours'] = $data['opening_time'] . ' â€” ' . $data['closing_time'];
         }
 
         $venue->update($data);
 
         $message = 'Profil venue berhasil diperbarui.';
         if (\App\Services\MediaStorage::$lastError) {
-            $message .= ' Catatan: foto disimpan di server lokal, bukan Cloudinary — '
+            $message .= ' Catatan: foto disimpan di server lokal, bukan Cloudinary â€” '
                 . \App\Services\MediaStorage::$lastError
                 . ' Buka menu "Cek Cloudinary" untuk melihat detail.';
         }
@@ -1914,7 +1959,8 @@ class AdminController extends Controller
         if ($statusFilter !== '') {
             $statusMap = [
                 'menunggu' => ['menunggu', 'pending', 'menunggu pembayaran'],
-                'menunggu-konfirmasi' => ['menunggu konfirmasi'],
+                'menunggu-konfirmasi' => ['menunggu konfirmasi', 'belum diverifikasi', 'belum di verifikasi'],
+                'belum-verifikasi' => ['menunggu konfirmasi', 'belum diverifikasi', 'belum di verifikasi'],
                 'lunas' => ['lunas', 'settlement', 'capture', 'success', 'paid', 'selesai', 'gratis'],
                 'gagal' => ['gagal', 'failed', 'deny', 'cancel', 'ditolak', 'dibatalkan', 'kedaluwarsa', 'expired'],
             ];
@@ -2215,6 +2261,12 @@ class AdminController extends Controller
                     $extension->save();
                 }
 
+                try {
+                    app(\App\Services\BookingExpiryService::class)->restoreVoucherForExtension((int) $extension->id);
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+
                 $booking->user?->notify(new ArenaUserNotification(
                     'Pengajuan Perpanjangan Ditolak',
                     'Pengajuan perpanjangan booking #' . $booking->id . ' ditolak oleh admin venue. Jadwal booking tidak berubah.',
@@ -2226,6 +2278,23 @@ class AdminController extends Controller
             } else {
                 $booking->status = 'Ditolak';
                 $booking->save();
+
+                try {
+                    app(\App\Services\PromoService::class)->releaseForBooking($booking);
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+                try {
+                    app(\App\Services\BookingExpiryService::class)->restoreVoucherForBooking((int) $booking->id);
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+                try {
+                    \App\Models\BookingSlot::where('booking_id', $booking->id)->delete();
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+
                 $booking->user?->notify(new ArenaUserNotification(
                     'Pembayaran Tunai Ditolak',
                     'Pengajuan/pembayaran tunai untuk booking #' . $booking->id . ' ditolak oleh admin venue.',
@@ -2236,6 +2305,15 @@ class AdminController extends Controller
                 ));
             }
         }, 3);
+
+        \App\Services\AuditLogService::record(
+            (int) $request->session()->get('admin_user_id'),
+            (string) $request->session()->get('admin_role'),
+            $isExtension ? 'extension_payment.rejected' : 'booking_payment.rejected',
+            \App\Models\Payment::class,
+            $payment->id,
+            ['booking_id' => $payment->booking_id, 'extension_id' => $payment->booking_extension_id]
+        );
 
         return back()->with(
             'success',
@@ -2614,6 +2692,24 @@ class AdminController extends Controller
             return back()->withInput()->with('error', 'Perpanjangan melewati jam operasional venue.');
         }
 
+        if (\Illuminate\Support\Facades\Schema::hasTable('venue_schedule_blocks')) {
+            $blocked = \App\Models\VenueScheduleBlock::whereDate('block_date', $bookingDate)
+                ->where(function ($q) use ($booking, $lapangan) {
+                    $q->where('lapangan_id', $booking->lapangan_id);
+                    if ($lapangan->venue_id) {
+                        $q->orWhere(function ($vq) use ($lapangan) {
+                            $vq->where('venue_id', $lapangan->venue_id)->whereNull('lapangan_id');
+                        });
+                    }
+                })
+                ->where('start_time', '<', $newEnd)
+                ->where('end_time', '>', $previousEnd)
+                ->exists();
+            if ($blocked) {
+                return back()->withInput()->with('error', 'Perpanjangan bentrok dengan jadwal yang diblokir pengelola venue.');
+            }
+        }
+
         $slotItems = [];
         $cursor = strtotime($previousEnd);
         for ($i = 0; $i < (int) $data['hours']; $i++) {
@@ -2806,3 +2902,4 @@ class AdminController extends Controller
         return view('admin.logout-success', $this->layoutData($request));
     }
 }
+

@@ -865,7 +865,7 @@
 
                 <div class="eyebrow">
                     <span class="dot"></span>
-                    ARENASPORTS · BOOKING OLAHRAGA
+                    ARENASPORTS - BOOKING OLAHRAGA
                 </div>
 
                 <h1>
@@ -944,18 +944,7 @@
         </section>
 
         @php
-            $featuredVenues = collect();
-            foreach (($promos ?? collect()) as $promo) {
-                foreach (($promo->venues ?? collect()) as $venue) {
-                    $featuredVenues->push($venue);
-                }
-                if ($promo->venue) {
-                    $featuredVenues->push($promo->venue);
-                }
-            }
-            $featuredVenues = $featuredVenues->unique('id')->take(3)->values();
-            $featuredPromoSummaries = app(\App\Services\PromoService::class)
-                ->promoSummariesForVenues($featuredVenues->pluck('id')->all());
+            $featuredVenues = collect($recommendedVenues ?? []);
             $highlightPromo = ($promos ?? collect())->first();
         @endphp
 

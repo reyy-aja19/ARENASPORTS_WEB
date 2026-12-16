@@ -8,7 +8,7 @@
     $isOperating = $venue->is_operating;
     $venueSports = collect($venue->sports ?? [])->filter()->values();
     $venueSportsText = $venueSports->isNotEmpty() ? $venueSports->implode(', ') : 'Belum ditentukan';
-    $venueBadge = $venueSports->isNotEmpty() ? $venueSports->implode(' • ') : 'Venue Olahraga';
+    $venueBadge = $venueSports->isNotEmpty() ? $venueSports->implode(' - ') : 'Venue Olahraga';
     $venueFacilities = collect($venue->facilities ?? [])->filter()->values();
     $ratedCourts = $courts->filter(fn ($court) => !is_null($court->reviews_avg_rating));
     $venueRating = $ratedCourts->isNotEmpty() ? round((float) $ratedCourts->avg('reviews_avg_rating'), 1) : null;
@@ -326,6 +326,29 @@
                 </div>
             </section>
 
+            @if(($promos ?? collect())->isNotEmpty())
+                @once
+                    @include('user.partials.promo-styles')
+                @endonce
+                <section class="vdp-section" id="promo-venue">
+                    <div class="vdp-section-head">
+                        <div>
+                            <span class="vdp-kicker">Promo Aktif</span>
+                            <h2 class="vdp-section-title">Promo di Venue Ini</h2>
+                            <p class="vdp-section-sub">Gunakan promo sebelum booking agar lebih hemat.</p>
+                        </div>
+                        <a class="promo-section-link" href="{{ route('promos.index', ['venue_id' => $venue->id]) }}" style="white-space:nowrap">
+                            Lihat semua promo venue ini <i class="fa-solid fa-arrow-right"></i>
+                        </a>
+                    </div>
+                    <div class="promo-cards">
+                        @foreach($promos as $promo)
+                            @include('user.partials.promo-card', ['promo' => $promo])
+                        @endforeach
+                    </div>
+                </section>
+            @endif
+
             @if(count($gallery) > 0)
                 <section class="vdp-section">
                     <div class="vdp-section-head">
@@ -468,23 +491,7 @@
         </aside>
     </div>
 
-    @include('user.partials.promo-styles')
-    @if(isset($promos) && $promos->isNotEmpty())
-        <section class="promo-section-wrap" style="padding-left:0;padding-right:0;">
-            <div class="promo-section-head">
-                <div>
-                    <h2>Promo Tersedia</h2>
-                    <p>Gunakan promo ini saat booking lapangan di {{ $venue->name }}.</p>
-                </div>
-                <a href="{{ route('promos.index') }}">Semua promo <i class="fa-solid fa-arrow-right"></i></a>
-            </div>
-            <div class="promo-cards">
-                @foreach($promos as $promo)
-                    @include('user.partials.promo-card', ['promo' => $promo])
-                @endforeach
-            </div>
-        </section>
-    @endif
+
 </div>
 
 <div id="vdp-lightbox" role="dialog" aria-modal="true" aria-label="Foto venue" aria-hidden="true">

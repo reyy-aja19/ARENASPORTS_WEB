@@ -247,7 +247,7 @@
 @endif
 
 <div class="stats-grid">
-    <div class="stat-card"><div class="label">Pendapatan Kotor (Paid)</div><div class="value">Rp {{ number_format($gross,0,',','.') }}</div></div>
+    <div class="stat-card"><div class="label">Pendapatan Kotor (Paid)</div><div class="value">Rp {{ number_format($gross,0,',','.') }}</div>@if(($platformSubsidy ?? 0) > 0)<div style="margin-top:6px;font-size:12px;color:#64748b">Termasuk subsidi promo/voucher platform: Rp {{ number_format($platformSubsidy,0,',','.') }}</div>@endif</div>
     <div class="stat-card"><div class="label">Pendapatan Bersih (setelah komisi {{ rtrim(rtrim(number_format($commissionPercent,2,'.',''), '0'), '.') }}%)</div><div class="value">Rp {{ number_format($netIncome,0,',','.') }}</div></div>
     <div class="stat-card"><div class="label">Saldo Dapat Ditarik</div><div class="value" style="color:#15803d">Rp {{ number_format($balance,0,',','.') }}</div></div>
 </div>
@@ -353,6 +353,7 @@
     <div style="padding:14px 16px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:12px;margin-bottom:16px">
         <div style="font-size:12px;color:#166534;font-weight:700">TOTAL PENDAPATAN SESUAI FILTER</div>
         <div style="font-size:24px;font-weight:800;color:#15803d">Rp {{ number_format($filteredGross,0,',','.') }}</div>
+        @if(($filteredPlatformSubsidy ?? 0) > 0)<div style="margin-top:4px;font-size:12px;color:#64748b">Termasuk subsidi platform: Rp {{ number_format($filteredPlatformSubsidy,0,',','.') }}</div>@endif
     </div>
     <div style="overflow-x:auto">
         <table class="marketplace-table">

@@ -483,7 +483,7 @@
                         <h3>{{ $event->title }}</h3>
                         <div class="omx-meta">
                             <span><i class="fa-solid fa-location-dot"></i><span>{{ $venueName }}<br><small style="color:#7b8a83">{{ $venueAddress }}</small></span></span>
-                            <span><i class="fa-regular fa-calendar"></i><span>{{ $event->tanggal?->translatedFormat('d M Y') ?? '-' }}{{ $event->start_time ? ' • '.substr($event->start_time,0,5).' WIB' : '' }}</span></span>
+                            <span><i class="fa-regular fa-calendar"></i><span>{{ $event->tanggal?->translatedFormat('d M Y') ?? '-' }}{{ $event->start_time ? ' - '.substr($event->start_time,0,5).' WIB' : '' }}</span></span>
                             <span><i class="fa-solid fa-users"></i><span>{{ $regCount }}/{{ $quota }} {{ $event->quota_unit }} terdaftar</span></span>
                         </div>
                         @if($event->prize)
@@ -571,7 +571,7 @@ document.addEventListener('DOMContentLoaded', function () {
         bookingTotal = Number(data.total || 0);
         const set = (id, value) => { const el = document.getElementById(id); if (el) el.textContent = value || '-'; };
         set('previewVenue', data.venue); set('previewField', data.field); set('previewSport', data.sport);
-        set('previewSchedule', (data.date || '-') + ' • ' + (data.time || '-')); set('previewTotal', formatRupiah(bookingTotal)); set('previewAddress', data.address);
+        set('previewSchedule', (data.date || '-') + ' - ' + (data.time || '-')); set('previewTotal', formatRupiah(bookingTotal)); set('previewAddress', data.address);
         updateSuggestion();
     }
     function updateSuggestion() {

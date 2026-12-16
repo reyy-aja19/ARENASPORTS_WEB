@@ -7,7 +7,7 @@
         <h2>{{ $venue->name }}</h2>
         <p style="margin:5px 0 0;color:#5d7266;font-size:13px;">
             {{ $venue->address ?: 'Alamat belum diisi' }}
-            @if($venue->owner) • Owner: {{ $venue->owner->name }} @endif
+            @if($venue->owner) - Owner: {{ $venue->owner->name }} @endif
         </p>
     </div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;">

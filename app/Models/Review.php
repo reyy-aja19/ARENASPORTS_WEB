@@ -12,6 +12,7 @@ class Review extends Model
     protected $fillable = [
         'user_id',
         'lapangan_id',
+        'booking_id',
         'rating',
         'message',
         'reply_message',

@@ -29,6 +29,69 @@ class MarketplaceController extends Controller
     /**
      * Mengambil user admin yang sedang login.
      */
+    public function storeScheduleBlock(Request $request)
+    {
+        $user = $this->user($request);
+        $venue = $this->venue($user);
+
+        $data = $request->validate([
+            'lapangan_id' => ['nullable', 'integer'],
+            'block_date' => ['required', 'date', 'after_or_equal:today'],
+            'start_time' => ['required', 'date_format:H:i'],
+            'end_time' => ['required', 'date_format:H:i', 'after:start_time'],
+            'reason' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $lapanganId = $data['lapangan_id'] ?? null;
+        if ($lapanganId) {
+            $ownsCourt = \App\Models\Lapangan::where('id', $lapanganId)->where('venue_id', $venue->id)->exists();
+            abort_unless($ownsCourt, 403, 'Lapangan tidak milik venue ini.');
+        }
+
+        $conflictBooking = Booking::whereDate('booking_date', $data['block_date'])
+            ->whereIn('status', ['Menunggu', 'DP', 'Lunas'])
+            ->whereHas('lapangan', function ($q) use ($venue, $lapanganId) {
+                $q->where('venue_id', $venue->id);
+                if ($lapanganId) $q->where('id', $lapanganId);
+            })
+            ->where('start_time', '<', $data['end_time'])
+            ->where('end_time', '>', $data['start_time'])
+            ->exists();
+
+        if ($conflictBooking) {
+            return back()->with('error', 'Tidak bisa memblokir jadwal karena sudah ada booking aktif/pending pada rentang waktu tersebut.');
+        }
+
+        $block = \App\Models\VenueScheduleBlock::create([
+            'venue_id' => $venue->id,
+            'lapangan_id' => $lapanganId,
+            'block_date' => $data['block_date'],
+            'start_time' => $data['start_time'],
+            'end_time' => $data['end_time'],
+            'reason' => $data['reason'] ?? null,
+            'created_by' => $user->id,
+        ]);
+
+        \App\Services\AuditLogService::record((int) $user->id, (string) $user->role, 'schedule_block.created', \App\Models\VenueScheduleBlock::class, $block->id, ['venue_id' => $venue->id, 'lapangan_id' => $lapanganId, 'date' => $data['block_date']]);
+
+        return back()->with('success', 'Jadwal berhasil diblokir.');
+    }
+
+    public function destroyScheduleBlock(Request $request, \App\Models\VenueScheduleBlock $block)
+    {
+        $user = $this->user($request);
+        $venue = $this->venue($user);
+        abort_unless((int) $block->venue_id === (int) $venue->id, 403);
+
+        $blockId = $block->id;
+        $meta = ['venue_id' => $block->venue_id, 'lapangan_id' => $block->lapangan_id, 'date' => optional($block->block_date)->format('Y-m-d')];
+        $block->delete();
+
+        \App\Services\AuditLogService::record((int) $user->id, (string) $user->role, 'schedule_block.deleted', \App\Models\VenueScheduleBlock::class, $blockId, $meta);
+
+        return back()->with('success', 'Blokir jadwal berhasil dihapus.');
+    }
+
     private function user(Request $request): User
     {
         return User::findOrFail(
@@ -280,6 +343,20 @@ class MarketplaceController extends Controller
     public function promosIndex(Request $request)
     {
         $query = app(PromoService::class)->publicActiveQuery();
+        $venueFilter = null;
+
+        if ($request->filled('venue_id')) {
+            $venueFilter = Venue::where('status', 'Aktif')->find((int) $request->query('venue_id'));
+            if ($venueFilter) {
+                $venueId = (int) $venueFilter->id;
+                $query->where(function ($q) use ($venueId) {
+                    $q->where('venue_id', $venueId)
+                      ->orWhere(function ($g) use ($venueId) {
+                          $g->whereNull('venue_id')->whereHas('venues', fn ($vq) => $vq->where('venues.id', $venueId));
+                      });
+                });
+            }
+        }
 
         if ($request->filled('q')) {
             $term = trim((string) $request->query('q'));
@@ -293,7 +370,7 @@ class MarketplaceController extends Controller
             app(PromoService::class)->recordStat($promo, 'impressions');
         }
 
-        return view('user.promos', compact('promos'));
+        return view('user.promos', compact('promos', 'venueFilter'));
     }
 
     /**
@@ -414,8 +491,19 @@ class MarketplaceController extends Controller
             $venue = $this->venue($user, $venueId);
         }
         $venues = $user->venues()->orderBy('name')->get();
+        $scheduleBlocks = $venue
+            ? \App\Models\VenueScheduleBlock::with('lapangan')
+                ->where('venue_id', $venue->id)
+                ->orderByDesc('block_date')
+                ->orderBy('start_time')
+                ->limit(50)
+                ->get()
+            : collect();
+        $courts = $venue
+            ? $venue->lapangans()->orderBy('nama')->get(['id', 'nama'])
+            : collect();
 
-        return view('admin.venue-profile', compact('venue', 'venues', 'user', 'adminUser'));
+        return view('admin.venue-profile', compact('venue', 'venues', 'user', 'adminUser', 'scheduleBlocks', 'courts'));
     }
 
     /**
@@ -518,6 +606,8 @@ class MarketplaceController extends Controller
         }
 
         $venue->update($data);
+
+        \App\Services\AuditLogService::record((int) $user->id, (string) $user->role, 'venue.updated', Venue::class, $venue->id, ['venue_id' => $venue->id]);
 
         $message = 'Profil venue berhasil diperbarui.';
 
@@ -1217,7 +1307,12 @@ SVG;
                     'status' => 'Aktif',
                 ]);
             }
-            if ($user->role === 'user') $user->update(['role' => 'venue_admin']);
+            if ($user->role === 'user') {
+                $user->update(['role' => 'venue_admin']);
+
+                // Kebijakan role: token mobile lama tidak boleh tetap memberi akses user.
+                \App\Models\ApiToken::where('user_id', $user->id)->delete();
+            }
             $lockedApplication->update([
                 'status' => 'approved',
                 'admin_note' => $data['admin_note'] ?? null,
@@ -1230,6 +1325,16 @@ SVG;
                 'to_status' => 'approved',
                 'note' => $data['admin_note'] ?? 'Pengajuan disetujui.',
             ]);
+
+            \App\Services\AuditLogService::record(
+                (int) $request->session()->get('admin_user_id'),
+                (string) $request->session()->get('admin_role'),
+                'venue_application.approved',
+                VenueApplication::class,
+                $lockedApplication->id,
+                ['user_id' => $user->id, 'venue_id' => $existingVenue?->id]
+            );
+
             $user->notify(new ArenaUserNotification('Pengajuan Venue Disetujui', 'Pengajuan venue kamu telah disetujui. Akses Admin Venue sekarang aktif.', '/admin/dashboard', 'venue_application', true, ['reference_id' => (string) $lockedApplication->id, 'venue_application_id' => (string) $lockedApplication->id, 'action' => 'venue_application_approved']));
         }, 3);
 
@@ -1248,6 +1353,7 @@ SVG;
             $old = $locked->status;
             $locked->update(['status' => 'revision', 'admin_note' => $data['admin_note'], 'reviewed_by' => $request->session()->get('admin_user_id'), 'reviewed_at' => now()]);
             $locked->histories()->create(['actor_id' => $request->session()->get('admin_user_id'), 'from_status' => $old, 'to_status' => 'revision', 'note' => $data['admin_note']]);
+            \App\Services\AuditLogService::record((int) $request->session()->get('admin_user_id'), (string) $request->session()->get('admin_role'), 'venue_application.revision_requested', VenueApplication::class, $locked->id, ['user_id' => $locked->user_id]);
             $locked->user?->notify(new ArenaUserNotification('Pengajuan Venue Perlu Revisi', $data['admin_note'], route('user.venue-application', [], false), 'venue_application', true, ['reference_id' => (string) $locked->id, 'venue_application_id' => (string) $locked->id, 'action' => 'venue_application_revision']));
         }, 3);
         return back()->with('success', 'Permintaan revisi berhasil dikirim kepada pemohon.');
@@ -1265,6 +1371,7 @@ SVG;
             $old = $locked->status;
             $locked->update(['status' => 'rejected', 'admin_note' => $data['admin_note'], 'reviewed_by' => $request->session()->get('admin_user_id'), 'reviewed_at' => now()]);
             $locked->histories()->create(['actor_id' => $request->session()->get('admin_user_id'), 'from_status' => $old, 'to_status' => 'rejected', 'note' => $data['admin_note']]);
+            \App\Services\AuditLogService::record((int) $request->session()->get('admin_user_id'), (string) $request->session()->get('admin_role'), 'venue_application.rejected', VenueApplication::class, $locked->id, ['user_id' => $locked->user_id]);
             $locked->user?->notify(new ArenaUserNotification('Pengajuan Venue Ditolak', $data['admin_note'], route('user.venue-application', [], false), 'venue_application', true, ['reference_id' => (string) $locked->id, 'venue_application_id' => (string) $locked->id, 'action' => 'venue_application_rejected']));
         }, 3);
         return back()->with('success', 'Pengajuan ditolak dan alasan telah dikirim kepada pemohon.');
@@ -1424,12 +1531,20 @@ SVG;
         $balance = $venue ? $this->balance($venue) : 0;
 
         $paidPaymentsQuery = $venue ? Payment::query()
-            ->whereIn('status', $this->paidStatuses())
+            ->whereIn('payments.status', $this->paidStatuses())
             ->whereHas('booking.lapangan', function ($query) use ($venue) {
                 $query->where('venue_id', $venue->id);
             }) : null;
 
-        $gross = $venue ? (int) (clone $paidPaymentsQuery)->sum('amount') : 0;
+        $grossPaidAmount = $venue ? (int) (clone $paidPaymentsQuery)->sum('payments.amount') : 0;
+        $platformSubsidy = 0;
+        if ($venue && \Illuminate\Support\Facades\Schema::hasColumn('bookings', 'platform_discount_amount')) {
+            $platformSubsidy = (int) (clone $paidPaymentsQuery)
+                ->whereNull('payments.booking_extension_id')
+                ->join('bookings', 'bookings.id', '=', 'payments.booking_id')
+                ->sum('bookings.platform_discount_amount');
+        }
+        $gross = $grossPaidAmount + $platformSubsidy;
         $commissionPercent = max(0, min(100, (float) config('arenasports.venue_commission_percent', 10)));
         $netIncome = $venue ? (int) floor($gross * (100 - $commissionPercent) / 100) : 0;
         $reservedWithdrawals = $venue ? (int) $venue->withdrawals()->whereIn('status', ['Menunggu', 'Diproses', 'Dibayar'])->sum('amount') : 0;
@@ -1470,7 +1585,15 @@ SVG;
             $historyQuery->where('method', $method);
         }
 
-        $filteredGross = $venue ? (int) (clone $historyQuery)->sum('amount') : 0;
+        $filteredPaidAmount = $venue ? (int) (clone $historyQuery)->sum('payments.amount') : 0;
+        $filteredPlatformSubsidy = 0;
+        if ($venue && \Illuminate\Support\Facades\Schema::hasColumn('bookings', 'platform_discount_amount')) {
+            $filteredPlatformSubsidy = (int) (clone $historyQuery)
+                ->whereNull('payments.booking_extension_id')
+                ->join('bookings', 'bookings.id', '=', 'payments.booking_id')
+                ->sum('bookings.platform_discount_amount');
+        }
+        $filteredGross = $filteredPaidAmount + $filteredPlatformSubsidy;
         $incomeHistory = $venue
             ? $historyQuery->paginate(10)->withQueryString()
             : new \Illuminate\Pagination\LengthAwarePaginator(
@@ -1507,6 +1630,8 @@ SVG;
                 'withdrawals',
                 'incomeHistory',
                 'filteredGross',
+                'platformSubsidy',
+                'filteredPlatformSubsidy',
                 'paymentMethods',
                 'from',
                 'to',

@@ -7,7 +7,7 @@
         <h2>Lapangan - {{ $venue->name }}</h2>
         <p style="margin:5px 0 0;color:#5d7266;font-size:13px;">
             {{ $venue->address ?: 'Alamat belum diisi' }}
-            @if($venue->owner) • Owner: {{ $venue->owner->name }} @endif
+            @if($venue->owner) - Owner: {{ $venue->owner->name }} @endif
         </p>
     </div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;">
@@ -55,7 +55,7 @@
                         <td>
                             {{ $court->jenis }}
                             @if($court->area_type)
-                                <div style="font-size:11px;color:#718078;">{{ $court->area_type }}{{ $court->floor_type ? ' • ' . $court->floor_type : '' }}</div>
+                                <div style="font-size:11px;color:#718078;">{{ $court->area_type }}{{ $court->floor_type ? ' - ' . $court->floor_type : '' }}</div>
                             @endif
                         </td>
                         <td>Rp {{ number_format((float) $court->min_price, 0, ',', '.') }}</td>

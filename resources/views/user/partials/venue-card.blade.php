@@ -100,7 +100,7 @@
             <div class="vc-ph"><i class="fa-solid fa-building-circle-check"></i><span>Foto venue belum tersedia</span></div>
         @endif
         @if($promoBadge)
-            <span class="vc-promo" title="Promo aktif: {{ $promoBadge }}"><i class="fa-solid fa-tags"></i><span>PROMO · {{ $promoBadge }}</span></span>
+            <span class="vc-promo" title="Promo aktif: {{ $promoBadge }}"><i class="fa-solid fa-tags"></i><span>PROMO - {{ $promoBadge }}</span></span>
         @endif
     </a>
 

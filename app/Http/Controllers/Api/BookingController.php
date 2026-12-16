@@ -162,9 +162,17 @@ class BookingController extends BaseApiController
                 ]);
             }
 
-            $totalPrice = (int) app(\App\Services\CourtPricingService::class)
-                ->quote($lapangan, $data['booking_date'], $data['start_time'], (int) $data['hours'])['total'];
+            $quoteResult = app(\App\Services\CourtPricingService::class)
+                ->quote($lapangan, $data['booking_date'], $data['start_time'], (int) $data['hours']);
+            $totalPrice = (int) ($quoteResult['total'] ?? 0);
             $originalTotal = $totalPrice;
+
+            $hasInvalidPrice = collect($quoteResult['items'] ?? [])->contains(fn ($item) => (int) ($item['price'] ?? 0) <= 0);
+            if ($totalPrice <= 0 || $hasInvalidPrice) {
+                throw ValidationException::withMessages([
+                    'lapangan_id' => 'Harga lapangan belum tersedia. Booking belum dapat diproses.',
+                ]);
+            }
             $discountAmount = 0;
             $bonusHours = 0;
             $bonusSlots = [];
@@ -253,6 +261,27 @@ class BookingController extends BaseApiController
             $status = $isFreePaid ? 'Lunas' : 'Menunggu';
             $paymentStatus = $isFreePaid ? 'Lunas' : 'Menunggu';
 
+            $discountSource = null;
+            $venueDiscountAmount = 0;
+            $platformDiscountAmount = 0;
+            if ($appliedPromo && $discountAmount > 0) {
+                $discountSource = $appliedPromo->venue_id ? 'venue_promo' : 'platform_promo';
+                if ($discountSource === 'platform_promo') {
+                    $platformDiscountAmount = $discountAmount;
+                } else {
+                    $venueDiscountAmount = $discountAmount;
+                }
+            } elseif ($appliedVoucher && $discountAmount > 0) {
+                $reward = $appliedVoucher->reward;
+                $isPlatformVoucher = ! ((int) ($appliedVoucher->venue_id ?? $reward?->venue_id ?? 0) > 0);
+                $discountSource = $isPlatformVoucher ? 'platform_voucher' : 'venue_voucher';
+                if ($isPlatformVoucher) {
+                    $platformDiscountAmount = $discountAmount;
+                } else {
+                    $venueDiscountAmount = $discountAmount;
+                }
+            }
+
             $booking = Booking::create([
                 'user_id' => $user->id,
                 'lapangan_id' => $lapangan->id,
@@ -265,6 +294,9 @@ class BookingController extends BaseApiController
                 'bonus_hours' => $bonusHours,
                 'original_price' => $originalTotal,
                 'discount_amount' => $discountAmount,
+                'discount_source' => $discountSource,
+                'venue_discount_amount' => $venueDiscountAmount,
+                'platform_discount_amount' => $platformDiscountAmount,
                 'total_price' => $totalPrice,
                 'status' => $status,
             ]);
@@ -400,50 +432,70 @@ class BookingController extends BaseApiController
         $user = $this->currentUser($request);
         $this->authorizeOwner($request, $booking);
 
-        // Mirror the effective status logic from BaseApiController::bookingPayload.
-        $effectiveStatus = $booking->status;
-        if (! in_array($effectiveStatus, ['Dibatalkan', 'Selesai'], true)) {
-            $end = Carbon::parse(
-                $booking->booking_date?->toDateString().' '.substr((string) $booking->end_time, 0, 5)
-            );
-            if ($end->isPast()) {
-                $effectiveStatus = 'Selesai';
+        $booking = DB::transaction(function () use ($booking, $user) {
+            $locked = Booking::whereKey($booking->id)->lockForUpdate()->firstOrFail();
+            $locked->loadMissing('payment', 'payments', 'lapangan.venue.owner');
+
+            $effectiveStatus = $locked->status;
+            if (! in_array($effectiveStatus, ['Dibatalkan', 'Selesai'], true)) {
+                $end = Carbon::parse(
+                    $locked->booking_date?->toDateString().' '.substr((string) $locked->end_time, 0, 5)
+                );
+                if ($end->isPast()) {
+                    $effectiveStatus = 'Selesai';
+                }
             }
-        }
 
-        if (! in_array($effectiveStatus, ['Menunggu', 'DP'], true)) {
-            return $this->fail('Booking ini tidak bisa dibatalkan pada saat ini.', 422);
-        }
+            $alreadyPaid = Payment::where('booking_id', $locked->id)
+                ->whereNull('booking_extension_id')
+                ->whereIn(DB::raw('LOWER(status)'), ['lunas', 'selesai', 'settlement', 'capture', 'success'])
+                ->exists();
 
-        $booking->loadMissing('lapangan.venue.owner');
-        $booking->update(['status' => 'Dibatalkan']);
+            $bookingStart = Carbon::parse($locked->booking_date?->toDateString().' '.substr((string) $locked->start_time, 0, 5));
 
-        app(PromoService::class)->releaseForBooking($booking);
+            if ($alreadyPaid || $locked->is_paid || ! in_array($effectiveStatus, ['Menunggu'], true) || now()->greaterThanOrEqualTo($bookingStart)) {
+                throw ValidationException::withMessages([
+                    'booking' => 'Booking ini tidak bisa dibatalkan. Pembayaran yang sudah masuk tidak dapat refund.',
+                ]);
+            }
 
-        try {
-            $user->notify(new ArenaUserNotification(
-                'Booking Dibatalkan',
-                'Booking lapangan '.($booking->lapangan?->nama ?? '').' pada '.optional($booking->booking_date)->format('d M Y').' berhasil dibatalkan.',
-                route('user.bookings', [], false),
-                'booking',
-                false,
-                ['reference_id' => (string) $booking->id, 'booking_id' => (string) $booking->id, 'action' => 'booking_cancelled']
-            ));
+            $locked->update(['status' => 'Dibatalkan']);
 
-            $venueOwner = $booking->lapangan?->venue?->owner ?? User::find($booking->lapangan?->owner_admin_id ?? 0);
-            if ($venueOwner && (int) $venueOwner->id !== (int) $user->id) {
-                $venueOwner->notify(new ArenaUserNotification(
-                    'Booking Dibatalkan User',
-                    'Booking #'.$booking->id.' lapangan '.($booking->lapangan?->nama ?? '-').' dibatalkan oleh user.',
-                    route('admin.bookings', [], false),
+            Payment::where('booking_id', $locked->id)
+                ->whereNull('booking_extension_id')
+                ->whereNotIn(DB::raw('LOWER(status)'), ['lunas', 'selesai', 'settlement', 'capture', 'success'])
+                ->update(['status' => 'Gagal']);
+
+            app(\App\Services\BookingExpiryService::class)->restoreVoucherForBooking((int) $locked->id);
+            app(PromoService::class)->releaseForBooking($locked);
+
+            try {
+                $user->notify(new ArenaUserNotification(
+                    'Booking Dibatalkan',
+                    'Booking lapangan '.($locked->lapangan?->nama ?? '').' pada '.optional($locked->booking_date)->format('d M Y').' berhasil dibatalkan.',
+                    route('user.bookings', [], false),
                     'booking',
                     false,
-                    ['reference_id' => (string) $booking->id, 'booking_id' => (string) $booking->id]
+                    ['reference_id' => (string) $locked->id, 'booking_id' => (string) $locked->id, 'action' => 'booking_cancelled']
                 ));
+
+                $venueOwner = $locked->lapangan?->venue?->owner ?? User::find($locked->lapangan?->owner_admin_id ?? 0);
+                if ($venueOwner && (int) $venueOwner->id !== (int) $user->id) {
+                    $venueOwner->notify(new ArenaUserNotification(
+                        'Booking Dibatalkan User',
+                        'Booking #'.$locked->id.' lapangan '.($locked->lapangan?->nama ?? '-').' dibatalkan oleh user.',
+                        route('admin.bookings', [], false),
+                        'booking',
+                        false,
+                        ['reference_id' => (string) $locked->id, 'booking_id' => (string) $locked->id, 'action' => 'booking_cancelled_admin']
+                    ));
+                }
+            } catch (\Throwable $e) {
+                report($e);
             }
-        } catch (\Throwable $e) {
-            report($e);
-        }
+
+            return $locked->fresh();
+        });
 
         return $this->ok([
             'booking' => $this->bookingPayload($booking, true),
@@ -470,9 +522,16 @@ class BookingController extends BaseApiController
     public function review(Request $request, Booking $booking)
     {
         $this->authorizeOwner($request, $booking);
+        $booking->loadMissing('payment');
 
-        if (! in_array($booking->status, ['Lunas', 'Selesai'], true)) {
-            return $this->fail('Review hanya dapat diberikan untuk booking yang selesai.', 403);
+        $status = strtolower((string) $booking->status);
+        $paymentStatus = strtolower((string) ($booking->payment?->status ?? ''));
+        $isPaid = $this->paymentIsPaid($booking->payment, $booking) || in_array($paymentStatus, ['lunas', 'settlement', 'capture', 'success', 'selesai'], true) || $status === 'lunas';
+        $isValidStatus = in_array($status, ['lunas', 'selesai'], true);
+        $bookingEnd = Carbon::parse($booking->booking_date?->toDateString() . ' ' . substr((string) $booking->end_time, 0, 5));
+
+        if (! $isPaid || ! $isValidStatus || $bookingEnd->isFuture()) {
+            return $this->fail('Review hanya bisa diberikan setelah pembayaran lunas dan waktu bermain selesai.', 422);
         }
 
         $data = $request->validate([
@@ -480,13 +539,44 @@ class BookingController extends BaseApiController
             'message' => ['required', 'string', 'max:1500'],
         ]);
 
-        Review::updateOrCreate(
-            [
+        $hasBookingIdColumn = \Illuminate\Support\Facades\Schema::hasColumn('reviews', 'booking_id');
+
+        if ($hasBookingIdColumn) {
+            if (Review::where('booking_id', $booking->id)->exists()) {
+                return $this->fail('Booking ini sudah pernah direview.', 422);
+            }
+
+            Review::create([
+                'booking_id' => $booking->id,
                 'user_id' => $request->user()->id,
                 'lapangan_id' => $booking->lapangan_id,
-            ],
-            $data
-        );
+                'rating' => $data['rating'],
+                'message' => $data['message'],
+            ]);
+        } else {
+            $existing = Review::where('user_id', $request->user()->id)
+                ->where('lapangan_id', $booking->lapangan_id)
+                ->first();
+
+            if ($existing) {
+                return $this->fail('Anda sudah memberikan review untuk lapangan ini.', 422);
+            }
+
+            Review::create([
+                'user_id' => $request->user()->id,
+                'lapangan_id' => $booking->lapangan_id,
+                'rating' => $data['rating'],
+                'message' => $data['message'],
+            ]);
+        }
+
+        $averageRating = Review::where('lapangan_id', $booking->lapangan_id)
+            ->where('is_visible', true)
+            ->avg('rating');
+
+        \App\Models\Lapangan::whereKey($booking->lapangan_id)->update([
+            'rating' => round((float) ($averageRating ?? 0), 2),
+        ]);
 
         return $this->ok(null, 'Review berhasil dikirim.');
     }
@@ -499,10 +589,20 @@ class BookingController extends BaseApiController
 
         $data = $request->validate([
             'hours' => ['required', 'integer', 'min:1', 'max:8'],
+            'payment_method' => ['nullable', Rule::in(['Midtrans', 'Tunai', 'Cash', 'midtrans', 'tunai', 'cash'])],
             'playtime_voucher_id' => ['nullable', 'integer', 'exists:redemptions,id'],
         ]);
 
-        $extension = DB::transaction(function () use ($booking, $user, $data) {
+        $voucherId = $data['playtime_voucher_id'] ?? null;
+        $requestedMethod = strtolower((string) ($data['payment_method'] ?? 'midtrans'));
+        $paymentMethod = $voucherId ? 'Voucher' : ($requestedMethod === 'cash' ? 'Tunai' : 'Midtrans');
+        if (!$voucherId && !in_array($paymentMethod, ['Midtrans', 'Tunai'], true)) {
+            throw ValidationException::withMessages([
+                'payment_method' => 'Metode pembayaran perpanjangan hanya Midtrans atau Tunai.',
+            ]);
+        }
+
+        $extension = DB::transaction(function () use ($booking, $user, $data, $paymentMethod, $voucherId) {
             $lapangan = Lapangan::whereKey($booking->lapangan_id)->lockForUpdate()->firstOrFail();
             $locked = Booking::whereKey($booking->id)->lockForUpdate()->firstOrFail();
 
@@ -512,7 +612,14 @@ class BookingController extends BaseApiController
                 ]);
             }
 
-            $bookingStart = Carbon::parse($locked->booking_date->toDateString() . ' ' . substr((string) $locked->start_time, 0, 5));
+            $bookingDate = $locked->booking_date->toDateString();
+            $bookingStart = Carbon::parse($bookingDate . ' ' . substr((string) $locked->start_time, 0, 5));
+            $bookingEnd = Carbon::parse($bookingDate . ' ' . substr((string) $locked->end_time, 0, 5));
+            if (now()->greaterThanOrEqualTo($bookingEnd)) {
+                throw ValidationException::withMessages([
+                    'hours' => 'Perpanjangan tidak bisa dilakukan karena waktu booking sudah selesai.',
+                ]);
+            }
             if (now()->greaterThanOrEqualTo($bookingStart)) {
                 throw ValidationException::withMessages([
                     'hours' => 'Perpanjangan hanya bisa dilakukan sebelum jadwal booking dimulai.',
@@ -545,32 +652,50 @@ class BookingController extends BaseApiController
                 ]);
             }
 
-            $bookingDate = $locked->booking_date->toDateString();
-
-            $overlap = Booking::where('lapangan_id', $locked->lapangan_id)
-                ->whereDate('booking_date', $bookingDate)
-                ->where('id', '!=', $locked->id)
-                ->whereIn('status', ['Menunggu', 'DP', 'Lunas'])
-                ->where('start_time', '<', $newEnd)
-                ->where('end_time', '>', $previousEnd)
-                ->exists();
-
-            if ($overlap) {
+            $lapangan->loadMissing('venue');
+            $pricing = app(\App\Services\CourtPricingService::class);
+            if (!$pricing->isOperatingDay($lapangan->venue, $bookingDate)) {
                 throw ValidationException::withMessages([
-                    'hours' => 'Jadwal perpanjangan berbenturan dengan booking lain.',
+                    'hours' => 'Venue tidak beroperasi pada tanggal booking tersebut.',
+                ]);
+            }
+            if (!$pricing->withinOperatingHours($lapangan->venue, $previousEnd, (int) $data['hours'])) {
+                throw ValidationException::withMessages([
+                    'hours' => 'Perpanjangan melewati jam operasional venue.',
                 ]);
             }
 
-            $amount = (int) app(\App\Services\CourtPricingService::class)
-                ->quote($lapangan, $bookingDate, $previousEnd, (int) $data['hours'])['total'];
-            $paymentMethod = 'Midtrans';
+            $slotItems = [];
+            $cursor = strtotime($previousEnd);
+            for ($i = 0; $i < (int) $data['hours']; $i++) {
+                $s = date('H:i', $cursor + ($i * 3600));
+                $e = date('H:i', $cursor + (($i + 1) * 3600));
+                $slotItems[] = ['start_time' => $s, 'end_time' => $e];
+            }
+
+            $conflict = $this->extensionSlotsConflict((int) $locked->lapangan_id, $bookingDate, $slotItems, (int) $locked->id);
+            if ($conflict) {
+                throw ValidationException::withMessages([
+                    'hours' => $conflict,
+                ]);
+            }
+
+            $quotedAmount = (int) $pricing->quote($lapangan, $bookingDate, $previousEnd, (int) $data['hours'])['total'];
+            if ($quotedAmount <= 0) {
+                throw ValidationException::withMessages([
+                    'hours' => 'Harga lapangan belum tersedia untuk jam perpanjangan ini.',
+                ]);
+            }
+            $amount = $quotedAmount;
             $extensionStatus = 'Menunggu';
-            $extensionNote = 'Perpanjangan diajukan oleh pengguna.';
+            $extensionNote = $paymentMethod === 'Tunai'
+                ? 'Perpanjangan diajukan oleh pengguna (Tunai, menunggu konfirmasi admin).'
+                : 'Perpanjangan diajukan oleh pengguna.';
             $appliedVoucher = null;
 
-            if (!empty($data['playtime_voucher_id'])) {
+            if (!empty($voucherId)) {
                 $appliedVoucher = Redemption::with('reward')
-                    ->whereKey($data['playtime_voucher_id'])
+                    ->whereKey($voucherId)
                     ->lockForUpdate()
                     ->first();
 
@@ -604,6 +729,15 @@ class BookingController extends BaseApiController
                 $extensionNote = 'Perpanjangan menggunakan voucher gratis jam bermain.';
             }
 
+            $extensionExpiredAt = null;
+            if ($extensionStatus !== 'Lunas') {
+                $extensionExpiredAt = now()->addMinutes(
+                    $paymentMethod === 'Tunai'
+                        ? (int) config('payments.cash_ttl_minutes', 30)
+                        : (int) config('payments.midtrans_ttl_minutes', 10)
+                );
+            }
+
             $extension = BookingExtension::create([
                 'booking_id' => $locked->id,
                 'user_id' => $user->id,
@@ -615,10 +749,14 @@ class BookingController extends BaseApiController
                 'payment_method' => $paymentMethod,
                 'status' => $extensionStatus,
                 'note' => $extensionNote,
+                'expired_at' => $extensionExpiredAt,
+                'processed_at' => $extensionStatus === 'Lunas' ? now() : null,
             ]);
 
-            $paymentStatus = $extensionStatus === 'Lunas' ? 'Lunas' : 'Menunggu';
-            $isCashExtension = in_array(strtolower((string) $paymentMethod), ['cash', 'tunai'], true);
+            $paymentStatus = $extensionStatus === 'Lunas'
+                ? 'Lunas'
+                : ($paymentMethod === 'Tunai' ? 'Menunggu Konfirmasi' : 'Menunggu');
+
             Payment::create([
                 'booking_id' => $locked->id,
                 'booking_extension_id' => $extension->id,
@@ -627,39 +765,49 @@ class BookingController extends BaseApiController
                 'amount' => $amount,
                 'status' => $paymentStatus,
                 'paid_at' => $paymentStatus === 'Lunas' ? now() : null,
-                'expired_at' => $paymentStatus === 'Lunas'
-                    ? null
-                    : now()->addMinutes($isCashExtension
-                        ? (int) config('payments.cash_ttl_minutes', 30)
-                        : (int) config('payments.midtrans_ttl_minutes', 10)),
+                'expired_at' => $extensionExpiredAt,
                 'transaction_id' => $paymentStatus === 'Lunas' ? 'VOUCHER-EXT-'.strtoupper(Str::random(8)) : null,
             ]);
 
-            if ($appliedVoucher) {
+            if ($appliedVoucher && $extensionStatus === 'Lunas') {
                 $appliedVoucher->update([
                     'used_at' => now(),
                     'used_on_booking_extension_id' => $extension->id,
+                    'discount_amount' => $quotedAmount,
                     'status' => 'Terpakai',
                 ]);
 
                 $locked->update([
                     'end_time' => $newEnd,
                     'hours' => (int) $locked->hours + (int) $extension->hours,
-                    'total_price' => (int) $locked->total_price + (int) $amount,
                 ]);
+
+                foreach ($slotItems as $slot) {
+                    \App\Models\BookingSlot::create([
+                        'booking_id' => $locked->id,
+                        'slot_date' => $bookingDate,
+                        'start_time' => $slot['start_time'],
+                        'end_time' => $slot['end_time'],
+                        'price' => 0,
+                    ]);
+                }
             }
 
             return $extension;
         });
 
         $isVoucher = ($extension->payment_method ?? '') === 'Voucher' && $extension->status === 'Lunas';
+        $isCash = in_array(strtolower((string) ($extension->payment_method ?? '')), ['cash', 'tunai'], true);
+        $requiresMidtransPayment = !$isVoucher && !$isCash;
 
         try {
             $user->notify(new ArenaUserNotification(
                 $isVoucher ? 'Perpanjangan Booking Berhasil' : 'Pengajuan Perpanjangan Berhasil',
                 $isVoucher
                     ? 'Perpanjangan booking #'.$booking->id.' berhasil dikonfirmasi menggunakan voucher.'
-                    : 'Pengajuan perpanjangan booking #'.$booking->id.' berhasil dibuat. Silakan lanjutkan pembayaran.',
+                    : ($isCash
+                        ? 'Pengajuan perpanjangan booking #'.$booking->id.' berhasil dibuat. Menunggu konfirmasi pembayaran tunai oleh admin venue.'
+                        : 'Pengajuan perpanjangan booking #'.$booking->id.' berhasil dibuat. Silakan lanjutkan pembayaran.'),
                 route('user.bookings', [], false),
                 'booking_extension',
                 false,
@@ -680,10 +828,14 @@ class BookingController extends BaseApiController
                 'previous_end_time' => substr((string) $extension->previous_end_time, 0, 5),
                 'new_end_time' => substr((string) $extension->new_end_time, 0, 5),
             ],
-            'requires_payment' => !$isVoucher,
+            'requires_payment' => $requiresMidtransPayment,
+            'requires_midtrans_payment' => $requiresMidtransPayment,
+            'requires_admin_confirmation' => $isCash,
         ], $isVoucher
             ? 'Perpanjangan berhasil dikonfirmasi dengan voucher.'
-            : 'Pengajuan perpanjangan berhasil dibuat. Silakan lanjutkan pembayaran.', 201);
+            : ($isCash
+                ? 'Pengajuan perpanjangan tunai berhasil dibuat. Menunggu konfirmasi admin venue.'
+                : 'Pengajuan perpanjangan berhasil dibuat. Silakan lanjutkan pembayaran.'), 201);
     }
     private function authorizeOwner(Request $request, Booking $booking): void
     {
@@ -696,6 +848,25 @@ class BookingController extends BaseApiController
 
     private function hasOverlap(int $lapanganId, string $date, string $startTime, string $endTime): bool
     {
+        if (\Illuminate\Support\Facades\Schema::hasTable('venue_schedule_blocks')) {
+            $lapangan = Lapangan::select('id', 'venue_id')->find($lapanganId);
+            $blocked = \App\Models\VenueScheduleBlock::whereDate('block_date', $date)
+                ->where(function ($q) use ($lapanganId, $lapangan) {
+                    $q->where('lapangan_id', $lapanganId);
+                    if ($lapangan?->venue_id) {
+                        $q->orWhere(function ($vq) use ($lapangan) {
+                            $vq->where('venue_id', $lapangan->venue_id)->whereNull('lapangan_id');
+                        });
+                    }
+                })
+                ->where('start_time', '<', $endTime)
+                ->where('end_time', '>', $startTime)
+                ->exists();
+            if ($blocked) {
+                return true;
+            }
+        }
+
         $overlap = Booking::where('lapangan_id', $lapanganId)
             ->whereDate('booking_date', $date)
             ->whereIn('status', ['Menunggu', 'DP', 'Lunas'])
@@ -716,5 +887,81 @@ class BookingController extends BaseApiController
                     ->whereIn('status', ['Menunggu', 'DP', 'Lunas']);
             })
             ->exists();
+    }
+
+    private function extensionSlotsConflict(int $lapanganId, string $bookingDate, array $slotItems, ?int $excludeBookingId = null): ?string
+    {
+        $bookingsQuery = Booking::with('slots:id,booking_id,start_time,end_time')
+            ->where('lapangan_id', $lapanganId)
+            ->whereDate('booking_date', $bookingDate)
+            ->whereIn('status', ['Menunggu', 'DP', 'Lunas']);
+
+        if ($excludeBookingId) {
+            $bookingsQuery->where('id', '!=', $excludeBookingId);
+        }
+
+        $bookings = $bookingsQuery->get(['id', 'start_time', 'end_time']);
+
+        foreach ($slotItems as $slot) {
+            $start = $slot['start_time'];
+            $end = $slot['end_time'];
+
+            if (\Illuminate\Support\Facades\Schema::hasTable('venue_schedule_blocks')) {
+                $lapangan = Lapangan::select('id', 'venue_id')->find($lapanganId);
+                $blocked = \App\Models\VenueScheduleBlock::whereDate('block_date', $bookingDate)
+                    ->where(function ($q) use ($lapanganId, $lapangan) {
+                        $q->where('lapangan_id', $lapanganId);
+                        if ($lapangan?->venue_id) {
+                            $q->orWhere(function ($vq) use ($lapangan) {
+                                $vq->where('venue_id', $lapangan->venue_id)->whereNull('lapangan_id');
+                            });
+                        }
+                    })
+                    ->where('start_time', '<', $end)
+                    ->where('end_time', '>', $start)
+                    ->exists();
+                if ($blocked) {
+                    return 'Jam ' . $start . ' tidak tersedia karena jadwal diblokir pengelola venue.';
+                }
+            }
+
+            foreach ($bookings as $booking) {
+                if ($booking->slots && $booking->slots->isNotEmpty()) {
+                    foreach ($booking->slots as $existing) {
+                        $es = substr((string) $existing->start_time, 0, 5);
+                        $ee = substr((string) $existing->end_time, 0, 5);
+                        if ($es < $end && $ee > $start) {
+                            return 'Jam ' . $start . ' sudah dipesan. Silakan pilih jam lain.';
+                        }
+                    }
+                } else {
+                    $bs = substr((string) $booking->start_time, 0, 5);
+                    $be = substr((string) $booking->end_time, 0, 5);
+                    if ($bs < $end && $be > $start) {
+                        return 'Jam ' . $start . ' sudah dipesan. Silakan pilih jam lain.';
+                    }
+                }
+            }
+
+            $pendingExtension = BookingExtension::where('status', 'Menunggu')
+                ->where('previous_end_time', '<', $end)
+                ->where('new_end_time', '>', $start)
+                ->whereHas('booking', function ($query) use ($lapanganId, $bookingDate, $excludeBookingId) {
+                    $query->where('lapangan_id', $lapanganId)
+                        ->whereDate('booking_date', $bookingDate)
+                        ->whereIn('status', ['Menunggu', 'DP', 'Lunas']);
+
+                    if ($excludeBookingId) {
+                        $query->where('id', '!=', $excludeBookingId);
+                    }
+                })
+                ->exists();
+
+            if ($pendingExtension) {
+                return 'Jam ' . $start . ' sedang menunggu pembayaran perpanjangan. Pilih jam lain.';
+            }
+        }
+
+        return null;
     }
 }

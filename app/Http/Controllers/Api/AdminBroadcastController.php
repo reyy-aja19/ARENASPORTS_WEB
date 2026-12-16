@@ -10,8 +10,13 @@ class AdminBroadcastController extends BaseApiController
 {
     public function store(Request $request)
     {
-        $admin = $this->currentUser($request);
-        if (! $admin->isAdmin()) {
+        $admin = $request->user();
+
+        if (! $admin && $request->session()->get('admin_logged_in')) {
+            $admin = User::find($request->session()->get('admin_user_id'));
+        }
+
+        if (! $admin || ! $admin->isAdmin()) {
             return $this->fail('Hanya admin yang dapat mengirim broadcast.', 403);
         }
 

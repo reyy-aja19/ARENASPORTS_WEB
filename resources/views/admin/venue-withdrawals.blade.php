@@ -39,7 +39,7 @@
                     <td>{{ $w->created_at->format('d/m/Y H:i') }}@if($w->processed_at)<br><small style="color:#64748b">Diproses: {{ $w->processed_at->format('d/m/Y H:i') }}</small>@endif</td>
                     <td>
                         <strong>{{ $w->venue?->name ?? '-' }}</strong><br>
-                        <small style="color:#64748b">{{ $w->user?->name ?? '-' }} · {{ $w->user?->email ?? '-' }}</small>
+                        <small style="color:#64748b">{{ $w->user?->name ?? '-' }} - {{ $w->user?->email ?? '-' }}</small>
                     </td>
                     <td><strong>Rp {{ number_format($w->amount,0,',','.') }}</strong></td>
                     <td>

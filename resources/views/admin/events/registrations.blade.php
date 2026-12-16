@@ -18,11 +18,11 @@
         <span class="eyebrow">Turnamen & Kompetisi</span>
         <h2>{{ $event->title }}</h2>
         <p style="margin:5px 0 0; color:#5d7266; font-size:13px;">
-            {{ $event->jenis }} · {{ $event->tanggal?->format('d M Y') }}
+            {{ $event->jenis }} - {{ $event->tanggal?->format('d M Y') }}
             @if($event->start_time)
-                · {{ substr($event->start_time, 0, 5) }}–{{ $event->end_time ? substr($event->end_time, 0, 5) : 'selesai' }}
+                - {{ substr($event->start_time, 0, 5) }}–{{ $event->end_time ? substr($event->end_time, 0, 5) : 'selesai' }}
             @endif
-            · {{ $event->venue?->name ?? $event->lokasi }}
+            - {{ $event->venue?->name ?? $event->lokasi }}
         </p>
     </div>
     <div style="display:flex;gap:10px;flex-wrap:wrap">
@@ -59,7 +59,7 @@
             <i class="fa-solid fa-clipboard-list"></i> Daftar Tim Terdaftar
         </h3>
         <span style="font-size:12px;color:#64748b;">
-            Kuota {{ $event->kuota }} tim · Pendaftaran {{ $event->registration_deadline?->format('d M Y') ?? 'sampai hari acara' }}
+            Kuota {{ $event->kuota }} tim - Pendaftaran {{ $event->registration_deadline?->format('d M Y') ?? 'sampai hari acara' }}
         </span>
     </div>
 

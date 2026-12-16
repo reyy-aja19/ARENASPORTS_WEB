@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <title>{{ $title ?? 'ARENASPORTS' }} · ARENASPORTS</title>
+    <title>{{ $title ?? 'ARENASPORTS' }} - ARENASPORTS</title>
 
     <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
     <link rel="dns-prefetch" href="//cdnjs.cloudflare.com">
@@ -244,6 +244,15 @@
 
 {{-- CHATBOT --}}
 {{-- CHATBOT ARENA ASSISTANT --}}
+<style>
+.u-chat-cards{display:grid;gap:8px;margin-top:8px}
+.u-chat-card{display:flex;gap:10px;align-items:center;padding:8px;border:1px solid #e5ece8;border-radius:12px;background:#fff;text-decoration:none;color:inherit}
+.u-chat-card-img{width:64px;height:64px;object-fit:cover;border-radius:10px;flex:0 0 64px;background:#eef4f1}
+.u-chat-card-meta{display:flex;flex-direction:column;gap:2px;min-width:0}
+.u-chat-card-meta strong{font-size:12px;line-height:1.35;color:#173f2d}
+.u-chat-card-meta span{font-size:11px;color:#5b6d64;line-height:1.35}
+.u-chat-card-meta small{font-size:10px;color:#7b8a83;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+</style>
 <div class="u-chat" id="uChat">
 
     <button class="u-chat-toggle" id="uChatToggle" type="button" aria-label="Buka Arena Assistant" title="Arena Assistant">
@@ -289,13 +298,9 @@
 
                 <div class="u-chat-message-content">
                     <div class="u-chat-bubble">
-                        Hai {{ ($user ?? null)?->name ?? 'Pengguna' }}! 👋
+                        Hai {{ trim((string) (($user->name ?? null) ?: 'Sobat Arena')) }}! Selamat datang di ArenaSports.
 
-                        Selamat datang di ArenaSports.
-
-                        Saya Arena Assistant. Saya siap membantu menjawab
-                        pertanyaan seputar booking lapangan, pembayaran,
-                        venue, poin, dan open match.
+                        Saya Arena Assistant. Saya siap membantu menjawab pertanyaan seputar booking lapangan, pembayaran, promo, venue, poin, dan open match.
 
                         Ada yang bisa saya bantu?
                     </div>
@@ -350,7 +355,7 @@
         </form>
 
         <div class="u-chat-footer">
-            ArenaSports Assistant · Bantuan otomatis
+            ArenaSports Assistant - Bantuan otomatis
         </div>
 
     </section>
@@ -483,7 +488,16 @@
     });
     close.addEventListener('click', function () { panel.hidden = true; });
 
-    function addMessage(message, type) {
+    function escapeHtml(str) {
+        return String(str || '').replace(/[&<>"']/g, function (m) {
+            return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[m];
+        });
+    }
+    function formatBotText(text) {
+        const cleaned = String(text || '').replace(/\*{3,}/g, '').replace(/\*\*(.*?)\*\*/g, '$1').replace(/__(.*?)__/g, '$1').trim();
+        return escapeHtml(cleaned).replace(/\n/g, '<br>');
+    }
+    function addMessage(message, type, cards) {
         const wrapper = document.createElement('div');
         wrapper.className = 'u-chat-message ' + type;
         if (type === 'bot') {
@@ -496,11 +510,42 @@
         content.className = 'u-chat-message-content';
         const bubble = document.createElement('div');
         bubble.className = 'u-chat-bubble';
-        bubble.textContent = String(message ?? '');
+        if (type === 'bot') {
+            bubble.innerHTML = formatBotText(message);
+        } else {
+            bubble.textContent = String(message ?? '');
+        }
+        content.appendChild(bubble);
+
+        if (type === 'bot' && Array.isArray(cards) && cards.length) {
+            const cardsWrap = document.createElement('div');
+            cardsWrap.className = 'u-chat-cards';
+            cards.slice(0, 4).forEach(function (card) {
+                const a = document.createElement('a');
+                a.className = 'u-chat-card';
+                a.href = card.url || '#';
+                if (card.image) {
+                    const img = document.createElement('img');
+                    img.src = card.image;
+                    img.alt = card.title || 'Gambar';
+                    img.loading = 'lazy';
+                    img.className = 'u-chat-card-img';
+                    a.appendChild(img);
+                }
+                const meta = document.createElement('div');
+                meta.className = 'u-chat-card-meta';
+                meta.innerHTML = '<strong>' + escapeHtml(card.title || '') + '</strong>' +
+                    '<span>' + escapeHtml(card.subtitle || '') + '</span>' +
+                    (card.meta ? '<small>' + escapeHtml(card.meta) + '</small>' : '');
+                a.appendChild(meta);
+                cardsWrap.appendChild(a);
+            });
+            content.appendChild(cardsWrap);
+        }
+
         const time = document.createElement('small');
         time.className = 'u-chat-time';
         time.textContent = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
-        content.appendChild(bubble);
         content.appendChild(time);
         wrapper.appendChild(content);
         body.appendChild(wrapper);
@@ -539,9 +584,9 @@
             const data = await res.json().catch(() => ({}));
             removeTyping();
             if (!res.ok) {
-                addMessage(data.message || data.reply || 'Maaf, asisten AI sedang tidak bisa merespons. Coba lagi.', 'bot');
+                addMessage(data.message || data.reply || 'Maaf, asisten AI sedang tidak bisa merespons. Coba lagi.', 'bot', data.cards || data.courts || []);
             } else {
-                addMessage(data.reply || 'Maaf, saya belum bisa menjawab itu.', 'bot');
+                addMessage(data.reply || 'Maaf, saya belum bisa menjawab itu.', 'bot', data.cards || data.courts || []);
             }
         } catch (e) {
             removeTyping();

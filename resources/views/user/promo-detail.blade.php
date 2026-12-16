@@ -99,7 +99,7 @@
                             <a class="pdp-court" href="{{ route('courts.detail', $court) }}">
                                 <span>
                                     <strong>{{ $court->nama }}</strong>
-                                    <small>{{ $court->jenis }} • {{ $court->venue?->name }}</small>
+                                    <small>{{ $court->jenis }} - {{ $court->venue?->name }}</small>
                                 </span>
                                 <span class="go">Booking <i class="fa-solid fa-arrow-right"></i></span>
                             </a>

@@ -92,6 +92,27 @@ class UserController extends Controller
             $start = $slot['start_time'];
             $end = $slot['end_time'];
 
+            if (\Illuminate\Support\Facades\Schema::hasTable('venue_schedule_blocks')) {
+                $lapangan = \App\Models\Lapangan::select('id', 'venue_id')->find($lapanganId);
+                $blocked = \App\Models\VenueScheduleBlock::whereDate('block_date', $bookingDate)
+                    ->where(function ($q) use ($lapanganId, $lapangan) {
+                        $q->where('lapangan_id', $lapanganId);
+                        if ($lapangan?->venue_id) {
+                            $q->orWhere(function ($vq) use ($lapangan) {
+                                $vq->where('venue_id', $lapangan->venue_id)->whereNull('lapangan_id');
+                            });
+                        }
+                    })
+                    ->get(['start_time', 'end_time']);
+                foreach ($blocked as $block) {
+                    $bs = substr((string) $block->start_time, 0, 5);
+                    $be = substr((string) $block->end_time, 0, 5);
+                    if ($bs < $end && $be > $start) {
+                        return 'Jam ' . $start . ' tidak tersedia karena jadwal diblokir pengelola venue.';
+                    }
+                }
+            }
+
             foreach ($bookings as $booking) {
                 if ($booking->slots && $booking->slots->isNotEmpty()) {
                     foreach ($booking->slots as $existing) {
@@ -143,33 +164,14 @@ class UserController extends Controller
 
         $venueCount = Venue::where('status', 'Aktif')->count();
 
-        $venues = Venue::withCount([
-            'lapangans' => fn ($q) => $q->operational()
-        ])
-            ->withMin(['lapangans as min_price' => fn ($q) => $q->operational()], 'harga')
-            ->where('status', 'Aktif')
-            ->latest()
-            ->take(3)
-            ->get();
-
-        $venueIds = $venues->pluck('id')->all();
-        $ratings = collect();
-        if (!empty($venueIds)) {
-            $ratings = \App\Models\Review::query()
-                ->selectRaw('lapangan.venue_id, AVG(reviews.rating) as avg_rating, COUNT(reviews.id) as review_count')
-                ->join('lapangan', 'lapangan.id', '=', 'reviews.lapangan_id')
-                ->whereIn('lapangan.venue_id', $venueIds)
-                ->where('reviews.is_visible', true)
-                ->groupBy('lapangan.venue_id')
-                ->get()
-                ->keyBy('venue_id');
-        }
-        $venues = $venues->map(function ($venue) use ($ratings) {
-            $r = $ratings->get($venue->id);
-            $venue->avg_rating = $r ? round((float) $r->avg_rating, 1) : null;
-            $venue->review_count = $r ? (int) $r->review_count : 0;
+        $promoService = app(\App\Services\PromoService::class);
+        $venues = $promoService->recommendedVenues(4)->map(function ($venue) {
+            $venue->lapangans_count = $venue->lapangans_count ?? $venue->operational_courts_count ?? 0;
+            $venue->review_count = $venue->review_count ?? $venue->visible_reviews_count ?? 0;
+            $venue->avg_rating = $venue->avg_rating !== null ? round((float) $venue->avg_rating, 1) : null;
             return $venue;
         });
+        $promoSummaries = $promoService->promoSummariesForVenues($venues->pluck('id')->all());
 
         $activeBookings = Booking::with(['lapangan.venue', 'slots', 'payment'])
             ->where('user_id', $user->id)
@@ -194,8 +196,6 @@ class UserController extends Controller
             ->orderBy('tanggal')
             ->take(4)
             ->get();
-
-        $promoSummaries = app(PromoService::class)->promoSummariesForVenues($venues->pluck('id')->all());
 
         return view('user.home', compact(
             'user',
@@ -603,6 +603,10 @@ public function courtDetail(
             $quote = $pricing->quote($lapangan, $data['booking_date'], $slotStart, 1);
             $price = (int) ($quote['items'][0]['price'] ?? $lapangan->harga);
 
+            if ($price <= 0) {
+                return back()->withErrors(['selected_slots' => 'Harga lapangan belum tersedia untuk jam ' . $slotStart . '. Silakan hubungi pengelola venue.'])->withInput();
+            }
+
             $slotItems[] = [
                 'start_time' => $slotStart,
                 'end_time' => $slotEnd,
@@ -707,6 +711,27 @@ public function courtDetail(
                 $finalTotal = max(0, $finalTotal - $discountAmount);
             }
 
+            $discountSource = null;
+            $venueDiscountAmount = 0;
+            $platformDiscountAmount = 0;
+            if ($appliedPromo && $discountAmount > 0) {
+                $discountSource = $appliedPromo->venue_id ? 'venue_promo' : 'platform_promo';
+                if ($discountSource === 'platform_promo') {
+                    $platformDiscountAmount = $discountAmount;
+                } else {
+                    $venueDiscountAmount = $discountAmount;
+                }
+            } elseif ($appliedVoucher && $discountAmount > 0) {
+                $reward = $appliedVoucher->reward;
+                $isPlatformVoucher = ! ((int) ($appliedVoucher->venue_id ?? $reward?->venue_id ?? 0) > 0);
+                $discountSource = $isPlatformVoucher ? 'platform_voucher' : 'venue_voucher';
+                if ($isPlatformVoucher) {
+                    $platformDiscountAmount = $discountAmount;
+                } else {
+                    $venueDiscountAmount = $discountAmount;
+                }
+            }
+
             $booking = Booking::create([
                 'user_id' => $user->id,
                 'lapangan_id' => $lapangan->id,
@@ -719,6 +744,9 @@ public function courtDetail(
                 'bonus_hours' => $bonusHours,
                 'original_price' => $originalTotal,
                 'discount_amount' => $discountAmount,
+                'discount_source' => $discountSource,
+                'venue_discount_amount' => $venueDiscountAmount,
+                'platform_discount_amount' => $platformDiscountAmount,
                 'total_price' => $finalTotal,
                 'status' => 'Menunggu',
             ]);
@@ -943,8 +971,13 @@ public function courtDetail(
 
         $booking->load(['payment', 'openMatch', 'lapangan']);
 
-        if (! in_array($booking->effective_status, ['Menunggu', 'DP'], true) || $booking->is_paid) {
-            return back()->with('error', 'Booking ini tidak bisa dibatalkan karena sudah lunas atau sudah selesai.');
+        if (! in_array($booking->effective_status, ['Menunggu'], true) || $booking->is_paid) {
+            return back()->with('error', 'Booking ini tidak bisa dibatalkan. Pembayaran yang sudah masuk tidak dapat refund.');
+        }
+
+        $bookingStart = \Carbon\Carbon::parse($booking->booking_date?->toDateString() . ' ' . substr((string) $booking->start_time, 0, 5));
+        if (now()->greaterThanOrEqualTo($bookingStart)) {
+            return back()->with('error', 'Booking yang sudah dimulai atau sudah lewat tidak dapat dibatalkan.');
         }
 
         // Pastikan Midtrans belum mencatat pembayaran sukses sebelum booking dibatalkan.
@@ -960,9 +993,9 @@ public function courtDetail(
                 ->whereIn(DB::raw('LOWER(status)'), ['lunas', 'selesai', 'settlement', 'capture', 'success'])
                 ->exists();
 
-            if ($alreadyPaid || ! in_array($locked->effective_status, ['Menunggu', 'DP'], true)) {
+            if ($alreadyPaid || ! in_array($locked->effective_status, ['Menunggu'], true)) {
                 throw \Illuminate\Validation\ValidationException::withMessages([
-                    'booking' => 'Booking sudah berubah status dan tidak dapat dibatalkan.',
+                    'booking' => 'Booking sudah berubah status dan tidak dapat dibatalkan. Pembayaran tidak dapat refund.',
                 ]);
             }
 
@@ -972,6 +1005,8 @@ public function courtDetail(
             Payment::where('booking_id', $locked->id)
                 ->whereNull('booking_extension_id')
                 ->update(['status' => 'Gagal']);
+
+            app(\App\Services\BookingExpiryService::class)->restoreVoucherForBooking((int) $locked->id);
 
             $cancelledMatches = OpenMatch::where('booking_id', $locked->id)
                 ->whereIn('status', ['Open', 'Penuh'])
@@ -1186,6 +1221,26 @@ public function courtDetail(
                 ]);
             }
 
+            if (\Illuminate\Support\Facades\Schema::hasTable('venue_schedule_blocks')) {
+                $blocked = \App\Models\VenueScheduleBlock::whereDate('block_date', $bookingDate)
+                    ->where(function ($q) use ($lockedBooking, $lapangan) {
+                        $q->where('lapangan_id', $lockedBooking->lapangan_id);
+                        if ($lapangan->venue_id) {
+                            $q->orWhere(function ($vq) use ($lapangan) {
+                                $vq->where('venue_id', $lapangan->venue_id)->whereNull('lapangan_id');
+                            });
+                        }
+                    })
+                    ->where('start_time', '<', $newEnd)
+                    ->where('end_time', '>', $previousEnd)
+                    ->exists();
+                if ($blocked) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'hours' => 'Perpanjangan bentrok dengan jadwal yang diblokir pengelola venue.',
+                    ]);
+                }
+            }
+
             $slotItems = [];
             $cursor = strtotime($previousEnd);
             for ($i = 0; $i < (int) $data['hours']; $i++) {
@@ -1209,6 +1264,12 @@ public function courtDetail(
 
             $quotedAmount = (int) app(\App\Services\CourtPricingService::class)
                 ->quote($lapangan, $bookingDate, $previousEnd, (int) $data['hours'])['total'];
+
+            if ($quotedAmount <= 0) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'hours' => 'Harga lapangan belum tersedia untuk jam perpanjangan ini.',
+                ]);
+            }
 
             $appliedVoucher = null;
             $amount = $quotedAmount;
@@ -2384,26 +2445,56 @@ public function courtDetail(
         Booking $booking
     ): RedirectResponse {
         $user = $this->currentUser($request);
+        $booking->loadMissing('payment');
 
-        abort_unless(
-            (int) $booking->user_id === (int) $user->id &&
-            in_array($booking->status, ['Lunas', 'Selesai']),
-            403,
-            'Review hanya dapat diberikan untuk booking yang selesai.'
-        );
+        abort_unless((int) $booking->user_id === (int) $user->id, 403, 'Booking ini bukan milik akun Anda.');
 
         $data = $request->validate([
             'rating' => ['required', 'integer', 'min:1', 'max:5'],
             'message' => ['required', 'string', 'max:1500'],
         ]);
 
-        $review = Review::updateOrCreate(
-            [
+        $status = strtolower((string) $booking->status);
+        $paymentStatus = strtolower((string) ($booking->payment?->status ?? ''));
+        $isPaid = $booking->is_paid || in_array($paymentStatus, ['lunas', 'settlement', 'capture', 'success', 'selesai'], true) || $status === 'lunas';
+        $isValidStatus = in_array($status, ['lunas', 'selesai'], true);
+        $bookingEnd = \Carbon\Carbon::parse($booking->booking_date?->toDateString() . ' ' . substr((string) $booking->end_time, 0, 5));
+
+        if (! $isPaid || ! $isValidStatus || $bookingEnd->isFuture()) {
+            return back()->with('error', 'Review hanya bisa diberikan setelah pembayaran lunas dan waktu bermain selesai.');
+        }
+
+        $hasBookingIdColumn = \Illuminate\Support\Facades\Schema::hasColumn('reviews', 'booking_id');
+
+        if ($hasBookingIdColumn) {
+            if (Review::where('booking_id', $booking->id)->exists()) {
+                return back()->with('error', 'Booking ini sudah pernah direview.');
+            }
+
+            Review::create([
+                'booking_id' => $booking->id,
                 'user_id' => $user->id,
                 'lapangan_id' => $booking->lapangan_id,
-            ],
-            $data
-        );
+                'rating' => $data['rating'],
+                'message' => $data['message'],
+            ]);
+        } else {
+            // Fallback kompatibilitas sebelum migration booking_id.
+            $existing = Review::where('user_id', $user->id)
+                ->where('lapangan_id', $booking->lapangan_id)
+                ->first();
+
+            if ($existing) {
+                return back()->with('error', 'Anda sudah memberikan review untuk lapangan ini.');
+            }
+
+            Review::create([
+                'user_id' => $user->id,
+                'lapangan_id' => $booking->lapangan_id,
+                'rating' => $data['rating'],
+                'message' => $data['message'],
+            ]);
+        }
 
         // Simpan rata-rata rating agar daftar/API lama tetap kompatibel.
         $averageRating = Review::where('lapangan_id', $booking->lapangan_id)
@@ -2428,9 +2519,6 @@ public function courtDetail(
             }
         }
 
-        return back()->with(
-            'success',
-            'Review berhasil dikirim.'
-        );
+        return back()->with('success', 'Review berhasil dikirim.');
     }
 }

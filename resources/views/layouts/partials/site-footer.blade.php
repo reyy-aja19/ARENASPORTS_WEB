@@ -62,25 +62,10 @@
             </div>
 
             <div>
-                <h4>{{ __('Kontak') }}</h4>
-                <div class="contact"><i class="fa-brands fa-whatsapp"></i><span>085702710106</span></div>
-                <div class="contact"><i class="fa-regular fa-envelope"></i><span>ArenaSports@gmail.com</span></div>
-
-                @if(session('contact_success'))
-                    <div style="margin:10px 0;padding:10px 12px;border-radius:10px;background:rgba(200,241,105,.12);color:#dff3c2;font-size:12px;line-height:1.5;">{{ session('contact_success') }}</div>
-                @endif
-                @if(session('contact_error'))
-                    <div style="margin:10px 0;padding:10px 12px;border-radius:10px;background:rgba(255,120,120,.12);color:#ffd2d2;font-size:12px;line-height:1.5;">{{ session('contact_error') }}</div>
-                @endif
-
-                <form action="{{ route('contact.send') }}" method="POST" style="display:grid;gap:8px;margin-top:12px;">
-                    @csrf
-                    <input type="text" name="name" value="{{ old('name') }}" placeholder="{{ __('Nama Anda') }}" required maxlength="120" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);color:#fff;font:inherit;font-size:12px;">
-                    <input type="text" name="contact" value="{{ old('contact') }}" placeholder="{{ __('Email / No. WhatsApp') }}" required maxlength="120" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);color:#fff;font:inherit;font-size:12px;">
-                    <textarea name="message" rows="3" placeholder="{{ __('Tulis keluhan, saran, atau pertanyaan...') }}" required maxlength="2000" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);color:#fff;font:inherit;font-size:12px;resize:vertical;">{{ old('message') }}</textarea>
-                    <input type="text" name="website" value="" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px;opacity:0;height:0;width:0;" aria-hidden="true">
-                    <button type="submit" style="border:0;border-radius:8px;padding:10px 14px;background:#10b981;color:#064e3b;font-weight:800;font-size:12px;cursor:pointer;">{{ __('Kirim Pesan') }}</button>
-                </form>
+                <h4>{{ __('Hubungi Kami') }}</h4>
+                <a href="{{ route('contact.page') }}" style="display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border-radius:10px;background:#10b981;color:#064e3b;text-decoration:none;font-weight:800;font-size:12px;margin-top:4px;">
+                    <i class="fa-regular fa-paper-plane"></i> {{ __('Kontak') }}
+                </a>
             </div>
         </div>
 

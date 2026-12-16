@@ -81,11 +81,12 @@ Route::post('/chatbot', [ChatbotController::class, 'reply']);
 
 /*
 |--------------------------------------------------------------------------
-| OPEN MATCH (guest boleh melihat; status join butuh token)
+| ENDPOINT PUBLIK/OPSIONAL AUTH (guest boleh akses, user login dapat data tambahan)
 |--------------------------------------------------------------------------
 */
 
 Route::middleware('api.token:optional')->group(function () {
+    Route::get('/home', [HomeController::class, 'index']);
     Route::get('/open-matches', [OpenMatchController::class, 'index']);
 });
 
@@ -96,7 +97,6 @@ Route::middleware('api.token:optional')->group(function () {
 */
 
 Route::middleware('api.token')->group(function () {
-    Route::get('/home', [HomeController::class, 'index']);
 
     Route::get('/profile', [ProfileController::class, 'show']);
     Route::match(['put', 'patch', 'post'], '/profile', [ProfileController::class, 'update']);
@@ -146,9 +146,6 @@ Route::middleware('api.token')->group(function () {
     // Device token FCM
     Route::post('/device-tokens', [DeviceTokenController::class, 'store']);
     Route::delete('/device-tokens', [DeviceTokenController::class, 'destroy']);
-
-    // Admin broadcast
-    Route::post('/admin/broadcast-notifications', [AdminBroadcastController::class, 'store']);
 
     // Pengajuan venue
     Route::get('/venue-application', [VenueApplicationController::class, 'show']);

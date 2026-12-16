@@ -163,7 +163,7 @@
                 <div class="openmatch-card-head">
                     <div>
                         <h3>{{ $match->title }}</h3>
-                        <span class="openmatch-sport">{{ $match->jenis }} · {{ $match->registration_type_label }}</span>
+                        <span class="openmatch-sport">{{ $match->jenis }} - {{ $match->registration_type_label }}</span>
                     </div>
                     <span class="openmatch-status status-{{ $statusClass }}">{{ $match->display_status }}</span>
                 </div>
@@ -178,7 +178,7 @@
                 </div>
                 @if($match->participants->isNotEmpty())
                     <div class="openmatch-desc"><strong>Peserta:</strong>
-                        {{ $match->participants->map(fn($p) => ($p->pivot?->role === 'Host' ? 'Host: ' : 'Lawan: ') . $p->name . ($p->pivot?->team_name ? ' ('.$p->pivot->team_name.')' : ''))->implode(' · ') }}
+                        {{ $match->participants->map(fn($p) => ($p->pivot?->role === 'Host' ? 'Host: ' : 'Lawan: ') . $p->name . ($p->pivot?->team_name ? ' ('.$p->pivot->team_name.')' : ''))->implode(' - ') }}
                     </div>
                 @endif
                 @if($match->deskripsi)<div class="openmatch-desc">{{ $match->deskripsi }}</div>@endif
@@ -255,7 +255,7 @@ document.addEventListener('DOMContentLoaded', function () {
         [tanggal,start,end].forEach(el => { if (el) el.readOnly = true; });
         if (info) {
             info.style.display = 'block';
-            info.innerHTML = '<i class="fa-solid fa-link"></i> Terhubung ke booking: <strong>' + (opt.dataset.lapangan || '-') + '</strong> · Host: <strong>' + (opt.dataset.host || '-') + '</strong>. Tanggal/jam mengikuti booking.';
+            info.innerHTML = '<i class="fa-solid fa-link"></i> Terhubung ke booking: <strong>' + (opt.dataset.lapangan || '-') + '</strong> - Host: <strong>' + (opt.dataset.host || '-') + '</strong>. Tanggal/jam mengikuti booking.';
         }
     }
     select.addEventListener('change', sync);

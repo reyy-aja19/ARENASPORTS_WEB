@@ -78,10 +78,10 @@
     </section>
 
     <section class="va-summary">
-        <div class="va-summary-card"><div class="va-summary-icon"><i class="fa-regular fa-clock"></i></div><div><strong>{{ $statusCounts['pending'] }}</strong><span>Menunggu · halaman ini</span></div></div>
-        <div class="va-summary-card"><div class="va-summary-icon"><i class="fa-solid fa-rotate"></i></div><div><strong>{{ $statusCounts['revision'] }}</strong><span>Perlu revisi · halaman ini</span></div></div>
-        <div class="va-summary-card"><div class="va-summary-icon"><i class="fa-solid fa-circle-check"></i></div><div><strong>{{ $statusCounts['approved'] }}</strong><span>Disetujui · halaman ini</span></div></div>
-        <div class="va-summary-card"><div class="va-summary-icon"><i class="fa-solid fa-circle-xmark"></i></div><div><strong>{{ $statusCounts['rejected'] }}</strong><span>Ditolak · halaman ini</span></div></div>
+        <div class="va-summary-card"><div class="va-summary-icon"><i class="fa-regular fa-clock"></i></div><div><strong>{{ $statusCounts['pending'] }}</strong><span>Menunggu - halaman ini</span></div></div>
+        <div class="va-summary-card"><div class="va-summary-icon"><i class="fa-solid fa-rotate"></i></div><div><strong>{{ $statusCounts['revision'] }}</strong><span>Perlu revisi - halaman ini</span></div></div>
+        <div class="va-summary-card"><div class="va-summary-icon"><i class="fa-solid fa-circle-check"></i></div><div><strong>{{ $statusCounts['approved'] }}</strong><span>Disetujui - halaman ini</span></div></div>
+        <div class="va-summary-card"><div class="va-summary-icon"><i class="fa-solid fa-circle-xmark"></i></div><div><strong>{{ $statusCounts['rejected'] }}</strong><span>Ditolak - halaman ini</span></div></div>
     </section>
 
     <section class="va-toolbar">
@@ -111,7 +111,7 @@
                         <div class="va-store-icon"><i class="fa-solid fa-store"></i></div>
                         <div>
                             <h3>{{ $app->venue_name }}</h3>
-                            <p><i class="fa-regular fa-user"></i> {{ $app->user?->name ?? 'Pemohon tidak tersedia' }} · {{ $app->user?->email ?? '-' }}</p>
+                            <p><i class="fa-regular fa-user"></i> {{ $app->user?->name ?? 'Pemohon tidak tersedia' }} - {{ $app->user?->email ?? '-' }}</p>
                             <p><i class="fa-regular fa-calendar"></i> Diajukan {{ $app->created_at?->format('d M Y, H:i') ?? '-' }}</p>
                         </div>
                     </div>
@@ -190,7 +190,7 @@
                             <summary><i class="fa-solid fa-clock-rotate-left"></i> Riwayat status ({{ $app->histories->count() }})</summary>
                             <ul>
                                 @foreach($app->histories as $history)
-                                    <li>{{ $history->created_at?->format('d-m-Y H:i') }} · {{ $history->from_status ?: 'Baru' }} → {{ $history->to_status }} · {{ $history->note ?: '-' }} · {{ $history->actor?->name ?? 'Sistem' }}</li>
+                                    <li>{{ $history->created_at?->format('d-m-Y H:i') }} - {{ $history->from_status ?: 'Baru' }} → {{ $history->to_status }} - {{ $history->note ?: '-' }} - {{ $history->actor?->name ?? 'Sistem' }}</li>
                                 @endforeach
                             </ul>
                         </details>

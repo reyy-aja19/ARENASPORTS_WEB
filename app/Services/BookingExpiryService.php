@@ -7,6 +7,7 @@ use App\Models\BookingExtension;
 use App\Models\BookingSlot;
 use App\Models\BookingStatusLog;
 use App\Models\Payment;
+use App\Models\Redemption;
 use App\Models\User;
 use App\Notifications\ArenaUserNotification;
 use Illuminate\Support\Carbon;
@@ -177,6 +178,12 @@ class BookingExpiryService
                 report($e);
             }
 
+            try {
+                $this->restoreVoucherForExtension((int) $extension->id);
+            } catch (\Throwable $e) {
+                report($e);
+            }
+
             $this->notifyUser(
                 $extension->user_id,
                 'Perpanjangan Booking Kedaluwarsa',
@@ -209,6 +216,13 @@ class BookingExpiryService
         // Kembalikan kuota promo.
         try {
             app(PromoService::class)->releaseForBooking($booking);
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        // Kembalikan voucher diskon yang dipakai pada booking ini.
+        try {
+            $this->restoreVoucherForBooking($booking->id);
         } catch (\Throwable $e) {
             report($e);
         }
@@ -274,6 +288,42 @@ class BookingExpiryService
             ));
         } catch (\Throwable $e) {
             report($e);
+        }
+    }
+
+    public function restoreVoucherForBooking(int $bookingId): void
+    {
+        $redemptions = Redemption::where('used_on_booking_id', $bookingId)
+            ->lockForUpdate()
+            ->get();
+
+        foreach ($redemptions as $redemption) {
+            $isExpired = $redemption->expires_at && $redemption->expires_at->isPast();
+
+            $redemption->update([
+                'used_at' => null,
+                'used_on_booking_id' => null,
+                'discount_amount' => null,
+                'status' => $isExpired ? 'Kedaluwarsa' : 'Aktif',
+            ]);
+        }
+    }
+
+    public function restoreVoucherForExtension(int $extensionId): void
+    {
+        $redemptions = Redemption::where('used_on_booking_extension_id', $extensionId)
+            ->lockForUpdate()
+            ->get();
+
+        foreach ($redemptions as $redemption) {
+            $isExpired = $redemption->expires_at && $redemption->expires_at->isPast();
+
+            $redemption->update([
+                'used_at' => null,
+                'used_on_booking_extension_id' => null,
+                'discount_amount' => null,
+                'status' => $isExpired ? 'Kedaluwarsa' : 'Aktif',
+            ]);
         }
     }
 }

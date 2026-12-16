@@ -241,22 +241,6 @@
                             <a href="{{ route('admin.notifications') }}" style="font-size:11px;color:#187044;font-weight:700;text-decoration:none;">Lihat semua</a>
                         </div>
 
-                        @if(($actionSummary ?? collect())->isNotEmpty())
-                            <div data-notif-summary style="padding:10px 14px;border-bottom:1px solid #edf2ee;background:#f8fbf9;">
-                                <div style="font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#708079;margin-bottom:7px;">Ringkasan Tindakan</div>
-                                <div style="display:grid;gap:5px;">
-                                    @foreach($actionSummary as $summary)
-                                        <a href="{{ $summary['url'] }}" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 8px;border-radius:8px;background:#fff;border:1px solid #e6eee8;color:#355647;text-decoration:none;font-size:11px;">
-                                            <span style="display:inline-flex;align-items:center;gap:7px;min-width:0;">
-                                                <i class="{{ $summary['icon'] }}" style="color:#187044;"></i>
-                                                <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ $summary['label'] }}</span>
-                                            </span>
-                                            <strong data-summary-count="{{ $summary['key'] }}" style="color:#187044;">{{ $summary['count'] }}</strong>
-                                        </a>
-                                    @endforeach
-                                </div>
-                            </div>
-                        @endif
 
                         <div class="notification-list">
                             @forelse($notifications as $notification)

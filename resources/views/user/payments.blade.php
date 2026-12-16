@@ -35,7 +35,7 @@
 
 <div class="payment-history">
   <div class="payment-history-head">
-    <span>ARENASPORTS · TRANSAKSI</span>
+    <span>ARENASPORTS - TRANSAKSI</span>
     <h2>Riwayat Booking</h2>
     <p>Semua transaksi booking, metode pembayaran, nominal, waktu pembayaran, dan status konfirmasi.</p>
   </div>

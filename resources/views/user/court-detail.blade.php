@@ -295,7 +295,7 @@
                         <div class="cdp-rule">
                             <div>
                                 <div class="cdp-rule-name">{{ $rule->label ?: $dayLabel }}</div>
-                                <div class="cdp-rule-meta">{{ $dayDetail }} · {{ $timeLabel }}</div>
+                                <div class="cdp-rule-meta">{{ $dayDetail }} - {{ $timeLabel }}</div>
                             </div>
                             <div class="cdp-rule-price">Rp {{ number_format((int) $rule->price, 0, ',', '.') }}</div>
                         </div>
@@ -561,7 +561,7 @@
                             <span class="cdp-vm-icon"><i class="fa-solid fa-tags"></i></span>
                             <span class="cdp-vm-info">
                                 <strong>{{ $promo->name }}</strong>
-                                <small>{{ $promo->value_label }} · {{ $promo->venue_label }}</small>
+                                <small>{{ $promo->value_label }} - {{ $promo->venue_label }}</small>
                                 <small>Periode: {{ $promo->period_label }}</small>
                                 @if($promo->min_transaction)
                                     <small>Min. transaksi Rp {{ number_format((int) $promo->min_transaction, 0, ',', '.') }}</small>
@@ -589,7 +589,7 @@
                         <span class="cdp-vm-icon"><i class="fa-solid fa-ticket"></i></span>
                         <span class="cdp-vm-info">
                             <strong>{{ $voucher->reward?->title ?? 'Voucher Diskon' }}</strong>
-                            <small>Diskon {{ $pct }}% · Kode {{ $voucher->qr_code }}</small>
+                            <small>Diskon {{ $pct }}% - Kode {{ $voucher->qr_code }}</small>
                             @if($voucher->expires_at)
                                 <small>Berlaku sampai {{ $voucher->expires_at->format('d M Y') }}</small>
                             @endif

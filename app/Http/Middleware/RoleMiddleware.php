@@ -2,7 +2,6 @@
 
 namespace App\Http\Middleware;
 
-use App\Models\VenueApplication;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -27,6 +26,22 @@ class RoleMiddleware
                 ->with('error', 'Sesi login tidak valid. Silakan login kembali.');
         }
 
+        // Sinkronkan role sesi dengan role aktual DB untuk mencegah token/sesi lama
+        // tetap memakai hak akses user setelah role berubah (mis. disetujui jadi venue_admin).
+        $actualRole = \App\Models\User::whereKey($userId)->value('role');
+        if (!is_string($actualRole) || $actualRole === '') {
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            return redirect()->route('login')
+                ->with('error', 'Sesi login tidak valid. Silakan login kembali.');
+        }
+
+        if ($actualRole !== $role) {
+            $request->session()->put('admin_role', $actualRole);
+            $role = $actualRole;
+        }
+
         if (!in_array($role, $roles, true)) {
             // Pemisahan role ketat: admin tidak boleh masuk area user, user tidak boleh masuk area admin.
             $adminRoles = ['admin', 'superadmin', 'venue_admin'];
@@ -44,21 +59,8 @@ class RoleMiddleware
             abort(403, 'Anda tidak memiliki akses ke halaman ini.');
         }
 
-        // Pemohon venue hanya boleh membuka halaman status/pengajuan sampai diputuskan.
-        if (
-            in_array('user', $roles, true) &&
-            $request->routeIs('user.*') &&
-            !$request->routeIs('user.venue-application*')
-        ) {
-            $hasPendingVenueApplication = VenueApplication::where('user_id', $userId)
-                ->whereIn('status', ['pending', 'revision', 'Menunggu', 'Perlu Revisi'])
-                ->exists();
-
-            if ($hasPendingVenueApplication) {
-                return redirect()->route('user.venue-application')
-                    ->with('error', 'Akun sedang dalam proses pengajuan Admin Venue. Fitur User biasa sementara dinonaktifkan sampai pengajuan diputuskan.');
-            }
-        }
+        // Kebijakan B2: pemohon venue (pending/revision) tetap boleh memakai fitur User.
+        // Akses User baru ditutup ketika role benar-benar berubah menjadi venue_admin/superadmin.
 
         return $next($request);
     }

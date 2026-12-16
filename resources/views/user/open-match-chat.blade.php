@@ -29,7 +29,7 @@
     <header class="om-head">
         <div>
             <h2><i class="fa-solid fa-comments"></i> {{ __('Obrolan Peserta Open Match') }}</h2>
-            <p>{{ $openMatch->title }} · {{ $openMatch->registration_type_label }} · {{ $openMatch->display_status }} · {{ $openMatch->tanggal?->format('d M Y') }} · {{ $openMatch->start_time }}–{{ $openMatch->end_time }}</p>
+            <p>{{ $openMatch->title }} - {{ $openMatch->registration_type_label }} - {{ $openMatch->display_status }} - {{ $openMatch->tanggal?->format('d M Y') }} - {{ $openMatch->start_time }}–{{ $openMatch->end_time }}</p>
         </div>
         <a class="om-back" href="{{ route('user.openmatches') }}">{{ __('Kembali') }}</a>
     </header>
@@ -62,7 +62,7 @@
             <input type="file" name="attachment" accept="image/jpeg,image/png,image/webp">
         </label>
         <button type="submit"><i class="fa-solid fa-paper-plane"></i> Kirim</button>
-        <p class="om-hint">Format JPG, PNG, WEBP · Maksimal 5 MB. Bisa kirim pesan, foto, atau keduanya.</p>
+        <p class="om-hint">Format JPG, PNG, WEBP - Maksimal 5 MB. Bisa kirim pesan, foto, atau keduanya.</p>
         @error('attachment')<p class="om-hint" style="color:#c0392b">{{ $message }}</p>@enderror
         @error('message')<p class="om-hint" style="color:#c0392b">{{ $message }}</p>@enderror
     </form>

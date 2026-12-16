@@ -124,6 +124,10 @@ class AuthController extends BaseApiController
             return $this->fail('Akun sedang nonaktif. Hubungi pengelola.', 403);
         }
 
+        if ($user->role !== 'user') {
+            return $this->fail('Akun ini merupakan akun pengelola dan hanya dapat digunakan melalui website ARENASPORTS.', 403);
+        }
+
         return $this->ok([
             'token' => $this->createToken($user, $data['device_name'] ?? 'mobile'),
             'user' => $this->userPayload($user),
@@ -332,8 +336,14 @@ class AuthController extends BaseApiController
                 'points' => 0,
                 'email_verified_at' => now(),
             ]);
-        } elseif (! $user->email_verified_at) {
-            $user->forceFill(['email_verified_at' => now()])->save();
+        } else {
+            if ($user->role !== 'user') {
+                return $this->fail('Akun ini merupakan akun pengelola dan hanya dapat digunakan melalui website ARENASPORTS.', 403);
+            }
+
+            if (! $user->email_verified_at) {
+                $user->forceFill(['email_verified_at' => now()])->save();
+            }
         }
 
         if ($user->status !== 'Aktif') {
@@ -367,7 +377,7 @@ class AuthController extends BaseApiController
             ]);
         }
 
-        $matches = User::where('phone', $phone)->where('role', 'user')->get();
+        $matches = User::where('phone', $phone)->get();
 
         if ($matches->count() > 1) {
             return $this->fail('Nomor ini terhubung ke lebih dari satu akun. Hubungi admin.', 422);
@@ -376,11 +386,23 @@ class AuthController extends BaseApiController
         $user = $matches->first();
 
         if ($purpose === 'login') {
-            if (! $user || $user->status !== 'Aktif') {
+            if (! $user) {
+                return $this->fail('Nomor WhatsApp belum terdaftar atau akun tidak aktif.', 422);
+            }
+
+            if ($user->role !== 'user') {
+                return $this->fail('Akun ini merupakan akun pengelola dan hanya dapat digunakan melalui website ARENASPORTS.', 403);
+            }
+
+            if ($user->status !== 'Aktif') {
                 return $this->fail('Nomor WhatsApp belum terdaftar atau akun tidak aktif.', 422);
             }
         } else {
-            if (User::where('phone', $phone)->exists()) {
+            if ($user) {
+                if ($user->role !== 'user') {
+                    return $this->fail('Akun ini merupakan akun pengelola dan hanya dapat digunakan melalui website ARENASPORTS.', 403);
+                }
+
                 return $this->fail('Nomor WhatsApp sudah terdaftar. Silakan login.', 422);
             }
         }
@@ -455,7 +477,13 @@ class AuthController extends BaseApiController
         RateLimiter::clear('api-phone-otp-send:'.$pending['phone']);
 
         if ($pending['purpose'] === 'register') {
-            if (User::where('phone', $pending['phone'])->exists()) {
+            $existing = User::where('phone', $pending['phone'])->first();
+
+            if ($existing) {
+                if ($existing->role !== 'user') {
+                    return $this->fail('Akun ini merupakan akun pengelola dan hanya dapat digunakan melalui website ARENASPORTS.', 403);
+                }
+
                 return $this->fail('Nomor WhatsApp sudah terdaftar. Silakan login.', 422);
             }
 
@@ -469,9 +497,17 @@ class AuthController extends BaseApiController
                 'points' => 0,
             ]);
         } else {
-            $user = User::where('phone', $pending['phone'])->where('role', 'user')->first();
+            $user = User::where('phone', $pending['phone'])->first();
 
-            if (! $user || $user->status !== 'Aktif') {
+            if (! $user) {
+                return $this->fail('Nomor WhatsApp belum terdaftar atau akun tidak aktif.', 422);
+            }
+
+            if ($user->role !== 'user') {
+                return $this->fail('Akun ini merupakan akun pengelola dan hanya dapat digunakan melalui website ARENASPORTS.', 403);
+            }
+
+            if ($user->status !== 'Aktif') {
                 return $this->fail('Akun sedang nonaktif. Hubungi pengelola.', 403);
             }
         }

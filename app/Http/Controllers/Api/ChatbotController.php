@@ -46,15 +46,16 @@ class ChatbotController extends BaseApiController
             'longitude' => ['nullable', 'numeric', 'between:-180,180'],
         ]);
 
-        $reply = $gemini->reply(
+        $result = $gemini->reply(
             $data['message'],
             isset($data['latitude']) ? (float) $data['latitude'] : null,
             isset($data['longitude']) ? (float) $data['longitude'] : null,
         );
 
         return $this->ok([
-            'reply' => $reply,
-            'courts' => [],
+            'reply' => $result['reply'] ?? '',
+            'courts' => $result['cards'] ?? [],
+            'cards' => $result['cards'] ?? [],
         ]);
     }
 }

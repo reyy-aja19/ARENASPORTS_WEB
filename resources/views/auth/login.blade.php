@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="theme-color" content="#0d5137">
 
-    <title>{{ __('Masuk') }} · ARENASPORTS</title>
+    <title>{{ __('Masuk') }} - ARENASPORTS</title>
 
     <link rel="stylesheet" href="{{ asset('user-ui.css') }}">
     <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
@@ -215,6 +215,9 @@
             max-width: 430px;
             padding: clamp(24px, 4vw, 40px);
             background: #ffffff;
+            border: 1px solid #e6eee8;
+            border-radius: 22px;
+            box-shadow: 0 18px 45px rgba(15, 23, 42, 0.08), 0 4px 10px rgba(23, 134, 83, 0.05);
         }
 
         .as-auth-mobile-brand {
@@ -488,7 +491,7 @@
         @media (max-width: 560px) {
             .as-auth-hero { padding: 26px 20px; }
             .as-auth-copy h1 { font-size: 34px; }
-            .as-auth-card { padding: 10px 2px; }
+            .as-auth-card { padding: 20px 18px; border-radius: 18px; }
             .as-feature-card { padding: 12px; }
         }
 

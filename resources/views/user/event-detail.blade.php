@@ -199,7 +199,7 @@
                         <div class="evd-participant">
                             <div>
                                 <strong>{{ $r->display_name }}</strong>
-                                <small>{{ $r->is_individual ? 'Peserta individu' : ((int) $r->member_count . ' anggota') }} · {{ $r->created_at?->format('d M Y') }}</small>
+                                <small>{{ $r->is_individual ? 'Peserta individu' : ((int) $r->member_count . ' anggota') }} - {{ $r->created_at?->format('d M Y') }}</small>
                             </div>
                             <span class="evd-pill {{ $pillClass }}">{{ strtoupper($r->status) }}</span>
                         </div>
@@ -231,7 +231,7 @@
                     <div class="evd-alert success">
                         <strong><i class="fa-solid fa-circle-check"></i> Anda sudah terdaftar</strong>
                         {{ $registration->is_individual ? 'Nama' : 'Tim' }}: <b>{{ $registration->display_name }}</b><br>
-                        Status: <b>{{ $registration->status }}</b> · {{ $registration->is_individual ? 'Peserta individu' : ((int) $registration->member_count . ' anggota') }}
+                        Status: <b>{{ $registration->status }}</b> - {{ $registration->is_individual ? 'Peserta individu' : ((int) $registration->member_count . ' anggota') }}
                     </div>
                     @if($event->whatsapp_number)
                         <a href="https://wa.me/{{ $event->whatsapp_number }}?text={{ urlencode('Halo, saya ' . $registration->captain_name . ' yang mendaftar event "' . $event->title . '". Mohon informasi teknis dan pembayaran selanjutnya.') }}" target="_blank" rel="noopener" class="evd-btn wa"><i class="fa-brands fa-whatsapp"></i> Hubungi Penyelenggara</a>

@@ -13,7 +13,7 @@ class HomeController extends BaseApiController
 {
     public function index(Request $request)
     {
-        $user = $request->user('sanctum');
+        $user = $request->user();
 
         $lat = is_numeric($request->query('lat')) ? (float) $request->query('lat') : null;
         $lng = is_numeric($request->query('lng')) ? (float) $request->query('lng') : null;

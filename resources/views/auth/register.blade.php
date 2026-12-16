@@ -55,7 +55,7 @@
         .as-feature-icon { width:36px; height:36px; display:grid; place-items:center; border-radius:10px; background:rgba(200,243,107,0.18); color:#c8f36b; font-size:15px; flex:0 0 36px; }
         .as-feature-card span { font-size:13px; font-weight:700; line-height:1.45; color:#f1f8f4; }
         .as-auth-form { background:#ffffff; padding:32px 24px; display:flex; align-items:center; justify-content:center; }
-        .as-auth-card { width:100%; max-width:460px; padding:clamp(24px,4vw,40px); background:#ffffff; }
+        .as-auth-card { width:100%; max-width:460px; padding:clamp(24px,4vw,40px); background:#ffffff; border:1px solid #e6eee8; border-radius:22px; box-shadow:0 18px 45px rgba(15,23,42,.08), 0 4px 10px rgba(23,134,83,.05); }
         .as-auth-mobile-brand { display:none; font:800 18px 'Manrope',sans-serif; color:var(--as-deep); margin-bottom:24px; letter-spacing:-0.5px; }
         .as-auth-mobile-brand span { color:var(--as-green); }
         .as-form-kicker { display:inline-block; font-size:12px; font-weight:800; letter-spacing:1.2px; text-transform:uppercase; color:var(--as-green); margin-bottom:12px; }
@@ -89,7 +89,7 @@
         .as-security-note i { margin-top:2px; flex:0 0 18px; }
         @media (max-width:980px) { .as-auth-features { grid-template-columns:1fr; max-width:420px; } }
         @media (max-width:860px) { .as-auth-wrap { grid-template-columns:1fr; } .as-auth-hero { min-height:auto; padding:32px 24px 28px; justify-content:flex-start; gap:24px; } .as-auth-copy { padding:10px 0 6px; } .as-auth-form { padding:28px 20px 40px; } .as-auth-mobile-brand { display:block; } }
-        @media (max-width:560px) { .as-auth-hero { padding:26px 20px; } .as-auth-copy h1 { font-size:34px; } .as-auth-card { padding:10px 2px; } .as-feature-card { padding:12px; } }
+        @media (max-width:560px) { .as-auth-hero { padding:26px 20px; } .as-auth-copy h1 { font-size:34px; } .as-auth-card { padding:20px 18px; border-radius:18px; } .as-feature-card { padding:12px; } }
         @media (prefers-reduced-motion: reduce) { *,*::before,*::after { transition:none !important; } }
     </style>
     <link rel="stylesheet" href="{{ asset('arena-reference.css') }}">

@@ -56,7 +56,7 @@
                 <select id="status" name="status">
                     <option value="">Semua status</option>
                     <option value="menunggu" @selected(($filters['status'] ?? '') === 'menunggu')>Menunggu</option>
-                    <option value="menunggu-konfirmasi" @selected(($filters['status'] ?? '') === 'menunggu-konfirmasi')>Menunggu Konfirmasi</option>
+                    <option value="menunggu-konfirmasi" @selected(in_array(($filters['status'] ?? ''), ['menunggu-konfirmasi','belum-verifikasi'], true))>Menunggu Konfirmasi / Belum Diverifikasi</option>
                     <option value="lunas" @selected(($filters['status'] ?? '') === 'lunas')>Lunas</option>
                     <option value="gagal" @selected(($filters['status'] ?? '') === 'gagal')>Gagal/Ditolak/Kedaluwarsa</option>
                 </select>
@@ -124,7 +124,7 @@
                         </td>
                         <td>
                             <div class="payment-user">{{ $bookingCode }}</div>
-                            @if($booking)<div class="payment-sub">{{ optional($booking->booking_date)->format('d M Y') ?? '-' }} {{ $booking->start_time ? '• ' . substr((string) $booking->start_time, 0, 5) : '' }}</div>@endif
+                            @if($booking)<div class="payment-sub">{{ optional($booking->booking_date)->format('d M Y') ?? '-' }} {{ $booking->start_time ? '- ' . substr((string) $booking->start_time, 0, 5) : '' }}</div>@endif
                         </td>
                         <td><div class="payment-user">{{ $payment->user?->name ?? 'Pengguna' }}</div><div class="payment-sub">{{ $payment->user?->email ?? '' }}</div></td>
                         <td>{{ $venue?->name ?? '-' }}</td>

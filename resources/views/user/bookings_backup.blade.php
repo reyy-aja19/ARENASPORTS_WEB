@@ -65,7 +65,7 @@
 <div class="ticket-page">
   <div class="ticket-heading">
     <div>
-      <span class="ticket-eyebrow">ARENASPORTS · AREA PERSONAL</span>
+      <span class="ticket-eyebrow">ARENASPORTS - AREA PERSONAL</span>
       <h2>Booking Saya</h2>
       <p>Jadwal bermain dan tiket untuk booking yang sudah lunas.</p>
     </div>
@@ -104,9 +104,9 @@
           <div class="ticket-top">
             <div class="ticket-sport-icon"><i class="fa-solid fa-ticket"></i></div>
             <div class="ticket-title">
-              <span class="ticket-code">E-TICKET · {{ $bookingCode }}</span>
+              <span class="ticket-code">E-TICKET - {{ $bookingCode }}</span>
               <h3>{{ $booking->lapangan?->nama ?? 'Lapangan' }}</h3>
-              <p>{{ $booking->lapangan?->jenis ?? 'Olahraga' }} · {{ $booking->lapangan?->lokasi ?? 'Lokasi venue' }}</p>
+              <p>{{ $booking->lapangan?->jenis ?? 'Olahraga' }} - {{ $booking->lapangan?->lokasi ?? 'Lokasi venue' }}</p>
             </div>
             <span class="ticket-status {{ $statusClass }}">
               <i class="fa-solid {{ $isPaid ? 'fa-circle-check' : ($isFailed ? 'fa-circle-xmark' : 'fa-clock') }}"></i>

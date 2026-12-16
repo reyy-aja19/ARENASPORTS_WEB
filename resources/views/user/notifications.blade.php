@@ -68,7 +68,7 @@
                         @if(!$notification->read_at)<span class="notif-unread-tag">{{ __('BELUM DIBACA') }}</span>@endif
                     </div>
                     <p>{{ $notification->data['message'] ?? '' }}</p>
-                    <small><i class="fa-regular fa-clock"></i> {{ $notification->created_at?->format('d M Y, H:i') }} · {{ $notification->created_at?->diffForHumans() }}</small>
+                    <small><i class="fa-regular fa-clock"></i> {{ $notification->created_at?->format('d M Y, H:i') }} - {{ $notification->created_at?->diffForHumans() }}</small>
                 </div>
                 <div class="notif-history-controls">
                     @if(!$notification->read_at)

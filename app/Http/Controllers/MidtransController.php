@@ -110,7 +110,7 @@ class MidtransController extends Controller
             ],
             'expiry' => [
                 'unit' => 'minutes',
-                'duration' => 15,
+                'duration' => (int) config('payments.midtrans_ttl_minutes', 10),
             ],
             'item_details' => [[
                 'id' => 'booking-' . $booking->id,
@@ -148,7 +148,7 @@ class MidtransController extends Controller
                 $locked->status = 'Menunggu Pembayaran';
                 $locked->midtrans_order_id = $orderId;
                 $locked->snap_token = $snap->token;
-                $locked->expired_at = now()->addMinutes(15);
+                $locked->expired_at = now()->addMinutes((int) config('payments.midtrans_ttl_minutes', 10));
                 $locked->save();
             }, 3);
 
@@ -285,7 +285,7 @@ class MidtransController extends Controller
             ],
             'expiry' => [
                 'unit' => 'minutes',
-                'duration' => 15,
+                'duration' => (int) config('payments.midtrans_ttl_minutes', 10),
             ],
             'item_details' => [[
                 'id' => 'extension-' . $extension->id,
@@ -323,7 +323,7 @@ class MidtransController extends Controller
                 $locked->status = 'Menunggu Pembayaran';
                 $locked->midtrans_order_id = $orderId;
                 $locked->snap_token = $snap->token;
-                $locked->expired_at = now()->addMinutes(15);
+                $locked->expired_at = now()->addMinutes((int) config('payments.midtrans_ttl_minutes', 10));
                 $locked->save();
             }, 3);
 
@@ -1130,6 +1130,12 @@ class MidtransController extends Controller
                     $extension->processed_at = $extension->processed_at ?? now();
                     $extension->save();
 
+                    try {
+                        app(\App\Services\BookingExpiryService::class)->restoreVoucherForExtension((int) $extension->id);
+                    } catch (\Throwable $e) {
+                        report($e);
+                    }
+
                     // Booking awal tetap Lunas.
                     $user = User::find($extension->user_id);
 
@@ -1200,6 +1206,11 @@ class MidtransController extends Controller
                 // Kembalikan kuota promo dan simpan riwayat status.
                 try {
                     app(\App\Services\PromoService::class)->releaseForBooking($booking);
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+                try {
+                    app(\App\Services\BookingExpiryService::class)->restoreVoucherForBooking((int) $booking->id);
                 } catch (\Throwable $e) {
                     report($e);
                 }
@@ -1670,4 +1681,5 @@ class MidtransController extends Controller
         return (int) round(((float) $amount) * 100);
     }
 }
+
 

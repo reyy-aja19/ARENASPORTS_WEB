@@ -62,9 +62,15 @@ Route::get('/', function () {
             : route('user.home');
     }
 
-    return view('welcome', compact('promos', 'cities', 'sports', 'sessionUser', 'dashboardUrl'));
+    $promoService = app(\App\Services\PromoService::class);
+    $recommendedVenues = $promoService->recommendedVenues(3);
+    $featuredPromoSummaries = $promoService->promoSummariesForVenues($recommendedVenues->pluck('id')->all());
+
+    return view('welcome', compact('promos', 'cities', 'sports', 'sessionUser', 'dashboardUrl', 'recommendedVenues', 'featuredPromoSummaries'));
 })->name('welcome');
 
+Route::get('/kontak', [ContactController::class, 'show'])
+    ->name('contact.page');
 Route::post('/kontak', [ContactController::class, 'send'])
     ->middleware('throttle:5,1')
     ->name('contact.send');
@@ -596,6 +602,16 @@ Route::middleware([CekLogin::class, 'role:superadmin,admin,venue_admin'])
                 MarketplaceController::class,
                 'venueDestroy'
             ])->name('venue-profile.destroy');
+
+            Route::post('/schedule-blocks', [
+                MarketplaceController::class,
+                'storeScheduleBlock'
+            ])->name('schedule-blocks.store');
+
+            Route::delete('/schedule-blocks/{block}', [
+                MarketplaceController::class,
+                'destroyScheduleBlock'
+            ])->name('schedule-blocks.destroy');
         });
 
         Route::get('/media-check', [AdminController::class, 'mediaCheck'])
@@ -692,6 +708,9 @@ Route::middleware([CekLogin::class, 'role:superadmin,admin,venue_admin'])
             ->name('promos.destroy');
 
         Route::middleware('role:superadmin')->group(function () {
+
+            Route::post('/broadcast-notifications', [\App\Http\Controllers\Api\AdminBroadcastController::class, 'store'])
+                ->name('broadcast.store');
 
             // Pengajuan venue
             Route::get('/venue-applications', [

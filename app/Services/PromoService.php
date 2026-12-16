@@ -484,6 +484,30 @@ class PromoService
             $end += 24 * 60;
         }
 
+        if (\Illuminate\Support\Facades\Schema::hasTable('venue_schedule_blocks')) {
+            $blocked = \App\Models\VenueScheduleBlock::whereDate('block_date', $date)
+                ->where(function ($q) use ($court) {
+                    $q->where('lapangan_id', $court->id);
+                    if ($court->venue_id) {
+                        $q->orWhere(function ($vq) use ($court) {
+                            $vq->where('venue_id', $court->venue_id)->whereNull('lapangan_id');
+                        });
+                    }
+                })
+                ->get(['start_time', 'end_time']);
+
+            foreach ($blocked as $block) {
+                $rangeStart = $this->toMinutes($block->start_time);
+                $rangeEnd = $this->toMinutes($block->end_time);
+                if ($rangeEnd <= $rangeStart) {
+                    $rangeEnd += 24 * 60;
+                }
+                if ($rangeStart < $end && $rangeEnd > $start) {
+                    return false;
+                }
+            }
+        }
+
         $bookings = Booking::with('slots')
             ->where('lapangan_id', $court->id)
             ->whereDate('booking_date', $date)
@@ -673,6 +697,72 @@ class PromoService
         return str_pad((string) intdiv($minutes, 60), 2, '0', STR_PAD_LEFT)
             . ':'
             . str_pad((string) ($minutes % 60), 2, '0', STR_PAD_LEFT);
+    }
+
+    public function recommendedVenues(int $limit = 4): Collection
+    {
+        $limit = max(1, min(12, $limit));
+
+        $venues = \App\Models\Venue::query()
+            ->where('status', 'Aktif')
+            ->withCount([
+                'lapangans as operational_courts_count' => fn ($q) => $q->operational(),
+            ])
+            ->withMin(['lapangans as min_price' => fn ($q) => $q->operational()], 'harga')
+            ->get();
+
+        if ($venues->isEmpty()) {
+            return collect();
+        }
+
+        $venueIds = $venues->pluck('id')->all();
+        $promoSummaries = $this->promoSummariesForVenues($venueIds);
+
+        $ratingRows = \App\Models\Review::query()
+            ->selectRaw('lapangan.venue_id, AVG(reviews.rating) as avg_rating, COUNT(reviews.id) as review_count')
+            ->join('lapangan', 'lapangan.id', '=', 'reviews.lapangan_id')
+            ->whereIn('lapangan.venue_id', $venueIds)
+            ->where('reviews.is_visible', true)
+            ->groupBy('lapangan.venue_id')
+            ->get()
+            ->keyBy('venue_id');
+
+        $popularity = \App\Models\Booking::query()
+            ->selectRaw('lapangan.venue_id, COUNT(bookings.id) as bookings_count')
+            ->join('lapangan', 'lapangan.id', '=', 'bookings.lapangan_id')
+            ->whereIn('lapangan.venue_id', $venueIds)
+            ->whereIn(DB::raw('LOWER(bookings.status)'), ['lunas', 'paid', 'settlement', 'success', 'capture'])
+            ->groupBy('lapangan.venue_id')
+            ->pluck('bookings_count', 'venue_id');
+
+        $ranked = $venues->map(function ($venue) use ($promoSummaries, $popularity, $ratingRows) {
+            $promo = $promoSummaries->get($venue->id);
+            $rating = $ratingRows->get($venue->id);
+            $avgRating = $rating ? round((float) $rating->avg_rating, 1) : null;
+            $reviewCount = $rating ? (int) $rating->review_count : 0;
+            $bookingsCount = (int) ($popularity[$venue->id] ?? 0);
+
+            $venue->setAttribute('promo_summary', $promo);
+            $venue->setAttribute('has_active_promo', (bool) $promo);
+            $venue->setAttribute('avg_rating', $avgRating);
+            $venue->setAttribute('avg_rating_value', (float) ($avgRating ?? 0));
+            $venue->setAttribute('review_count', $reviewCount);
+            $venue->setAttribute('visible_reviews_count', $reviewCount);
+            $venue->setAttribute('bookings_count', $bookingsCount);
+            $venue->setAttribute('lapangans_count', $venue->lapangans_count ?? $venue->operational_courts_count ?? 0);
+            $venue->setAttribute('recommendation_score',
+                ((bool) $promo ? 1000 : 0)
+                + (((float) ($avgRating ?? 0)) * 20)
+                + min($reviewCount, 50) * 2
+                + min($bookingsCount, 100)
+            );
+            return $venue;
+        })->sort(function ($a, $b) {
+            return [$b->recommendation_score, $b->avg_rating_value, $b->bookings_count, $b->id]
+                <=> [$a->recommendation_score, $a->avg_rating_value, $a->bookings_count, $a->id];
+        })->values();
+
+        return $ranked->take($limit)->values();
     }
 
     public function toMinutes($value): int

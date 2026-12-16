@@ -29,7 +29,7 @@
   <section class="ticket-paper" style="margin-top:18px">
     <header class="ticket-banner">
       <div>
-        <div class="ticket-code">ARENASPORTS • E-TICKET</div>
+        <div class="ticket-code">ARENASPORTS - E-TICKET</div>
         <h1>{{ $booking->lapangan?->nama ?? 'Lapangan' }}</h1>
         <p>{{ __('Tunjukkan QR atau kode ini kepada petugas venue saat check-in. Ini adalah tiket, bukan struk pembayaran.') }}</p>
       </div>

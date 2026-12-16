@@ -450,11 +450,17 @@ class PaymentController extends BaseApiController
                     return;
                 }
 
-                $locked->status = 'Gagal';
+                $locked->status = $transactionStatus === 'expire' ? 'Kedaluwarsa' : 'Gagal';
                 $locked->save();
 
                 $extension->status = 'Gagal';
                 $extension->save();
+
+                try {
+                    app(\App\Services\BookingExpiryService::class)->restoreVoucherForExtension((int) $extension->id);
+                } catch (\Throwable $e) {
+                    report($e);
+                }
 
                 $user = User::find($extension->user_id);
 
@@ -483,11 +489,29 @@ class PaymentController extends BaseApiController
                 return;
             }
 
-            $locked->status = 'Gagal';
+            $locked->status = $transactionStatus === 'expire' ? 'Kedaluwarsa' : 'Gagal';
             $locked->save();
 
             $booking->status = 'Dibatalkan';
             $booking->save();
+
+            try {
+                app(\App\Services\PromoService::class)->releaseForBooking($booking);
+            } catch (\Throwable $e) {
+                report($e);
+            }
+
+            try {
+                app(\App\Services\BookingExpiryService::class)->restoreVoucherForBooking((int) $booking->id);
+            } catch (\Throwable $e) {
+                report($e);
+            }
+
+            try {
+                \App\Models\BookingSlot::where('booking_id', $booking->id)->delete();
+            } catch (\Throwable $e) {
+                report($e);
+            }
 
             $user = User::find($booking->user_id);
 

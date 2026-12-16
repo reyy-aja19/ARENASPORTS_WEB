@@ -173,8 +173,8 @@
         <div style="font-size:13px;color:#4a6055">
             <i class="fa-solid fa-filter" style="color:#12834e"></i>
             Menampilkan {{ $courts->count() }} lapangan
-            @if($date) · {{ \Illuminate\Support\Carbon::parse($date)->translatedFormat('d M Y') }} @endif
-            @if($startTime) · mulai {{ $startTime }} ({{ $duration }} jam) @endif
+            @if($date) - {{ \Illuminate\Support\Carbon::parse($date)->translatedFormat('d M Y') }} @endif
+            @if($startTime) - mulai {{ $startTime }} ({{ $duration }} jam) @endif
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button type="button" class="u-btn" id="use-location-btn" style="background:#eef4ef;color:#2f5740;font-size:12px">

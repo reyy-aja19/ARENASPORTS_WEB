@@ -15,12 +15,27 @@
 </style>
 <section class="promo-list-hero">
     <div class="inner">
-        <h1>Promo Menarik di Sekitarmu</h1>
-        <p>Temukan penawaran aktif dari venue pilihan ARENASPORTS. Promo dihitung otomatis saat booking.</p>
+        <h1>{{ !empty($venueFilter) ? 'Promo di ' . $venueFilter->name : 'Promo Menarik di Sekitarmu' }}</h1>
+        <p>
+            @if(!empty($venueFilter))
+                Promo aktif yang berlaku di venue ini. Promo juga bisa berasal dari voucher/promo platform ArenaSports yang mendukung venue terkait.
+            @else
+                Temukan penawaran aktif dari venue pilihan ARENASPORTS. Promo dihitung otomatis saat booking.
+            @endif
+        </p>
+        @if(!empty($venueFilter))
+            <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap">
+                <a href="{{ route('user.venues.show', $venueFilter) }}" style="display:inline-flex;align-items:center;gap:8px;padding:9px 14px;border-radius:10px;background:rgba(255,255,255,.14);color:#fff;text-decoration:none;font-weight:700;font-size:13px;border:1px solid rgba(255,255,255,.22)"><i class="fa-solid fa-arrow-left"></i> Kembali ke venue</a>
+                <a href="{{ route('promos.index') }}" style="display:inline-flex;align-items:center;gap:8px;padding:9px 14px;border-radius:10px;background:#fff;color:#0d6b45;text-decoration:none;font-weight:700;font-size:13px">Lihat semua promo</a>
+            </div>
+        @endif
     </div>
 </section>
 <form class="promo-list-search" method="GET" action="{{ route('promos.index') }}">
-    <input type="search" name="q" value="{{ request('q') }}" placeholder="Cari promo atau venue...">
+    @if(!empty($venueFilter))
+        <input type="hidden" name="venue_id" value="{{ $venueFilter->id }}">
+    @endif
+    <input type="search" name="q" value="{{ request('q') }}" placeholder="Cari promo{{ !empty($venueFilter) ? ' di venue ini' : ' atau venue' }}...">
     <button type="submit"><i class="fa-solid fa-magnifying-glass"></i> Cari</button>
 </form>
 <div class="promo-list-body">

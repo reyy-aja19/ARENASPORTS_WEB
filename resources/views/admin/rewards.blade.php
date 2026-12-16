@@ -137,10 +137,10 @@
             <div class="reward-name">{{ $reward->title }}</div>
             <div class="reward-info">
                 <strong style="color:#087847">{{ number_format($reward->points_required) }} Poin</strong><br>
-                Kategori: {{ $reward->category_label }} · {{ $reward->type_label }} @if($reward->benefit_label !== 'Hadiah fisik') ({{ $reward->benefit_label }}) @endif<br>
+                Kategori: {{ $reward->category_label }} - {{ $reward->type_label }} @if($reward->benefit_label !== 'Hadiah fisik') ({{ $reward->benefit_label }}) @endif<br>
                 Stok: {{ is_null($reward->stock) ? 'Unlimited' : number_format($reward->stock) }}<br>
                 Ketersediaan: <span class="reward-status {{ $reward->availability_tone === 'warn' ? 'pending' : '' }}">{{ $reward->availability_label }}</span><br>
-                Cakupan: <strong>{{ $reward->scope_label }}</strong> · {{ $reward->venue?->name ?? 'Semua venue peserta' }}<br>
+                Cakupan: <strong>{{ $reward->scope_label }}</strong> - {{ $reward->venue?->name ?? 'Semua venue peserta' }}<br>
                 Penyedia: <strong>{{ $reward->provider_label }}</strong><br>
                 Dikelola oleh: {{ $reward->owner?->name ?? 'ARENASPORTS' }}
             </div>
@@ -182,7 +182,7 @@
                 <td>{{ $item->user?->name }}</td>
                 <td>
                     {{ $item->reward?->title }}
-                    <div class="muted" style="font-size:11px;">{{ number_format((int) ($item->points_spent ?? $item->reward?->points_required ?? 0)) }} poin · {{ $item->reward?->type_label ?? 'Reward' }}</div>
+                    <div class="muted" style="font-size:11px;">{{ number_format((int) ($item->points_spent ?? $item->reward?->points_required ?? 0)) }} poin - {{ $item->reward?->type_label ?? 'Reward' }}</div>
                 </td>
                 <td>{{ $item->venue?->name ?? $item->reward?->venue?->name ?? 'Global' }}</td>
                 <td>

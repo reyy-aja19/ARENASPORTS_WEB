@@ -54,16 +54,6 @@
     </div>
 </div>
 
-@if(($actionSummary ?? collect())->isNotEmpty())
-    <div class="an-summary">
-        @foreach($actionSummary as $summary)
-            <a href="{{ $summary['url'] }}">
-                <span><i class="{{ $summary['icon'] }}" style="color:#187044;margin-right:7px;"></i>{{ $summary['label'] }}</span>
-                <strong>{{ $summary['count'] }}</strong>
-            </a>
-        @endforeach
-    </div>
-@endif
 
 <div class="an-list">
     @forelse($items as $notification)
@@ -79,7 +69,7 @@
                     @endif
                 </div>
                 <p>{{ $notification->data['message'] ?? '' }}</p>
-                <small><i class="fa-regular fa-clock"></i> {{ $notification->created_at?->format('d M Y, H:i') }} · {{ $notification->created_at?->diffForHumans() }}</small>
+                <small><i class="fa-regular fa-clock"></i> {{ $notification->created_at?->format('d M Y, H:i') }} - {{ $notification->created_at?->diffForHumans() }}</small>
             </div>
             <div class="an-controls">
                 @if(!$notification->read_at)

@@ -131,7 +131,7 @@
                             $bookingDate = optional($booking?->booking_date)->format('d M Y');
                             $startTime = $booking?->start_time ? substr((string) $booking->start_time, 0, 5) : '';
                             $endTime = $booking?->end_time ? substr((string) $booking->end_time, 0, 5) : '';
-                            $schedule = $bookingDate ? ($bookingDate . ($startTime ? ' • ' . $startTime . ($endTime ? '-' . $endTime : '') : '')) : '-';
+                            $schedule = $bookingDate ? ($bookingDate . ($startTime ? ' - ' . $startTime . ($endTime ? '-' . $endTime : '') : '')) : '-';
                         @endphp
                         <tr>
                             <td>
@@ -153,7 +153,7 @@
             </table>
         </div>
         <div class="reports-table-footer">
-            <span>Status: {{ $statusLabel }} • Metode: {{ $methodLabel }}</span>
+            <span>Status: {{ $statusLabel }} - Metode: {{ $methodLabel }}</span>
             <span><i class="fa-solid fa-circle-info"></i> Export mengikuti filter aktif.</span>
         </div>
         @if($reports->total() > 0)

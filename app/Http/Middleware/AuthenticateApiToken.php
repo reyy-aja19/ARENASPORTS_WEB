@@ -69,13 +69,15 @@ class AuthenticateApiToken
         // Aplikasi mobile hanya untuk akun pengguna (role user).
         // Akun admin/venue dikelola melalui web.
         if ($user->role !== 'user') {
+            $record->delete();
+
             if ($optional) {
                 return $next($request);
             }
 
             return response()->json([
                 'success' => false,
-                'message' => 'Aplikasi mobile hanya untuk akun pengguna. Akun admin dikelola melalui web.',
+                'message' => 'Akun ini merupakan akun pengelola dan hanya dapat digunakan melalui website ARENASPORTS.',
             ], 403);
         }
 

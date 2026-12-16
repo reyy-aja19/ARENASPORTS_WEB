@@ -153,7 +153,7 @@
                                 <div class="omd-avatar">@if($p->profile_photo)<img src="{{ \App\Support\Media::url($p->profile_photo) }}" alt="{{ $p->name }}">@else{{ strtoupper(substr($p->name ?? 'U',0,1)) }}@endif</div>
                                 <div>
                                     <strong>{{ $p->name }} @if($isHost)<span style="color:#718078;font-weight:600">(Host)</span>@endif</strong>
-                                    <small>{{ $isHost ? 'Pembuat match' : 'Peserta' }}@if($p->pivot?->team_name) · {{ $p->pivot->team_name }}@endif @if($openMatch->is_group) · {{ (int) ($p->pivot?->member_count ?? 1) }} anggota @endif</small>
+                                    <small>{{ $isHost ? 'Pembuat match' : 'Peserta' }}@if($p->pivot?->team_name) - {{ $p->pivot->team_name }}@endif @if($openMatch->is_group) - {{ (int) ($p->pivot?->member_count ?? 1) }} anggota @endif</small>
                                 </div>
                             </div>
                             <span class="omd-pill {{ $isHost ? 'host' : 'away' }}">{{ $isHost ? 'HOST' : 'GABUNG' }}</span>

@@ -803,7 +803,7 @@
         <div class="uh-hero-content">
             <span class="uh-kicker">
                 <i class="fa-solid fa-futbol"></i>
-                ARENASPORTS · FIND YOUR GAME
+                ARENASPORTS - FIND YOUR GAME
             </span>
 
             <h1>
@@ -950,7 +950,7 @@
                             </div>
                             <h3 style="margin:0 0 8px; font-size:16px; color:#143e26;">{{ $ev->title }}</h3>
                             <p style="margin:0 0 12px; font-size:12px; color:#6b7280; line-height:1.5;">
-                                <i class="fa-regular fa-calendar"></i> {{ $ev->tanggal?->format('d M Y') }} &nbsp;·&nbsp;
+                                <i class="fa-regular fa-calendar"></i> {{ $ev->tanggal?->format('d M Y') }} &nbsp;-&nbsp;
                                 <i class="fa-solid fa-location-dot"></i> {{ $ev->lokasi }}
                             </p>
                             @if($ev->deskripsi)
@@ -1066,7 +1066,7 @@
                         <p class="uh-meta">
                             <i class="fa-regular fa-calendar"></i>
                             {{ $openMatch->tanggal?->format('d M Y') }}
-                            ·
+                            -
                             {{ substr($openMatch->start_time,0,5) }}
                             –
                             {{ substr($openMatch->end_time,0,5) }}

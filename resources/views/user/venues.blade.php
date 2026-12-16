@@ -39,13 +39,146 @@
 
 <div class="venue-page">
 
-    <section class="venue-hero">
-        <div class="venue-hero-content">
-            <h1>{!! __('Temukan <span>Venue</span>') !!}</h1>
-            <p>{{ __('Temukan tempat olahraga favoritmu, pilih venue terbaik, dan lihat berbagai lapangan yang tersedia di dalamnya.') }}</p>
+    @php
+        $promoSlides = ($promoBanners ?? collect())->take(8)->values();
+    @endphp
+    <section class="promo-hero" id="promo-untukmu" aria-label="Promo Untukmu">
+        <div class="promo-hero-head">
+            <div>
+                <span class="section-kicker">PROMO SPESIAL</span>
+                <h2>Promo Untukmu</h2>
+            </div>
+            <a class="section-link" href="{{ route('promos.index') }}">Lihat Semua Promo <i class="fa-solid fa-arrow-right"></i></a>
+        </div>
+
+        <div class="promo-carousel" id="promoCarousel">
+            <div class="promo-carousel-track" id="promoCarouselTrack">
+                @forelse($promoSlides as $promo)
+                    <a class="promo-slide {{ $loop->first ? 'is-active' : '' }}" href="{{ route('promo.show', $promo) }}" aria-label="Lihat promo {{ $promo->name }}">
+                        <div class="promo-slide-media">
+                            @if($promo->banner_url)
+                                <img src="{{ $promo->banner_url }}" alt="Banner promo {{ $promo->name }}" loading="{{ $loop->first ? 'eager' : 'lazy' }}">
+                            @else
+                                <div class="promo-slide-fallback">
+                                    <div class="promo-slide-fallback-orb orb-a"></div>
+                                    <div class="promo-slide-fallback-orb orb-b"></div>
+                                    <div class="promo-slide-fallback-inner">
+                                        <span class="promo-slide-badge"><i class="fa-solid fa-ticket"></i> PROMO ARENASPORTS</span>
+                                        <strong>{{ $promo->name }}</strong>
+                                        <p>{{ $promo->description ?: 'Temukan penawaran menarik untuk booking lapangan favoritmu.' }}</p>
+                                    </div>
+                                </div>
+                            @endif
+                            <div class="promo-slide-overlay"></div>
+                        </div>
+                        <div class="promo-slide-content">
+                            <span class="promo-slide-badge"><i class="fa-solid fa-tags"></i> {{ $promo->value_label ?? 'Promo' }}</span>
+                            <h3>{{ $promo->name }}</h3>
+                            <p>{{ \Illuminate\Support\Str::limit($promo->description ?: 'Klik untuk melihat detail promo dan gunakan saat booking.', 110) }}</p>
+                            <div class="promo-slide-meta">
+                                <span><i class="fa-solid fa-store"></i> {{ $promo->venue_label ?? 'ArenaSports' }}</span>
+                                <span><i class="fa-regular fa-calendar"></i> {{ $promo->period_label ?? 'Periode terbatas' }}</span>
+                            </div>
+                        </div>
+                    </a>
+                @empty
+                    <a class="promo-slide is-active" href="{{ route('promos.index') }}" aria-label="Lihat semua promo">
+                        <div class="promo-slide-media">
+                            <div class="promo-slide-fallback">
+                                <div class="promo-slide-fallback-orb orb-a"></div>
+                                <div class="promo-slide-fallback-orb orb-b"></div>
+                                <div class="promo-slide-fallback-inner">
+                                    <span class="promo-slide-badge"><i class="fa-solid fa-ticket"></i> ARENASPORTS</span>
+                                    <strong>Promo Spesial Untukmu</strong>
+                                    <p>Temukan penawaran menarik untuk booking lapangan favoritmu.</p>
+                                </div>
+                            </div>
+                            <div class="promo-slide-overlay"></div>
+                        </div>
+                        <div class="promo-slide-content">
+                            <span class="promo-slide-badge"><i class="fa-solid fa-ticket"></i> Promo</span>
+                            <h3>Promo Spesial Untukmu</h3>
+                            <p>Temukan penawaran menarik untuk booking lapangan favoritmu.</p>
+                            <div class="promo-slide-meta"><span><i class="fa-solid fa-arrow-right"></i> Lihat semua promo</span></div>
+                        </div>
+                    </a>
+                @endforelse
+            </div>
+            @if($promoSlides->count() > 1)
+                <button type="button" class="promo-carousel-nav prev" id="promoCarouselPrev" aria-label="Promo sebelumnya"><i class="fa-solid fa-chevron-left"></i></button>
+                <button type="button" class="promo-carousel-nav next" id="promoCarouselNext" aria-label="Promo berikutnya"><i class="fa-solid fa-chevron-right"></i></button>
+                <div class="promo-carousel-dots" id="promoCarouselDots" aria-label="Navigasi slide promo">
+                    @foreach($promoSlides as $promo)
+                        <button type="button" class="promo-dot {{ $loop->first ? 'is-active' : '' }}" data-slide="{{ $loop->index }}" aria-label="Ke promo {{ $loop->iteration }}"></button>
+                    @endforeach
+                </div>
+            @endif
         </div>
     </section>
 
+    <style>
+        .promo-hero{margin:0 0 16px}
+        .promo-hero-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:14px}
+        .promo-hero-head h2{margin:4px 0 0;font-size:clamp(22px,3vw,30px);line-height:1.15;color:#123d2c;font-weight:800}
+        .promo-hero .section-kicker{display:inline-block;font-size:12px;font-weight:800;letter-spacing:.08em;color:#158a57}
+        .promo-hero .section-link{display:inline-flex;align-items:center;gap:8px;color:#158a57;font-weight:700;text-decoration:none;white-space:nowrap}
+        .promo-hero .section-link:hover{color:#0d6a43}
+        .promo-carousel{position:relative;border-radius:20px;overflow:hidden;box-shadow:0 14px 30px rgba(13,59,38,.12);background:#0f5132}
+        .promo-carousel-track{position:relative;min-height:140px;background:#0f5132}
+        .promo-slide{position:absolute;inset:0;display:block;text-decoration:none;color:#fff;opacity:0;pointer-events:none;transition:opacity .45s ease}
+        .promo-slide.is-active{opacity:1;pointer-events:auto;z-index:2;position:relative}
+        .promo-slide-media{position:relative;min-height:140px}
+        .promo-slide-media img{width:100%;height:auto;max-height:380px;object-fit:contain;display:block;margin:0 auto;background:#0f5132}
+        .promo-slide-overlay{position:absolute;inset:0;background:linear-gradient(90deg,rgba(6,40,26,.78) 0%,rgba(6,40,26,.45) 34%,rgba(6,40,26,.14) 72%,rgba(6,40,26,.06) 100%),linear-gradient(180deg,rgba(0,0,0,.05),rgba(0,0,0,.18))}
+        .promo-slide-fallback{position:relative;min-height:220px;background:linear-gradient(135deg,#0b4f31 0%,#157a50 45%,#a7d96f 100%)}
+        .promo-slide-fallback-orb{position:absolute;border-radius:50%;filter:blur(2px);opacity:.35;background:#fff}
+        .promo-slide-fallback-orb.orb-a{width:220px;height:220px;right:-40px;top:-40px}
+        .promo-slide-fallback-orb.orb-b{width:160px;height:160px;right:20%;bottom:-50px;background:#d8ff9d}
+        .promo-slide-fallback-inner{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;padding:34px;max-width:58%}
+        .promo-slide-fallback-inner strong{font-size:clamp(24px,3.5vw,38px);line-height:1.1;margin:10px 0 8px;display:block}
+        .promo-slide-fallback-inner p{margin:0;font-size:15px;line-height:1.7;color:rgba(255,255,255,.9)}
+        .promo-slide-content{position:absolute;left:0;bottom:0;z-index:3;max-width:min(560px,72%);padding:24px 28px}
+        .promo-slide-badge{display:inline-flex;align-items:center;gap:8px;padding:7px 12px;border-radius:999px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.24);backdrop-filter:blur(6px);font-size:12px;font-weight:800}
+        .promo-slide-content h3{margin:10px 0 8px;font-size:clamp(22px,3vw,34px);line-height:1.1;font-weight:900;color:#fff;text-shadow:0 6px 24px rgba(0,0,0,.18)}
+        .promo-slide-content p{margin:0;font-size:14px;line-height:1.6;color:rgba(255,255,255,.92);max-width:520px}
+        .promo-slide-meta{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:12px;font-size:12px;color:rgba(255,255,255,.92);font-weight:600}
+        .promo-slide-meta span{display:inline-flex;align-items:center;gap:8px}
+        .promo-carousel-nav{position:absolute;top:50%;transform:translateY(-50%);width:42px;height:42px;border-radius:50%;border:1px solid rgba(255,255,255,.28);background:rgba(9,35,23,.28);color:#fff;display:grid;place-items:center;cursor:pointer;z-index:5;backdrop-filter:blur(6px);opacity:0;transition:all .2s ease}
+        .promo-carousel:hover .promo-carousel-nav,.promo-carousel:focus-within .promo-carousel-nav{opacity:1}
+        .promo-carousel-nav:hover{background:rgba(255,255,255,.96);color:#115f3c}
+        .promo-carousel-nav.prev{left:14px}.promo-carousel-nav.next{right:14px}
+        .promo-carousel-dots{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:8px;z-index:5}
+        .promo-dot{width:8px;height:8px;border-radius:999px;border:0;background:rgba(255,255,255,.42);cursor:pointer;padding:0;transition:all .2s ease}
+        .promo-dot.is-active{width:24px;background:#d8ff7a}
+        @media (max-width: 900px){.promo-slide-media img{max-height:300px}.promo-slide-content{max-width:85%;padding:20px}.promo-slide-fallback-inner{max-width:80%;padding:24px}}
+        @media (max-width: 640px){.promo-hero-head{flex-direction:column;align-items:flex-start;gap:10px}.promo-hero-head h2{font-size:24px}.promo-carousel{border-radius:16px}.promo-slide-media img{max-height:220px}.promo-slide-fallback{min-height:190px}.promo-slide-overlay{background:linear-gradient(180deg,rgba(6,40,26,.08) 0%,rgba(6,40,26,.28) 30%,rgba(6,40,26,.78) 100%)}.promo-slide-content{max-width:100%;padding:14px 14px 40px}.promo-slide-content h3{font-size:22px;margin:8px 0 6px}.promo-slide-content p{font-size:13px;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.promo-slide-meta{gap:6px 12px;font-size:11px;margin-top:8px}.promo-carousel-nav{opacity:1;width:38px;height:38px}.promo-carousel-nav.prev{left:10px}.promo-carousel-nav.next{right:10px}.promo-slide-fallback-inner{max-width:100%;justify-content:flex-end;padding:20px 20px 48px}}
+    </style>
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const carousel = document.getElementById('promoCarousel');
+            if (!carousel) return;
+            const slides = Array.from(carousel.querySelectorAll('.promo-slide'));
+            const dots = Array.from(carousel.querySelectorAll('.promo-dot'));
+            const prev = document.getElementById('promoCarouselPrev');
+            const next = document.getElementById('promoCarouselNext');
+            if (slides.length <= 1) return;
+            let current = slides.findIndex(s => s.classList.contains('is-active'));
+            if (current < 0) current = 0;
+            let timer = null; const delay = 4500;
+            function goTo(index){ current=(index+slides.length)%slides.length; slides.forEach((s,i)=>s.classList.toggle('is-active',i===current)); dots.forEach((d,i)=>d.classList.toggle('is-active',i===current)); }
+            function start(){ stop(); timer=setInterval(()=>goTo(current+1), delay); }
+            function stop(){ if(timer){ clearInterval(timer); timer=null; } }
+            prev?.addEventListener('click', function(e){ e.preventDefault(); goTo(current-1); start(); });
+            next?.addEventListener('click', function(e){ e.preventDefault(); goTo(current+1); start(); });
+            dots.forEach(dot=>dot.addEventListener('click', function(e){ e.preventDefault(); goTo(Number(dot.dataset.slide||0)); start(); }));
+            carousel.addEventListener('mouseenter', stop); carousel.addEventListener('mouseleave', start);
+            carousel.addEventListener('focusin', stop); carousel.addEventListener('focusout', start);
+            let touchStartX=0;
+            carousel.addEventListener('touchstart', e=>{ touchStartX=e.changedTouches[0]?.clientX||0; stop(); }, {passive:true});
+            carousel.addEventListener('touchend', e=>{ const dx=(e.changedTouches[0]?.clientX||0)-touchStartX; if(Math.abs(dx)>40) goTo(current+(dx<0?1:-1)); start(); }, {passive:true});
+            goTo(current); start();
+        });
+    </script>
     <div class="venue-section-heading">
         <div>
             <h2><i class="fa-solid fa-location-dot" style="color:#168653"></i> {{ __('Venue Pilihan') }}</h2>
@@ -54,57 +187,13 @@
         <span class="venue-count"><i class="fa-solid fa-store"></i> {{ $venues->count() }} {{ __('Venue tersedia') }}</span>
     </div>
 
-    @php $isGpsActive = session()->has('user_lat') && session()->has('user_lng'); @endphp
-
-    @if(($promoBanners ?? collect())->isNotEmpty())
-        <style>
-            .vp-promo-wrap{position:relative;margin-bottom:22px}
-            .vp-promo-track{display:flex;gap:14px;overflow-x:auto;padding:4px 2px 12px;scroll-snap-type:x mandatory;scrollbar-width:none}
-            .vp-promo-track::-webkit-scrollbar{display:none}
-            .vp-promo-card{position:relative;flex:0 0 clamp(260px,32%,360px);min-height:150px;border-radius:18px;overflow:hidden;scroll-snap-align:start;text-decoration:none;color:#fff;display:flex;flex-direction:column;justify-content:flex-end;padding:18px;background:linear-gradient(135deg,#0b5136,#168653);box-shadow:0 10px 24px rgba(13,81,55,.16)}
-            .vp-promo-card img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.55}
-            .vp-promo-card::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.05),rgba(0,32,20,.82))}
-            .vp-promo-card > *{position:relative;z-index:2}
-            .vp-promo-tag{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;background:#f59e0b;color:#3b1d00;font-size:10px;font-weight:900;letter-spacing:.04em;margin-bottom:auto}
-            .vp-promo-title{margin:10px 0 4px;font-size:17px;font-weight:900;line-height:1.3}
-            .vp-promo-meta{font-size:11.5px;color:rgba(255,255,255,.88);line-height:1.5}
-            .vp-promo-value{font-size:14px;font-weight:900;color:#b5f56e;margin-top:4px}
-            .vp-promo-nav{position:absolute;top:-42px;right:0;display:flex;gap:6px}
-            .vp-promo-nav button{width:34px;height:34px;border-radius:50%;border:1px solid #dcece1;background:#fff;color:#168653;cursor:pointer;box-shadow:0 4px 10px rgba(13,81,55,.08)}
-            @media(max-width:640px){.vp-promo-card{flex-basis:82%}.vp-promo-nav{display:none}}
-        </style>
-        <div class="vp-promo-wrap">
-            <div class="vp-promo-nav">
-                <button type="button" id="vpPromoPrev" aria-label="Promo sebelumnya"><i class="fa-solid fa-chevron-left"></i></button>
-                <button type="button" id="vpPromoNext" aria-label="Promo berikutnya"><i class="fa-solid fa-chevron-right"></i></button>
-            </div>
-            <div class="vp-promo-track" id="vpPromoTrack">
-                @foreach($promoBanners as $promo)
-                    <a class="vp-promo-card" href="{{ route('promo.show', $promo) }}">
-                        @if($promo->banner_url)
-                            <img src="{{ $promo->banner_url }}" alt="Banner {{ $promo->name }}" loading="lazy">
-                        @endif
-                        <span class="vp-promo-tag"><i class="fa-solid fa-tags"></i> PROMO</span>
-                        <span class="vp-promo-title">{{ $promo->name }}</span>
-                        <span class="vp-promo-value">{{ $promo->value_label }}</span>
-                        <span class="vp-promo-meta">{{ $promo->venue_label }} · {{ $promo->period_label }}</span>
-                    </a>
-                @endforeach
-            </div>
-        </div>
-        <script>
-            document.addEventListener('DOMContentLoaded', function () {
-                const track = document.getElementById('vpPromoTrack');
-                if (!track) return;
-                const step = () => Math.min(track.clientWidth * 0.9, 380);
-                document.getElementById('vpPromoPrev')?.addEventListener('click', () => track.scrollBy({ left: -step(), behavior: 'smooth' }));
-                document.getElementById('vpPromoNext')?.addEventListener('click', () => track.scrollBy({ left: step(), behavior: 'smooth' }));
-            });
-        </script>
-    @endif
-
     @php
-        $activeVenueFilters = collect([request('city'), request('sport'), request('sort') && request('sort') !== 'newest' ? request('sort') : null])->filter(fn($v)=>filled($v))->count();
+        $isGpsActive = session()->has('user_lat') && session()->has('user_lng');
+        $activeVenueFilters = collect([
+            request('city'),
+            request('sport'),
+            request('sort') && request('sort') !== 'newest' ? request('sort') : null,
+        ])->filter(fn($v) => filled($v))->count();
     @endphp
     <style>
         .vf-bar{display:flex;gap:10px;align-items:center;margin-bottom:16px}
@@ -130,7 +219,6 @@
         .vf-chip{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;background:#e9f9f1;color:#156b45;font-size:11px;font-weight:700}
         @media(max-width:560px){.vf-dialog{margin:20px auto;width:calc(100vw - 16px)}}
     </style>
-
     <form method="GET" id="venueFilterForm">
         <div class="vf-bar">
             <div class="vf-search">

@@ -248,11 +248,11 @@
                         </div>
 
                         <div class="ticket-title">
-                            <span class="ticket-code">E-TICKET · {{ $bookingCode }}</span>
+                            <span class="ticket-code">E-TICKET - {{ $bookingCode }}</span>
                             <h3>{{ $booking->lapangan?->nama ?? 'Lapangan' }}</h3>
                             <p>
                                 {{ $booking->lapangan?->jenis ?? 'Olahraga' }}
-                                · {{ $booking->lapangan?->lokasi ?? 'Lokasi venue' }}
+                                - {{ $booking->lapangan?->lokasi ?? 'Lokasi venue' }}
                             </p>
                         </div>
 
@@ -554,13 +554,13 @@
                                     <div class="extension-item-info">
                                         <strong>
                                             Tambah {{ $extension->hours }} jam
-                                            · {{ substr((string) $extension->previous_end_time, 0, 5) }}
+                                            - {{ substr((string) $extension->previous_end_time, 0, 5) }}
                                             – {{ substr((string) $extension->new_end_time, 0, 5) }}
                                         </strong>
 
                                         <small>
                                             Diajukan {{ $extension->created_at?->format('d M Y, H:i') ?? '-' }}
-                                            · {{ $extensionPayment?->method ?? $extension->payment_method ?? '-' }}
+                                            - {{ $extensionPayment?->method ?? $extension->payment_method ?? '-' }}
                                         </small>
 
                                         <span class="extension-badge {{ $extensionBadge }}">
