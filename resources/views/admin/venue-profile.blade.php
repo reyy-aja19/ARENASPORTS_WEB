@@ -75,7 +75,7 @@
                         <td style="padding:10px 8px">{{ $block->lapangan?->nama ?? 'Semua lapangan' }}</td>
                         <td style="padding:10px 8px">{{ $block->reason ?: '-' }}</td>
                         <td style="padding:10px 8px">
-                            <form method="POST" action="{{ route('admin.schedule-blocks.destroy', $block) }}" onsubmit="return confirm('Hapus blokir jadwal ini?')">
+                            <form method="POST" action="{{ route('admin.schedule-blocks.destroy', $block) }}" data-confirm="Hapus blokir jadwal ini? Slot akan kembali tersedia untuk dibooking." data-confirm-title="Hapus Blokir Jadwal" data-confirm-variant="danger" data-confirm-button="Ya, Hapus">
                                 @csrf
                                 @method('DELETE')
                                 <button type="submit" style="padding:8px 12px;border:1px solid #fecaca;background:#fff;color:#dc2626;border-radius:8px;cursor:pointer">Hapus</button>

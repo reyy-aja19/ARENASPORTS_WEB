@@ -65,7 +65,7 @@
                                 <a class="btn-ui btn-green" href="{{ route('admin.courts.edit', ['lapangan' => $court, 'venue_id' => $venue->id, 'return_to' => 'venue_manage_courts']) }}" style="padding:6px 12px;font-size:12px;">
                                     <i class="fa-solid fa-pen"></i> Edit
                                 </a>
-                                <form method="POST" action="{{ route('admin.courts.delete', $court) }}" onsubmit="return confirm('Hapus lapangan ini?')">
+                                <form method="POST" action="{{ route('admin.courts.delete', $court) }}" data-confirm="Hapus lapangan ini? Tindakan ini tidak dapat dibatalkan." data-confirm-title="Hapus Lapangan" data-confirm-variant="danger" data-confirm-button="Ya, Hapus">
                                     @csrf
                                     @method('DELETE')
                                     <input type="hidden" name="return_to" value="venue_manage_courts">

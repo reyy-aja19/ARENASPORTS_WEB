@@ -834,7 +834,7 @@
             <a href="{{ route('user.venues') }}">Cari Venue</a>
             <a href="{{ route('user.courts') }}">Cari Lapangan</a>
             <a href="{{ route('user.openmatches') }}">Open Match &amp; Event</a>
-            <a href="#tentang">Tentang</a>
+            <a href="{{ route('about') }}">Tentang</a>
         </nav>
 
         <div class="nav-actions">
@@ -1053,7 +1053,7 @@
                     button.disabled = false;
                     button.innerHTML = original;
                 },
-                { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 }
+                { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 }
             );
         });
     })();

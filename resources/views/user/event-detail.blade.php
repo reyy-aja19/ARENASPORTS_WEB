@@ -12,7 +12,7 @@
     $fee = (int) ($event->registration_fee ?? 0);
     $statusLabel = $event->display_status;
     $statusClass = match($statusLabel){ 'Segera Dibuka' => 'draft', 'Penuh' => 'full', 'Selesai' => 'done', 'Dibatalkan' => 'cancel', default => 'open' };
-    $banner = $event->venue?->image_url ?? null;
+    $banner = $event->cover_image_url;
 @endphp
 <style>
     .evd{--g:#15803D;--gd:#166534;--line:#e6ece8;--ink:#1F2937;--muted:#64748B;max-width:1400px;margin:0 auto;padding:0 0 40px}

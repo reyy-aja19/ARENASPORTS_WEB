@@ -261,7 +261,13 @@
 
             <div class="as-security-note">
                 <i class="fa-solid fa-shield-halved"></i>
-                <span>{{ __('Informasi akun kamu dilindungi.') }}</span>
+                <span>
+                    Dengan mendaftar, kamu menyetujui
+                    <a href="{{ route('terms') }}" style="color:#1f6a4a;font-weight:700;text-decoration:underline">Syarat &amp; Ketentuan</a>
+                    serta
+                    <a href="{{ route('privacy') }}" style="color:#1f6a4a;font-weight:700;text-decoration:underline">Kebijakan Privasi</a>
+                    ArenaSports.
+                </span>
             </div>
 
         </div>

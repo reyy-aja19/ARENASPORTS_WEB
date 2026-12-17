@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Booking;
 use App\Models\BookingExtension;
+use App\Models\BookingRescheduleRequest;
 use App\Models\Event;
 use App\Models\Lapangan;
 use App\Models\OpenMatch;
@@ -498,7 +499,7 @@ class AdminController extends Controller
             'email' => ['required', 'email', 'unique:users,email'],
             'phone' => ['nullable', 'string', 'max:50'],
             'points' => ['nullable', 'integer', 'min:0'],
-            'role' => ['required', 'in:admin,user,superadmin'],
+            'role' => ['required', 'in:user,venue_admin'],
             'status' => ['required', 'in:Aktif,Nonaktif'],
             'password' => ['required', 'string', 'min:6'],
         ]);
@@ -531,15 +532,16 @@ class AdminController extends Controller
             'email' => ['required', 'email', 'unique:users,email,' . $user->id],
             'phone' => ['nullable', 'string', 'max:50'],
             'points' => ['nullable', 'integer', 'min:0'],
-            'role' => ['required', 'in:admin,user,superadmin,venue_admin'],
+            'role' => $user->role === 'superadmin' ? ['nullable'] : ['required', 'in:user,venue_admin'],
             'status' => ['required', 'in:Aktif,Nonaktif'],
             'password' => ['nullable', 'string', 'min:6'],
         ]);
-        if ($user->role === 'venue_admin' && $data['role'] !== 'venue_admin') {
-            return back()->withInput()->with('error', 'Role Admin Venue tidak dapat diubah sebelum kepemilikan venue dialihkan.');
+        // Akun Superadmin yang sudah ada tetap aman: role-nya tidak dapat diubah dari menu ini.
+        if ($user->role === 'superadmin') {
+            $data['role'] = 'superadmin';
         }
-        if ($data['role'] === 'venue_admin' && ! Venue::where('owner_admin_id', $user->id)->exists()) {
-            return back()->withInput()->with('error', 'Role Admin Venue hanya diberikan melalui persetujuan pengajuan venue.');
+        if ($user->role === 'venue_admin' && $data['role'] !== 'venue_admin' && Venue::where('owner_admin_id', $user->id)->exists()) {
+            return back()->withInput()->with('error', 'Role Admin Venue tidak dapat diubah sebelum kepemilikan venue dialihkan.');
         }
 
         if (!empty($data['password'])) {
@@ -1096,7 +1098,7 @@ class AdminController extends Controller
 
     public function bookings(Request $request): View
     {
-        $bookings = Booking::with(['user', 'lapangan.venue', 'payment', 'extensions.payment', 'slots'])->whereIn('lapangan_id', $this->ownedCourtsQuery($request)->select('id'))->latest()->get();
+        $bookings = Booking::with(['user', 'lapangan.venue', 'payment', 'extensions.payment', 'slots', 'rescheduleRequests' => fn ($q) => $q->latest()])->whereIn('lapangan_id', $this->ownedCourtsQuery($request)->select('id'))->latest()->get();
         $users = User::where('role', 'user')->where('status', 'Aktif')->orderBy('name')->get();
         $courts = $this->ownedCourtsQuery($request)->orderBy('nama')->get();
         return view('admin.bookings', $this->layoutData($request, compact('bookings', 'users', 'courts')));
@@ -1247,6 +1249,235 @@ class AdminController extends Controller
         }
 
         return back()->with('success', 'Booking manual berhasil ditambahkan.');
+    }
+
+    private function rescheduleSlotConflict(int $lapanganId, string $bookingDate, array $slotItems, int $excludeBookingId): ?string
+    {
+        $bookings = Booking::with('slots:id,booking_id,start_time,end_time')
+            ->where('lapangan_id', $lapanganId)
+            ->whereDate('booking_date', $bookingDate)
+            ->where('id', '!=', $excludeBookingId)
+            ->whereIn('status', ['Menunggu', 'DP', 'Lunas'])
+            ->get(['id', 'start_time', 'end_time']);
+
+        $lapangan = Lapangan::select('id', 'venue_id')->find($lapanganId);
+
+        foreach ($slotItems as $slot) {
+            $start = $slot['start_time'];
+            $end = $slot['end_time'];
+
+            if (\Illuminate\Support\Facades\Schema::hasTable('venue_schedule_blocks')) {
+                $blocked = \App\Models\VenueScheduleBlock::whereDate('block_date', $bookingDate)
+                    ->where(function ($q) use ($lapanganId, $lapangan) {
+                        $q->where('lapangan_id', $lapanganId);
+                        if ($lapangan?->venue_id) {
+                            $q->orWhere(function ($vq) use ($lapangan) {
+                                $vq->where('venue_id', $lapangan->venue_id)->whereNull('lapangan_id');
+                            });
+                        }
+                    })
+                    ->where('start_time', '<', $end)
+                    ->where('end_time', '>', $start)
+                    ->exists();
+                if ($blocked) {
+                    return 'Jam ' . $start . ' tidak tersedia karena jadwal diblokir pengelola venue.';
+                }
+            }
+
+            foreach ($bookings as $existingBooking) {
+                $existingSlots = $existingBooking->slots && $existingBooking->slots->isNotEmpty()
+                    ? $existingBooking->slots->map(fn ($s) => [
+                        'start_time' => substr((string) $s->start_time, 0, 5),
+                        'end_time' => substr((string) $s->end_time, 0, 5),
+                    ])->all()
+                    : [[
+                        'start_time' => substr((string) $existingBooking->start_time, 0, 5),
+                        'end_time' => substr((string) $existingBooking->end_time, 0, 5),
+                    ]];
+
+                foreach ($existingSlots as $es) {
+                    if ($es['start_time'] < $end && $es['end_time'] > $start) {
+                        return 'Jam ' . $start . ' sudah dipesan. Silakan pilih jam lain.';
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
+
+    public function bookingRescheduleApprove(Request $request, BookingRescheduleRequest $reschedule): RedirectResponse
+    {
+        $reschedule->loadMissing('booking.lapangan.venue', 'user');
+        $booking = $reschedule->booking;
+        abort_unless($booking, 404);
+        $this->ensureBookingAccess($request, $booking);
+
+        if ($reschedule->status !== 'Menunggu') {
+            return back()->with('error', 'Pengajuan reschedule ini sudah diproses.');
+        }
+
+        try {
+            DB::transaction(function () use ($reschedule, $booking, $request) {
+                $lockedRequest = BookingRescheduleRequest::whereKey($reschedule->id)->lockForUpdate()->firstOrFail();
+                if ($lockedRequest->status !== 'Menunggu') {
+                    throw new \RuntimeException('Pengajuan reschedule ini sudah diproses.');
+                }
+
+                $lockedBooking = Booking::whereKey($booking->id)->lockForUpdate()->firstOrFail();
+                $lockedBooking->loadMissing(['lapangan.venue', 'slots', 'user']);
+
+                if (! $lockedBooking->is_paid || strtolower((string) $lockedBooking->effective_status) !== 'lunas') {
+                    throw new \RuntimeException('Reschedule hanya bisa disetujui untuk booking yang sudah Lunas.');
+                }
+
+                $oldStart = \Carbon\Carbon::parse($lockedBooking->booking_date?->toDateString() . ' ' . substr((string) $lockedBooking->start_time, 0, 5));
+                if (now()->greaterThanOrEqualTo($oldStart)) {
+                    throw new \RuntimeException('Booking sudah dimulai atau lewat, reschedule tidak bisa disetujui.');
+                }
+
+                $newDate = $lockedRequest->requested_date->toDateString();
+                $newStart = substr((string) $lockedRequest->requested_start_time, 0, 5);
+                $newEnd = substr((string) $lockedRequest->requested_end_time, 0, 5);
+                $startTs = strtotime($newStart);
+                $endTs = strtotime($newEnd);
+
+                if ($endTs <= $startTs) {
+                    throw new \RuntimeException('Jam selesai reschedule harus lebih akhir dari jam mulai.');
+                }
+
+                $hours = max(1, (int) $lockedBooking->hours);
+                if (($endTs - $startTs) !== $hours * 3600) {
+                    throw new \RuntimeException('Durasi reschedule harus sama dengan durasi booking awal.');
+                }
+
+                if ($newDate === today()->toDateString() && $startTs <= strtotime(now()->format('H:i'))) {
+                    throw new \RuntimeException('Untuk tanggal hari ini, jam mulai reschedule harus masih akan datang.');
+                }
+
+                $lapangan = $lockedBooking->lapangan;
+                $pricing = app(\App\Services\CourtPricingService::class);
+                if (! $pricing->isOperatingDay($lapangan?->venue, $newDate)) {
+                    throw new \RuntimeException('Venue tidak beroperasi pada tanggal reschedule.');
+                }
+                if (! $pricing->withinOperatingHours($lapangan?->venue, $newStart, $hours)) {
+                    throw new \RuntimeException('Jam reschedule berada di luar jam operasional venue.');
+                }
+
+                $slotItems = [];
+                for ($i = 0; $i < $hours; $i++) {
+                    $slotItems[] = [
+                        'start_time' => date('H:i', $startTs + ($i * 3600)),
+                        'end_time' => date('H:i', $startTs + (($i + 1) * 3600)),
+                    ];
+                }
+
+                $conflict = $this->rescheduleSlotConflict((int) $lockedBooking->lapangan_id, $newDate, $slotItems, (int) $lockedBooking->id);
+                if ($conflict) {
+                    throw new \RuntimeException($conflict);
+                }
+
+                $quote = $pricing->quote($lapangan, $newDate, $newStart, $hours);
+                $slotPrices = collect($quote['items'] ?? [])->values();
+                if ($slotPrices->isEmpty()) {
+                    $slotPrices = collect($slotItems)->map(fn ($slot, $i) => [
+                        'start_time' => $slot['start_time'],
+                        'end_time' => $slot['end_time'],
+                        'price' => (int) floor(((int) $lockedBooking->total_price) / max(1, count($slotItems))),
+                    ]);
+                }
+
+                $lockedBooking->update([
+                    'booking_date' => $newDate,
+                    'start_time' => $newStart,
+                    'end_time' => $newEnd,
+                ]);
+
+                $lockedBooking->slots()->delete();
+                foreach ($slotItems as $index => $slot) {
+                    $price = (int) (($slotPrices[$index]['price'] ?? 0));
+                    \App\Models\BookingSlot::create([
+                        'booking_id' => $lockedBooking->id,
+                        'slot_date' => $newDate,
+                        'start_time' => $slot['start_time'],
+                        'end_time' => $slot['end_time'],
+                        'price' => $price,
+                    ]);
+                }
+
+                OpenMatch::where('booking_id', $lockedBooking->id)
+                    ->whereIn('status', ['Open', 'Penuh'])
+                    ->update([
+                        'tanggal' => $newDate,
+                        'start_time' => $newStart,
+                        'end_time' => $newEnd,
+                    ]);
+
+                $lockedRequest->update([
+                    'status' => 'Disetujui',
+                    'processed_by_admin_id' => $request->session()->get('admin_user_id'),
+                    'processed_at' => now(),
+                ]);
+
+                try {
+                    $lockedBooking->user?->notify(new ArenaUserNotification(
+                        'Reschedule Booking Disetujui',
+                        'Booking #' . $lockedBooking->id . ' (' . ($lapangan?->nama ?? 'Lapangan') . ') di-reschedule ke ' . \Carbon\Carbon::parse($newDate)->format('d M Y') . ' ' . $newStart . '-' . $newEnd . '.',
+                        route('user.bookings', [], false),
+                        'booking',
+                        false,
+                        ['reference_id' => (string) $lockedBooking->id, 'booking_id' => (string) $lockedBooking->id, 'action' => 'booking_rescheduled']
+                    ));
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+            });
+        } catch (\RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        } catch (\Throwable $e) {
+            report($e);
+            return back()->with('error', 'Gagal menyetujui reschedule. Silakan coba lagi.');
+        }
+
+        return back()->with('success', 'Reschedule booking berhasil disetujui dan jadwal diperbarui.');
+    }
+
+    public function bookingRescheduleReject(Request $request, BookingRescheduleRequest $reschedule): RedirectResponse
+    {
+        $reschedule->loadMissing('booking.lapangan.venue', 'user');
+        $booking = $reschedule->booking;
+        abort_unless($booking, 404);
+        $this->ensureBookingAccess($request, $booking);
+
+        $data = $request->validate([
+            'admin_note' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        if ($reschedule->status !== 'Menunggu') {
+            return back()->with('error', 'Pengajuan reschedule ini sudah diproses.');
+        }
+
+        $reschedule->update([
+            'status' => 'Ditolak',
+            'admin_note' => $data['admin_note'] ?? null,
+            'processed_by_admin_id' => $request->session()->get('admin_user_id'),
+            'processed_at' => now(),
+        ]);
+
+        try {
+            $reschedule->user?->notify(new ArenaUserNotification(
+                'Reschedule Booking Ditolak',
+                'Pengajuan reschedule booking #' . $booking->id . ' ditolak.' . (! empty($data['admin_note']) ? ' Catatan: ' . $data['admin_note'] : ''),
+                route('user.bookings', [], false),
+                'booking',
+                false,
+                ['reference_id' => (string) $booking->id, 'booking_id' => (string) $booking->id, 'action' => 'booking_reschedule_rejected']
+            ));
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        return back()->with('success', 'Pengajuan reschedule telah ditolak.');
     }
 
     public function bookingToggle(Request $request, Booking $booking): RedirectResponse
@@ -2389,7 +2620,7 @@ class AdminController extends Controller
         $type = $request->query('type', 'Semua Transaksi');
         $method = $request->query('method', 'Semua Metode');
 
-        $query = Payment::with(['user', 'booking.lapangan.venue'])
+        $query = Payment::with(['user', 'booking.lapangan.venue', 'extension'])
             ->whereHas('booking.lapangan', fn ($q) => $q->whereIn('id', $this->ownedCourtsQuery($request)->select('id')))
             ->latest();
 
@@ -2433,11 +2664,15 @@ class AdminController extends Controller
         return substr($start, 0, 5) . ($end !== '' ? ' - ' . substr($end, 0, 5) : '');
     }
 
+    private function reportType(Payment $payment): string
+    {
+        return $payment->booking_extension_id ? 'Perpanjangan' : 'Booking';
+    }
+
     public function exportReportsCsv(Request $request)
     {
         $reports = $this->reportQuery($request)->get();
-        $filename = 'laporan-transaksi-' . now()->format('Ymd-His') . '.csv';
-
+        $admin = $this->adminUser($request);
         $from = $request->query('from');
         $to = $request->query('to');
         $type = $request->query('type', 'Semua Transaksi');
@@ -2445,49 +2680,71 @@ class AdminController extends Controller
         $period = ($from || $to)
             ? (($from ?: 'Awal') . ' s/d ' . ($to ?: 'Sekarang'))
             : 'Semua periode';
+        $filename = 'laporan-transaksi-arenasports-' . now()->format('Ymd-His') . '.csv';
 
-        return response()->streamDownload(function () use ($reports, $period, $type, $method) {
+        $totalAmount = (int) $reports->sum('amount');
+        $paidCount = $reports->filter(fn ($p) => in_array(strtolower((string) $p->status), ['lunas', 'paid', 'settlement', 'capture', 'success', 'selesai'], true))->count();
+        $pendingCount = $reports->filter(fn ($p) => in_array(strtolower((string) $p->status), ['menunggu', 'pending', 'menunggu konfirmasi', 'menunggu pembayaran'], true))->count();
+
+        return response()->streamDownload(function () use ($reports, $period, $type, $method, $admin, $totalAmount, $paidCount, $pendingCount) {
             $handle = fopen('php://output', 'w');
             fprintf($handle, chr(0xEF).chr(0xBB).chr(0xBF));
 
-            fputcsv($handle, ['Laporan Transaksi ArenaSports']);
+            fputcsv($handle, ['LAPORAN TRANSAKSI ARENASPORTS']);
             fputcsv($handle, ['Periode', $period]);
-            fputcsv($handle, ['Status', $type ?: 'Semua Transaksi']);
-            fputcsv($handle, ['Metode', $method ?: 'Semua Metode']);
-            fputcsv($handle, ['Dicetak', now()->format('d/m/Y H:i')]);
-            fputcsv($handle, ['Total data', $reports->count()]);
+            fputcsv($handle, ['Filter Status', $type ?: 'Semua Transaksi']);
+            fputcsv($handle, ['Filter Metode', $method ?: 'Semua Metode']);
+            fputcsv($handle, ['Dicetak Pada', now()->format('d/m/Y H:i')]);
+            fputcsv($handle, ['Dicetak Oleh', ($admin->name ?? 'Admin') . (($admin->email ?? null) ? ' (' . $admin->email . ')' : '')]);
+            fputcsv($handle, []);
+            fputcsv($handle, ['RINGKASAN']);
+            fputcsv($handle, ['Total Data', $reports->count()]);
+            fputcsv($handle, ['Total Nominal', $totalAmount]);
+            fputcsv($handle, ['Transaksi Lunas/Berhasil', $paidCount]);
+            fputcsv($handle, ['Transaksi Menunggu', $pendingCount]);
             fputcsv($handle, []);
 
             fputcsv($handle, [
-                'No', 'ID Transaksi', 'Tanggal Transaksi', 'Tanggal Pembayaran',
-                'Nama Pemesan', 'Email', 'No. HP', 'Venue', 'Lapangan',
-                'Tanggal Booking', 'Jam Booking', 'Metode', 'Jumlah', 'Status',
+                'No',
+                'ID Transaksi',
+                'Tipe',
+                'Tanggal Transaksi',
+                'Tanggal Pembayaran',
+                'Nama Pemesan',
+                'Email',
+                'No. HP',
+                'Venue',
+                'Lapangan',
+                'Tanggal Booking',
+                'Jam Booking',
+                'Metode',
+                'Jumlah (Rp)',
+                'Status',
             ]);
 
-            $total = 0;
             $no = 1;
             foreach ($reports as $report) {
-                $amount = (int) $report->amount;
-                $total += $amount;
                 fputcsv($handle, [
                     $no++,
                     $this->reportTransactionId($report),
-                    optional($report->created_at)->format('Y-m-d H:i') ?? '-',
-                    optional($report->paid_at)->format('Y-m-d H:i') ?? '-',
+                    $this->reportType($report),
+                    optional($report->created_at)->format('d/m/Y H:i') ?? '-',
+                    optional($report->paid_at)->format('d/m/Y H:i') ?? '-',
                     $report->user?->name ?? '-',
                     $report->user?->email ?? '-',
                     $report->user?->phone ?? '-',
                     $report->booking?->lapangan?->venue?->name ?? '-',
                     $report->booking?->lapangan?->nama ?? '-',
-                    optional($report->booking?->booking_date)->format('Y-m-d') ?? '-',
+                    optional($report->booking?->booking_date)->format('d/m/Y') ?? '-',
                     $this->reportBookingTime($report),
                     $report->method ?? '-',
-                    $amount,
+                    (int) $report->amount,
                     $report->status ?? '-',
                 ]);
             }
 
-            fputcsv($handle, ['', '', '', '', '', '', '', '', '', '', '', 'TOTAL', $total, '']);
+            fputcsv($handle, []);
+            fputcsv($handle, ['', '', '', '', '', '', '', '', '', '', '', '', 'TOTAL', $totalAmount, '']);
             fclose($handle);
         }, $filename, [
             'Content-Type' => 'text/csv; charset=UTF-8',
@@ -2497,8 +2754,7 @@ class AdminController extends Controller
     public function exportReportsExcel(Request $request)
     {
         $reports = $this->reportQuery($request)->get();
-        $filename = 'laporan-transaksi-' . now()->format('Ymd-His') . '.xls';
-
+        $admin = $this->adminUser($request);
         $from = $request->query('from');
         $to = $request->query('to');
         $type = $request->query('type', 'Semua Transaksi');
@@ -2506,58 +2762,89 @@ class AdminController extends Controller
         $period = ($from || $to)
             ? (($from ?: 'Awal') . ' s/d ' . ($to ?: 'Sekarang'))
             : 'Semua periode';
+        $filename = 'laporan-transaksi-arenasports-' . now()->format('Ymd-His') . '.xls';
+
+        $totalAmount = (int) $reports->sum('amount');
+        $paidCount = $reports->filter(fn ($p) => in_array(strtolower((string) $p->status), ['lunas', 'paid', 'settlement', 'capture', 'success', 'selesai'], true))->count();
+        $pendingCount = $reports->filter(fn ($p) => in_array(strtolower((string) $p->status), ['menunggu', 'pending', 'menunggu konfirmasi', 'menunggu pembayaran'], true))->count();
 
         $html = "\xEF\xBB\xBF" . '<html><head><meta charset="UTF-8"><style>
             body{font-family:Arial,sans-serif;font-size:12px;color:#1f2937}
-            h2{margin:0 0 6px;color:#087b38}
-            .meta{margin:0 0 3px;color:#4b5563}
-            table{border-collapse:collapse;width:100%;margin-top:14px}
-            th{background:#0fa741;color:#fff;font-weight:bold;text-align:left;padding:8px;border:1px solid #b7dfc4;white-space:nowrap}
-            td{padding:7px 8px;border:1px solid #d7e7dc;vertical-align:top}
-            tr:nth-child(even) td{background:#f6fcf8}
+            h2{margin:0 0 4px;color:#0b6f3a;font-size:20px}
+            .subtitle{margin:0 0 14px;color:#5b6b62;font-size:12px}
+            .meta-table{border-collapse:collapse;margin-bottom:14px}
+            .meta-table td{padding:4px 10px 4px 0;border:none;font-size:12px;vertical-align:top}
+            .meta-label{color:#5b6b62;font-weight:bold;white-space:nowrap}
+            .summary{border-collapse:collapse;margin:0 0 14px}
+            .summary td{padding:8px 14px;border:1px solid #d7e7dc;background:#f7fbf8}
+            .summary .label{color:#5b6b62;font-size:11px}
+            .summary .value{font-size:14px;font-weight:bold;color:#0f5132}
+            table.data{border-collapse:collapse;width:100%;margin-top:8px}
+            table.data th{background:#0f8a4b;color:#fff;font-weight:bold;text-align:left;padding:9px 8px;border:1px solid #9fd0b3;white-space:nowrap}
+            table.data td{padding:7px 8px;border:1px solid #d7e7dc;vertical-align:top}
+            table.data tr:nth-child(even) td{background:#f6fcf8}
             .total td{background:#e8f8ed!important;font-weight:bold}
+            .status-lunas{color:#166534;font-weight:bold}
+            .status-pending{color:#92400e;font-weight:bold}
+            .status-fail{color:#b91c1c;font-weight:bold}
         </style></head><body>';
 
         $html .= '<h2>Laporan Transaksi ArenaSports</h2>';
-        $html .= '<p class="meta">Periode: ' . e($period) . '</p>';
-        $html .= '<p class="meta">Status: ' . e($type ?: 'Semua Transaksi') . ' | Metode: ' . e($method ?: 'Semua Metode') . '</p>';
-        $html .= '<p class="meta">Dicetak: ' . e(now()->format('d/m/Y H:i')) . ' | Total data: ' . number_format($reports->count(), 0, ',', '.') . '</p>';
+        $html .= '<p class="subtitle">Ringkasan transaksi booking dan perpanjangan lapangan.</p>';
+        $html .= '<table class="meta-table">';
+        $html .= '<tr><td class="meta-label">Periode</td><td>: ' . e($period) . '</td></tr>';
+        $html .= '<tr><td class="meta-label">Filter Status</td><td>: ' . e($type ?: 'Semua Transaksi') . '</td></tr>';
+        $html .= '<tr><td class="meta-label">Filter Metode</td><td>: ' . e($method ?: 'Semua Metode') . '</td></tr>';
+        $html .= '<tr><td class="meta-label">Dicetak Pada</td><td>: ' . e(now()->format('d/m/Y H:i')) . '</td></tr>';
+        $html .= '<tr><td class="meta-label">Dicetak Oleh</td><td>: ' . e(($admin->name ?? 'Admin') . (($admin->email ?? null) ? ' (' . $admin->email . ')' : '')) . '</td></tr>';
+        $html .= '</table>';
 
-        $html .= '<table><thead><tr>';
+        $html .= '<table class="summary"><tr>';
+        $html .= '<td><div class="label">Total Data</div><div class="value">' . number_format($reports->count(), 0, ',', '.') . '</div></td>';
+        $html .= '<td><div class="label">Total Nominal</div><div class="value">Rp ' . number_format($totalAmount, 0, ',', '.') . '</div></td>';
+        $html .= '<td><div class="label">Lunas/Berhasil</div><div class="value">' . number_format($paidCount, 0, ',', '.') . '</div></td>';
+        $html .= '<td><div class="label">Menunggu</div><div class="value">' . number_format($pendingCount, 0, ',', '.') . '</div></td>';
+        $html .= '</tr></table>';
+
+        $html .= '<table class="data"><thead><tr>';
         foreach ([
-            'No', 'ID Transaksi', 'Tanggal Transaksi', 'Tanggal Pembayaran',
+            'No', 'ID Transaksi', 'Tipe', 'Tanggal Transaksi', 'Tanggal Pembayaran',
             'Nama Pemesan', 'Email', 'No. HP', 'Venue', 'Lapangan',
-            'Tanggal Booking', 'Jam Booking', 'Metode', 'Jumlah', 'Status',
+            'Tanggal Booking', 'Jam Booking', 'Metode', 'Jumlah (Rp)', 'Status',
         ] as $header) {
             $html .= '<th>' . e($header) . '</th>';
         }
         $html .= '</tr></thead><tbody>';
 
-        $total = 0;
         $no = 1;
         foreach ($reports as $report) {
             $amount = (int) $report->amount;
-            $total += $amount;
+            $status = (string) ($report->status ?? '-');
+            $statusLower = strtolower($status);
+            $statusClass = in_array($statusLower, ['lunas', 'paid', 'settlement', 'capture', 'success', 'selesai'], true)
+                ? 'status-lunas'
+                : (in_array($statusLower, ['menunggu', 'pending', 'menunggu konfirmasi', 'menunggu pembayaran'], true) ? 'status-pending' : 'status-fail');
             $html .= '<tr>';
             $html .= '<td>' . $no++ . '</td>';
             $html .= '<td>' . e($this->reportTransactionId($report)) . '</td>';
-            $html .= '<td>' . e(optional($report->created_at)->format('Y-m-d H:i') ?? '-') . '</td>';
-            $html .= '<td>' . e(optional($report->paid_at)->format('Y-m-d H:i') ?? '-') . '</td>';
+            $html .= '<td>' . e($this->reportType($report)) . '</td>';
+            $html .= '<td>' . e(optional($report->created_at)->format('d/m/Y H:i') ?? '-') . '</td>';
+            $html .= '<td>' . e(optional($report->paid_at)->format('d/m/Y H:i') ?? '-') . '</td>';
             $html .= '<td>' . e($report->user?->name ?? '-') . '</td>';
             $html .= '<td>' . e($report->user?->email ?? '-') . '</td>';
-            $html .= '<td>' . e($report->user?->phone ?? '-') . '</td>';
+            $html .= '<td style="mso-number-format:\'\@\';">' . e($report->user?->phone ?? '-') . '</td>';
             $html .= '<td>' . e($report->booking?->lapangan?->venue?->name ?? '-') . '</td>';
             $html .= '<td>' . e($report->booking?->lapangan?->nama ?? '-') . '</td>';
-            $html .= '<td>' . e(optional($report->booking?->booking_date)->format('Y-m-d') ?? '-') . '</td>';
+            $html .= '<td>' . e(optional($report->booking?->booking_date)->format('d/m/Y') ?? '-') . '</td>';
             $html .= '<td>' . e($this->reportBookingTime($report)) . '</td>';
             $html .= '<td>' . e($report->method ?? '-') . '</td>';
-            $html .= '<td style="mso-number-format:\'#,##0\';">' . $amount . '</td>';
-            $html .= '<td>' . e($report->status ?? '-') . '</td>';
+            $html .= '<td style="mso-number-format:\'#,##0\';text-align:right">' . $amount . '</td>';
+            $html .= '<td class="' . $statusClass . '">' . e($status) . '</td>';
             $html .= '</tr>';
         }
 
-        $html .= '<tr class="total"><td colspan="12" style="text-align:right">TOTAL</td>'
-            . '<td style="mso-number-format:\'#,##0\';">' . $total . '</td><td></td></tr>';
+        $html .= '<tr class="total"><td colspan="13" style="text-align:right">TOTAL NOMINAL</td>'
+            . '<td style="mso-number-format:\'#,##0\';text-align:right">' . $totalAmount . '</td><td></td></tr>';
         $html .= '</tbody></table></body></html>';
 
         return response($html, 200, [

@@ -141,7 +141,7 @@ class OpenMatchController extends BaseApiController
             'cover_image' => $coverPath,
             'biaya_per_pemain' => $biayaPerPemain,
             'level' => $data['level'] ?? null,
-            'contact_phone' => $data['contact_phone'] ?: $user->phone,
+            'contact_phone' => trim((string) ($data['contact_phone'] ?? '')) ?: null,
             'status' => 'Open',
         ]);
 
@@ -228,7 +228,7 @@ class OpenMatchController extends BaseApiController
             'cover_image' => $coverPath,
             'biaya_per_pemain' => $biayaPerPemain,
             'level' => $data['level'] ?? null,
-            'contact_phone' => $data['contact_phone'] ?: $user->phone,
+            'contact_phone' => trim((string) ($data['contact_phone'] ?? '')) ?: null,
         ]);
 
         $hostParticipant = OpenMatchParticipant::where('open_match_id', $openMatch->id)

@@ -35,8 +35,12 @@ class AdminLayoutDataService
             ->whereNull('reply_message')
             ->count();
 
+        // Hanya pembayaran tunai/cash yang masih menunggu yang benar-benar perlu dikonfirmasi admin.
+        // Status lain (Ditolak, Gagal, Kedaluwarsa, atau pending Midtrans) tidak dihitung agar badge
+        // tidak "nyangkut" padahal tidak ada tombol Konfirmasi yang bisa diklik.
         $pendingPaymentCount = Payment::whereHas('booking.lapangan', fn ($q) => $q->whereIn('id', $courtIds))
-            ->where('status', '!=', 'Lunas')
+            ->whereIn(\Illuminate\Support\Facades\DB::raw('LOWER(method)'), ['cash', 'tunai'])
+            ->whereIn(\Illuminate\Support\Facades\DB::raw('LOWER(status)'), ['menunggu', 'pending', 'menunggu pembayaran', 'menunggu konfirmasi'])
             ->count();
 
         $pendingBookingCount = Booking::whereIn('lapangan_id', $courtIds)

@@ -44,10 +44,10 @@
             <div>
                 <h4>{{ __('Tautan Cepat') }}</h4>
                 <div class="links">
-                    <a href="{{ route('welcome') }}">{{ __('Beranda') }}</a>
-                    <a href="{{ route('welcome') }}#tentang">{{ __('Tentang Kami') }}</a>
-                    <a href="{{ route('welcome') }}#venue-pilihan">{{ __('Venue Pilihan') }}</a>
-                    <a href="{{ route('welcome') }}#cari-lapangan">{{ __('Cari Lapangan') }}</a>
+                    <a href="{{ (session('admin_logged_in') && session('admin_user_id')) ? route('user.home') : route('welcome') }}">{{ __('Beranda') }}</a>
+                    <a href="{{ route('about') }}">{{ __('Tentang Kami') }}</a>
+                    <a href="{{ route('user.venues') }}">{{ __('Venue Pilihan') }}</a>
+                    <a href="{{ route('user.courts') }}">{{ __('Cari Lapangan') }}</a>
                 </div>
             </div>
 
@@ -57,7 +57,8 @@
                     <a href="{{ route('user.venues') }}">{{ __('Cari Venue') }}</a>
                     <a href="{{ route('user.courts') }}">{{ __('Cari Lapangan') }}</a>
                     <a href="{{ route('user.openmatches') }}">{{ __('Open Match') }}</a>
-                    <a href="{{ route('login') }}">{{ __('Akun Pengguna') }}</a>
+                    <a href="{{ route('terms') }}">{{ __('Syarat & Ketentuan') }}</a>
+                    <a href="{{ route('privacy') }}">{{ __('Kebijakan Privasi') }}</a>
                 </div>
             </div>
 

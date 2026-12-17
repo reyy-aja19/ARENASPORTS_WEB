@@ -103,7 +103,7 @@
             @if($isVenueAdmin)
                 <a class="sidebar-link {{ request()->routeIs('admin.venue-register*') ? 'active' : '' }}" href="{{ route('admin.venue-register') }}"><span class="menu-icon"><i class="fa-solid fa-circle-plus"></i></span><span class="label">Daftarkan Venue Baru</span></a>
                 <a class="sidebar-link {{ request()->routeIs('admin.venue-profile*') ? 'active' : '' }}" href="{{ route('admin.venue-profile') }}"><span class="menu-icon"><i class="fa-solid fa-store"></i></span><span class="label">Profil Venue</span></a>
-                <a class="sidebar-link {{ request()->routeIs('admin.venue-finance*') ? 'active' : '' }}" href="{{ route('admin.venue-finance') }}"><span class="menu-icon"><i class="fa-solid fa-wallet"></i></span><span class="label">Saldo & Penarikan</span></a>
+                <a class="sidebar-link {{ request()->routeIs('admin.venue-finance*') ? 'active' : '' }}" href="{{ route('admin.venue-finance') }}"><span class="menu-icon"><i class="fa-solid fa-wallet"></i></span><span class="label">Penarikan Saldo</span></a>
                 <a class="sidebar-link {{ request()->routeIs('admin.courts*') ? 'active' : '' }}"
                    href="{{ route('admin.courts') }}">
                     <span class="menu-icon"><i class="fa-solid fa-vector-square"></i></span>
@@ -599,6 +599,7 @@ document.addEventListener('DOMContentLoaded', function () {
 </script>
 
 @stack('scripts')
+@include('layouts.partials.confirm-modal')
 @include('layouts.partials.logout-confirm-modal')
 </body>
 </html>

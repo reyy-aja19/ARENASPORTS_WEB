@@ -27,9 +27,9 @@ class GeminiChatbotService
 
         $systemPrompt = trim((string) ($setting?->system_prompt ?? ''));
         if ($systemPrompt === '') {
-            $systemPrompt = 'Anda adalah Arena Assistant, asisten resmi ArenaSports. Jawab dengan ramah, jelas, singkat, dan dalam Bahasa Indonesia. Bantu pengguna soal booking lapangan, pembayaran, venue, promo, poin, open match, event, dan akun. Jika tidak yakin, sarankan pengguna menghubungi admin/venue terkait.';
+            $systemPrompt = 'Anda adalah Arena Assistant, asisten resmi ArenaSports. Jawab dengan ramah, jelas, singkat, dan dalam Bahasa Indonesia. Bantu pengguna soal booking lapangan, pembayaran, venue, promo, poin, open match, event, akun, dan penarikan saldo venue.';
         }
-        $systemPrompt .= "\n\nAturan format jawaban:\n- Jangan gunakan markdown tebal/miring seperti ***, **, __, atau #.\n- Gunakan bullet sederhana '-' jika perlu daftar.\n- Jawab ringkas dan mudah dibaca di chat.\n- Jika menyebut promo/venue/lapangan, sebutkan nama, harga/promo, dan lokasi singkat bila tersedia.\n\nAlur ArenaSports yang penting:\n- Promo venue: diskon/gratis jam dari venue/admin yang tampil di halaman promo dan bisa dipakai saat booking (sesuai syarat).\n- Voucher poin: user dapat poin (10 poin per transaksi berhasil), lalu tukar poin di menu Poin/Reward menjadi voucher; voucher dipakai saat booking/perpanjangan jika memenuhi syarat.\n- Jadi saat user tanya promo, jelaskan kedua jenis ini (promo venue aktif dan voucher hasil tukar poin) sesuai konteks data.\n- Jangan memberi jawaban kontradiktif seperti bilang tidak ada promo tapi menyuruh lihat promo aktif.";
+        $systemPrompt .= "\n\nAturan format jawaban:\n- Jangan gunakan markdown tebal/miring seperti ***, **, __, atau #.\n- Gunakan bullet sederhana '-' jika perlu daftar.\n- Jawab ringkas, akurat, dan mudah dibaca di chat.\n- Jangan menyebut refund/pengembalian dana.\n- Jika pertanyaan bukan tentang rekomendasi venue/lapangan, jangan menyarankan atau menampilkan daftar lapangan.\n- Jika menyebut promo/venue/lapangan, hanya gunakan data yang ada di konteks.\n\nAlur ArenaSports (gunakan sebagai acuan):\n- Booking: user pilih venue/lapangan, pilih tanggal & jam tersedia, lalu buat booking.\n- Pembayaran booking: bisa Midtrans (otomatis) atau Tunai (bayar ke pengelola, lalu admin venue mengonfirmasi). Booking Midtrans yang belum dibayar bisa kedaluwarsa otomatis.\n- Pembatalan: user hanya bisa membatalkan booking yang belum lunas. Booking yang sudah lunas tidak bisa dibatalkan dari aplikasi.\n- Reschedule: hanya untuk booking lunas, diajukan user, tanpa biaya tambahan, durasi tetap sama, dan menunggu persetujuan admin venue. Sistem menolak jika jam baru bentrok atau melewati jam operasional.\n- Perpanjangan jam: bisa diajukan dari detail booking lunas sebelum waktu main dimulai; biaya sesuai harga lapangan; bisa pakai voucher gratis jam jika memenuhi syarat.\n- Ulasan/rating: bisa dikirim setelah booking lunas dan waktu bermain selesai, 1 ulasan per booking.\n- Poin: user mendapat 10 poin untuk setiap transaksi booking/perpanjangan yang berhasil/lunas. Poin bisa ditukar di menu Poin/Reward menjadi voucher.\n- Promo: ada 2 jenis. (1) Promo venue/platform aktif dari admin/venue (diskon/gratis jam, sesuai syarat). (2) Voucher hasil tukar poin (dipakai saat booking/perpanjangan jika memenuhi syarat).\n- Open Match: user bisa buat/gabung open match dari booking lunas; kontak WhatsApp hanya muncul jika pembuat mengisi nomor.\n- Event/Turnamen: user bisa lihat dan daftar event yang tersedia.\n- Daftar venue: pemilik venue bisa mengajukan pendaftaran venue melalui menu Daftarkan Venue.\n- Penarikan saldo venue: admin venue mengajukan penarikan saldo (minimal Rp 10.000) ke rekening/e-wallet, lalu Superadmin memverifikasi/menandai dibayar atau menolak dengan alasan.";
 
         $context = $this->buildContext($lat, $lng);
         $cards = $this->buildCards($message, $lat, $lng);
@@ -125,8 +125,8 @@ class GeminiChatbotService
 
         try {
             $rewardVouchers = \App\Models\Reward::query()
-                ->when(\Illuminate\Support\Facades\Schema::hasColumn('rewards','is_active'), fn($q) => $q->where('is_active', true))
-                ->when(\Illuminate\Support\Facades\Schema::hasColumn('rewards','status'), fn($q) => $q->where('status', 'Aktif'))
+                ->when(\Illuminate\Support\Facades\Schema::hasColumn('rewards', 'is_active'), fn ($q) => $q->where('is_active', true))
+                ->when(\Illuminate\Support\Facades\Schema::hasColumn('rewards', 'status'), fn ($q) => $q->where('status', 'Aktif'))
                 ->latest()
                 ->take(5)
                 ->get();
@@ -145,80 +145,147 @@ class GeminiChatbotService
 
         $courts = Lapangan::with(['venue:id,name,city,address,photo'])->bookable()->orderBy('harga')->take(6)->get();
         if ($courts->isNotEmpty()) {
-            $lines[] = 'Lapangan tersedia:';
+            $lines[] = 'Lapangan tersedia (gunakan hanya jika user minta rekomendasi/cari lapangan):';
             foreach ($courts as $c) {
-                $lines[] = '- ' . $c->nama . ' (' . $c->jenis . ') - Rp ' . number_format((int) $c->harga, 0, ',', '.') . '/jam, venue: ' . ($c->venue?->name ?? '-') . ', kota: ' . ($c->venue?->city ?? '-') . ', gambar: ' . ($c->photo_url ?: ($c->venue?->photo_url ?? '-'));
+                $image = $this->absoluteImageUrl($c->foto_url ?: $c->venue?->photo_url);
+                $lines[] = '- ' . $c->nama . ' (' . $c->jenis . ') - Rp ' . number_format((int) $c->harga, 0, ',', '.') . '/jam, venue: ' . ($c->venue?->name ?? '-') . ', kota: ' . ($c->venue?->city ?? '-') . ', url: ' . url('/user/venue/' . $c->venue_id) . ', gambar: ' . ($image ?? '-');
             }
         }
 
         $venues = Venue::where('status', 'Aktif')->withMin(['lapangans as min_price' => fn ($q) => $q->where('status', 'Aktif')], 'harga')->take(6)->get(['id', 'name', 'city', 'address', 'photo']);
         if ($venues->isNotEmpty()) {
-            $lines[] = 'Venue aktif:';
+            $lines[] = 'Venue aktif (gunakan hanya jika user minta rekomendasi/cari venue):';
             foreach ($venues as $v) {
                 $price = $v->min_price ? 'mulai Rp ' . number_format((int) $v->min_price, 0, ',', '.') . '/jam' : 'harga hubungi venue';
-                $lines[] = '- ' . $v->name . ' (' . ($v->city ?? '-') . ') ' . ($v->address ?? '') . ' | ' . $price . ' | gambar: ' . ($v->photo_url ?? '-');
+                $image = $this->absoluteImageUrl($v->photo_url);
+                $lines[] = '- ' . $v->name . ' (' . ($v->city ?? '-') . ') ' . ($v->address ?? '') . ' | ' . $price . ' | url: ' . url('/user/venue/' . $v->id) . ' | gambar: ' . ($image ?? '-');
             }
         }
 
-        $lines[] = 'Fitur: booking lapangan, pembayaran Midtrans/tunai, promo & voucher, poin reward (10 poin per transaksi berhasil), open match, event/turnamen, daftarkan venue.';
+        $lines[] = 'Fitur utama: booking lapangan, pembayaran Midtrans/tunai, pembatalan booking belum lunas, reschedule booking lunas (perlu persetujuan admin venue), perpanjangan jam, promo & voucher, poin reward (10 poin per transaksi berhasil), ulasan setelah selesai, open match, event/turnamen, daftarkan venue, penarikan saldo venue.';
         return implode("\n", $lines);
     }
 
     private function buildCards(string $message, ?float $lat, ?float $lng): array
     {
-        $msg = mb_strtolower($message);
+        $msg = mb_strtolower(trim($message));
         $cards = [];
 
-        $wantsPromo = str_contains($msg, 'promo') || str_contains($msg, 'diskon') || str_contains($msg, 'voucher') || str_contains($msg, 'poin');
-        $wantsVenue = str_contains($msg, 'venue') || str_contains($msg, 'tempat') || str_contains($msg, 'rekomend');
-        $wantsCourt = str_contains($msg, 'lapangan') || str_contains($msg, 'booking') || str_contains($msg, 'sewa');
+        $wantsPromo = str_contains($msg, 'promo') || str_contains($msg, 'diskon') || str_contains($msg, 'voucher') || str_contains($msg, 'kupon');
+        $asksRecommendation = str_contains($msg, 'rekomend') || str_contains($msg, 'terdekat')
+            || str_contains($msg, 'dekat sini') || str_contains($msg, 'sekitar')
+            || str_contains($msg, 'cari lapangan') || str_contains($msg, 'cari venue')
+            || str_contains($msg, 'daftar lapangan') || str_contains($msg, 'daftar venue')
+            || str_contains($msg, 'list lapangan') || str_contains($msg, 'list venue')
+            || str_contains($msg, 'lapangan apa') || str_contains($msg, 'venue apa')
+            || str_contains($msg, 'saran lapangan') || str_contains($msg, 'saran venue')
+            || str_contains($msg, 'mau main') || str_contains($msg, 'cari tempat');
+        $wantsCourtList = $asksRecommendation
+            || str_contains($msg, 'lapangan tersedia') || str_contains($msg, 'sewa lapangan')
+            || str_contains($msg, 'booking lapangan sekarang')
+            || str_contains($msg, 'main futsal') || str_contains($msg, 'main badminton') || str_contains($msg, 'main basket');
+        $wantsVenue = $asksRecommendation || str_contains($msg, 'venue tersedia');
 
         if ($wantsPromo) {
             $promos = \App\Models\Promo::query()->active()->with('venue:id,name,city')->latest()->take(3)->get();
             foreach ($promos as $promo) {
+                $image = $this->absoluteImageUrl($promo->banner_url);
                 $cards[] = [
                     'type' => 'promo',
+                    'id' => (int) $promo->id,
+                    'promo_id' => (int) $promo->id,
                     'title' => $promo->name,
+                    'name' => $promo->name,
                     'subtitle' => ($promo->value_label ?? 'Promo') . ' - ' . ($promo->venue?->name ?? 'ArenaSports'),
-                    'image' => $promo->banner_url,
+                    'description' => $promo->description ?? '',
+                    'image' => $image,
+                    'image_url' => $image,
+                    'banner_url' => $image,
                     'url' => url('/promo/' . $promo->id),
                     'meta' => $promo->period_label ?? '',
+                    'venue_name' => $promo->venue?->name ?? '',
                 ];
             }
-            // Jika tanya promo tapi tidak ada promo venue aktif, jangan tampilkan kartu venue random.
         }
 
-        if (($wantsVenue || (!$wantsPromo && empty($cards))) && !($wantsPromo && !$wantsVenue && !$wantsCourt)) {
+        // Hanya tampilkan kartu venue/lapangan saat pengguna memang meminta rekomendasi/daftar.
+        if ($wantsVenue && ! $wantsPromo) {
             $venues = Venue::where('status', 'Aktif')
                 ->withMin(['lapangans as min_price' => fn ($q) => $q->where('status', 'Aktif')], 'harga')
                 ->latest()->take(3)->get(['id', 'name', 'city', 'address', 'photo']);
             foreach ($venues as $venue) {
+                $image = $this->absoluteImageUrl($venue->photo_url);
+                $price = (int) ($venue->min_price ?? 0);
                 $cards[] = [
                     'type' => 'venue',
+                    'venue_id' => (int) $venue->id,
+                    'id' => (int) $venue->id,
+                    'name' => $venue->name,
+                    'venue_name' => $venue->name,
                     'title' => $venue->name,
-                    'subtitle' => ($venue->city ?? 'Venue') . ($venue->min_price ? ' - Mulai Rp ' . number_format((int) $venue->min_price, 0, ',', '.') . '/jam' : ''),
-                    'image' => $venue->photo_url,
+                    'subtitle' => ($venue->city ?? 'Venue') . ($price > 0 ? ' - Mulai Rp ' . number_format($price, 0, ',', '.') . '/jam' : ''),
+                    'type_label' => 'Venue',
+                    'court_type' => 'Venue',
+                    'price' => $price,
+                    'image' => $image,
+                    'image_url' => $image,
+                    'venue_address' => $venue->address ?? '',
+                    'address' => $venue->address ?? '',
+                    'rating' => (float) ($venue->rating ?? 0),
+                    'review_count' => (int) ($venue->review_count ?? 0),
+                    'distance_km' => null,
                     'url' => url('/user/venue/' . $venue->id),
                     'meta' => $venue->address ?? '',
                 ];
             }
         }
 
-        if ($wantsCourt) {
-            $courts = Lapangan::with('venue:id,name,city')->bookable()->orderBy('harga')->take(3)->get();
+        if ($wantsCourtList && ! $wantsPromo) {
+            $courts = Lapangan::with('venue:id,name,city,address,photo')->bookable()->orderBy('harga')->take(3)->get();
             foreach ($courts as $court) {
+                $image = $this->absoluteImageUrl($court->foto_url ?: $court->venue?->photo_url);
+                $price = (int) ($court->harga ?? 0);
+                $venueName = $court->venue?->name ?? '';
                 $cards[] = [
                     'type' => 'court',
+                    'court_id' => (int) $court->id,
+                    'id' => (int) $court->id,
+                    'venue_id' => (int) $court->venue_id,
+                    'name' => $court->nama,
+                    'venue_name' => $venueName,
                     'title' => $court->nama,
-                    'subtitle' => ($court->jenis ?? 'Lapangan') . ' - Rp ' . number_format((int) $court->harga, 0, ',', '.') . '/jam',
-                    'image' => $court->photo_url ?: $court->venue?->photo_url,
+                    'subtitle' => ($court->jenis ?? 'Lapangan') . ' - Rp ' . number_format($price, 0, ',', '.') . '/jam',
+                    'type_label' => $court->jenis ?? 'Lapangan',
+                    'court_type' => $court->jenis ?? 'Lapangan',
+                    'price' => $price,
+                    'image' => $image,
+                    'image_url' => $image,
+                    'venue_address' => $court->venue?->address ?? '',
+                    'address' => $court->venue?->address ?? '',
+                    'rating' => (float) ($court->rating ?? 0),
+                    'review_count' => (int) ($court->review_count ?? 0),
+                    'distance_km' => null,
                     'url' => url('/user/venue/' . $court->venue_id),
-                    'meta' => $court->venue?->name ?? '',
+                    'meta' => $venueName,
                 ];
             }
         }
 
         return array_values(array_slice($cards, 0, 4));
+    }
+
+    private function absoluteImageUrl(?string $path): ?string
+    {
+        $path = trim((string) $path);
+        if ($path === '') {
+            return null;
+        }
+
+        if (preg_match('/^(?:https?:)?\/\//i', $path) || str_starts_with($path, 'data:')) {
+            return $path;
+        }
+
+        return url($path);
     }
 
     private function cleanReply(string $text): string

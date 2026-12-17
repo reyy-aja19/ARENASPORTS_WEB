@@ -57,8 +57,17 @@
     .ticket-note.info{background:#eef6ff;border-color:#cfe3f8;color:#2b5c8a}
     .ticket-review{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:16px;padding-top:16px;border-top:1px solid #e8edf0}
     .ticket-review label{font-size:12px;font-weight:700}
-    .ticket-review select,.ticket-review input{min-width:0;border:1px solid #d9e0e6;border-radius:9px;padding:10px;background:#fff}
+    .ticket-review select,.ticket-review input{min-width:0;border:1px solid #d9e0e6;border-radius:9px;padding:10px 12px;background:#fff;font:inherit;font-size:13px}
+    .ticket-review input:focus{outline:none;border-color:#16a34a;box-shadow:0 0 0 3px rgba(22,163,74,.12)}
     .ticket-review input{flex:1}
+    .review-star-picker{display:inline-flex;flex-direction:row-reverse;gap:4px;margin-bottom:10px}
+    .review-star-picker input{position:absolute;opacity:0;pointer-events:none}
+    .review-star-picker label{cursor:pointer;font-size:26px;line-height:1;color:#d7e2db;margin:0;transition:transform .12s ease,color .12s ease}
+    .review-star-picker label:hover,
+    .review-star-picker label:hover~label,
+    .review-star-picker input:checked~label{color:#f0a927}
+    .review-star-picker label:hover{transform:scale(1.08)}
+    .sr-only{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
     .ticket-empty{padding:42px 20px;text-align:center;background:#fff;border:1px dashed #cbd5df;border-radius:18px;color:#647184}
     .ticket-empty i{font-size:30px;color:#16846b;margin-bottom:12px}
     .ticket-empty strong{display:block;color:#1c2938;font-size:18px;margin-bottom:7px}
@@ -91,6 +100,39 @@
     .extension-badge.paid{background:#e4f7ed;color:#167348}
     .extension-badge.failed{background:#fde8e7;color:#a52d2d}
     .extension-badge.neutral{background:#edf1f5;color:#536273}
+    .reschedule-panel{margin-top:20px;border:1px solid #d3e9dd;border-radius:16px;background:#fff;overflow:hidden;box-shadow:0 6px 18px rgba(15,74,45,.05)}
+    .rs-head{display:flex;align-items:center;gap:12px;padding:15px 18px;background:linear-gradient(135deg,#ecfdf5,#f0fdf4);border-bottom:1px solid #d9efe3}
+    .rs-head-icon{width:42px;height:42px;display:grid;place-items:center;border-radius:13px;background:linear-gradient(135deg,#15803d,#22c55e);color:#fff;font-size:17px;box-shadow:0 6px 14px rgba(21,128,61,.25);flex:0 0 auto}
+    .rs-head h4{margin:0;font-size:15px;font-weight:800;color:#123d2c}
+    .rs-head p{margin:3px 0 0;font-size:12px;color:#61756a}
+    .rs-chip{margin-left:auto;padding:5px 11px;border-radius:999px;background:#dcfce7;color:#166534;font-size:10px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap}
+    .rs-body{padding:16px 18px}
+    .rs-current{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:11px 13px;border-radius:12px;background:#f7faf8;border:1px dashed #cfe3d8;margin-bottom:14px;font-size:12px;color:#4b6256}
+    .rs-current strong{color:#143b2a;font-size:12.5px}
+    .rs-current i{color:#15803d}
+    .rs-current .rs-tag{padding:3px 9px;border-radius:999px;background:#e6f5ec;color:#166534;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.04em}
+    .rs-grid{display:grid;grid-template-columns:1.1fr .8fr .8fr 1.3fr;gap:12px}
+    .rs-field label{display:block;font-size:11px;font-weight:800;color:#3d5548;margin-bottom:6px;text-transform:uppercase;letter-spacing:.04em}
+    .rs-field .input-ui{width:100%;min-height:42px;padding:9px 11px;border:1px solid #d5e2da;border-radius:10px;background:#fff;font-size:13px;color:#20352a;outline:none;transition:border-color .15s ease,box-shadow .15s ease}
+    .rs-field .input-ui:focus{border-color:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.14)}
+    .rs-info{display:flex;gap:9px;align-items:flex-start;margin-top:13px;padding:11px 13px;border-radius:11px;background:#f0fdf4;border:1px solid #d5efe0;font-size:11.5px;line-height:1.65;color:#3f5c4c}
+    .rs-info i{color:#15803d;margin-top:2px}
+    .rs-actions{display:flex;justify-content:flex-end;margin-top:14px}
+    .rs-submit{display:inline-flex;align-items:center;gap:8px;padding:11px 18px;border:0;border-radius:11px;background:linear-gradient(135deg,#15803d,#16a34a);color:#fff;font-size:13px;font-weight:800;cursor:pointer;box-shadow:0 8px 18px rgba(21,128,61,.22);transition:transform .15s ease,box-shadow .15s ease}
+    .rs-submit:hover{transform:translateY(-1px);box-shadow:0 11px 22px rgba(21,128,61,.28)}
+    .rs-pending{display:flex;gap:12px;align-items:flex-start;padding:14px;border-radius:12px;background:#fffbeb;border:1px solid #fde68a}
+    .rs-pending-icon{width:36px;height:36px;display:grid;place-items:center;border-radius:10px;background:#fef3c7;color:#b45309;font-size:15px;flex:0 0 auto}
+    .rs-pending strong{display:block;font-size:13px;color:#78350f;font-weight:800}
+    .rs-pending span{display:block;margin-top:3px;font-size:12px;color:#92400e;line-height:1.6}
+    .rs-history{margin-top:16px;padding-top:14px;border-top:1px solid #e4eee8}
+    .rs-history h5{margin:0 0 10px;font-size:12px;font-weight:800;color:#183d2c;display:flex;align-items:center;gap:7px;text-transform:uppercase;letter-spacing:.04em}
+    .rs-history-item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 13px;border:1px solid #e3ece7;border-radius:11px;background:#fbfdfc;margin-top:8px}
+    .rs-history-item strong{display:block;font-size:12.5px;color:#20352a}
+    .rs-history-item small{display:block;margin-top:4px;font-size:11px;color:#6b7f73;line-height:1.55}
+    .rs-status{padding:4px 10px;border-radius:999px;font-size:10px;font-weight:800;white-space:nowrap}
+    .rs-status.pending{background:#fef3c7;color:#92400e}
+    .rs-status.approved{background:#dcfce7;color:#166534}
+    .rs-status.rejected{background:#fee2e2;color:#991b1b}
 
     @media(max-width:760px){
         .ticket-heading{align-items:flex-start;flex-direction:column}
@@ -118,7 +160,12 @@
         .extension-form button{grid-column:auto;width:100%}
         .extension-item{align-items:flex-start;flex-direction:column}
         .extension-item-right{text-align:left}
+        .rs-grid{grid-template-columns:1fr}
+        .rs-actions .rs-submit{width:100%;justify-content:center}
+        .rs-history-item{flex-direction:column;align-items:flex-start}
     }
+    @media(max-width:820px){.rs-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    @media(max-width:460px){.rs-grid{grid-template-columns:1fr}}
     @media print{
         body{background:#fff!important}
         .no-print,nav,header,footer,.sidebar,.u-sidebar,.u-topbar{display:none!important}
@@ -237,6 +284,11 @@
                     return strtolower((string) $ext->status) === 'menunggu';
                 });
 
+                $reschedules = $booking->rescheduleRequests ?? collect();
+                $pendingReschedule = $reschedules->first(function ($req) {
+                    return strtolower((string) $req->status) === 'menunggu';
+                });
+
                 $fieldPrice = (int) ($booking->lapangan?->harga ?? 0);
             @endphp
 
@@ -347,7 +399,7 @@
                         @if($canCancel)
                             <form method="POST"
                                   action="{{ route('user.bookings.cancel', $booking) }}"
-                                  onsubmit="return confirm('Batalkan booking ini? Booking yang dibatalkan tidak dapat dikembalikan.');">
+                                  data-confirm="Batalkan booking ini? Booking yang dibatalkan tidak dapat diaktifkan kembali." data-confirm-title="Batalkan Booking" data-confirm-variant="danger" data-confirm-button="Ya, Batalkan">
                                 @csrf
                                 <button class="ticket-btn danger" type="submit">
                                     <i class="fa-solid fa-ban"></i>
@@ -501,12 +553,6 @@
                                     </form>
 
                                     <div id="extension-availability-{{ $booking->id }}" style="margin-top:12px;font-size:12px;color:#475569;line-height:1.7"></div>
-
-                                    <p class="extension-note">
-                                        Harga dihitung dari harga slot aktual (termasuk aturan weekday/weekend). 
-                                        Sistem akan mengecek ketersediaan jam perpanjangan sebelum pengajuan dikirim. 
-                                        Midtrans: jam berubah setelah pembayaran terverifikasi otomatis. Tunai: slot diblokir sementara (maks. 60 menit) dan jam berubah setelah admin venue mengonfirmasi pembayaran.
-                                    </p>
                                 @else
                                     <div class="extension-pending">
                                         Harga lapangan belum tersedia. Silakan hubungi admin venue
@@ -514,6 +560,94 @@
                                     </div>
                                 @endif
                             @endif
+                        </section>
+                    @endif
+
+                    {{-- RESCHEDULE BOOKING --}}
+                    @if($category === 'lunas' && $canExtendByTime)
+                        <section class="reschedule-panel no-print">
+                            <div class="rs-head">
+                                <span class="rs-head-icon"><i class="fa-solid fa-calendar-rotate"></i></span>
+                                <div>
+                                    <h4>Reschedule Booking</h4>
+                                    <p>Pindah jadwal dengan durasi yang sama. Pengajuan dikonfirmasi admin venue.</p>
+                                </div>
+                                <span class="rs-chip">Tanpa biaya</span>
+                            </div>
+                            <div class="rs-body">
+                                <div class="rs-current">
+                                    <i class="fa-regular fa-calendar-check"></i>
+                                    <span>Jadwal saat ini:</span>
+                                    <strong>{{ $booking->booking_date?->translatedFormat('d M Y') }}, {{ substr((string) $booking->start_time, 0, 5) }}-{{ substr((string) $booking->end_time, 0, 5) }}</strong>
+                                    <span class="rs-tag">{{ max(1, (int) $booking->hours) }} jam</span>
+                                </div>
+
+                                @if($pendingReschedule)
+                                    <div class="rs-pending">
+                                        <span class="rs-pending-icon"><i class="fa-solid fa-hourglass-half"></i></span>
+                                        <div>
+                                            <strong>Menunggu persetujuan admin venue</strong>
+                                            <span>Pengajuan ke <b>{{ $pendingReschedule->requested_date?->translatedFormat('d M Y') }}, {{ substr((string) $pendingReschedule->requested_start_time, 0, 5) }}-{{ substr((string) $pendingReschedule->requested_end_time, 0, 5) }}</b>. Jadwal booking belum berubah sampai disetujui.</span>
+                                        </div>
+                                    </div>
+                                @else
+                                    <form method="POST" action="{{ route('user.bookings.reschedule', $booking) }}" class="js-reschedule-form" data-confirm="Ajukan reschedule ke jadwal baru ini? Admin venue akan meninjau pengajuanmu." data-confirm-title="Ajukan Reschedule" data-confirm-variant="success" data-confirm-button="Ya, Ajukan">
+                                        @csrf
+                                        <div class="rs-grid">
+                                            <div class="rs-field">
+                                                <label for="rs-date-{{ $booking->id }}">Tanggal Baru</label>
+                                                <input class="input-ui" id="rs-date-{{ $booking->id }}" type="date" name="requested_date" min="{{ now()->toDateString() }}" value="{{ old('requested_date', now()->toDateString()) }}" required>
+                                            </div>
+                                            <div class="rs-field">
+                                                <label for="rs-start-{{ $booking->id }}">Jam Mulai</label>
+                                                <input class="input-ui" id="rs-start-{{ $booking->id }}" type="time" name="requested_start_time" value="{{ old('requested_start_time', substr((string) $booking->start_time, 0, 5)) }}" required>
+                                            </div>
+                                            <div class="rs-field">
+                                                <label for="rs-end-{{ $booking->id }}">Jam Selesai</label>
+                                                <input class="input-ui" id="rs-end-{{ $booking->id }}" type="time" name="requested_end_time" value="{{ old('requested_end_time', substr((string) $booking->end_time, 0, 5)) }}" required>
+                                            </div>
+                                            <div class="rs-field">
+                                                <label for="rs-note-{{ $booking->id }}">Catatan (Opsional)</label>
+                                                <input class="input-ui" id="rs-note-{{ $booking->id }}" type="text" name="note" maxlength="1000" value="{{ old('note') }}" placeholder="Contoh: ada keperluan mendadak">
+                                            </div>
+                                        </div>
+                                        <div class="rs-info">
+                                            <i class="fa-solid fa-circle-info"></i>
+                                            <span>Durasi reschedule harus sama dengan booking awal (<b>{{ max(1, (int) $booking->hours) }} jam</b>). Tidak ada penambahan atau pengembalian uang. Slot baru akan dicek ketersediaannya sebelum diajukan ke admin venue.</span>
+                                        </div>
+                                        <div class="rs-actions">
+                                            <button class="rs-submit" type="submit">
+                                                <i class="fa-solid fa-paper-plane"></i>
+                                                Ajukan Reschedule
+                                            </button>
+                                        </div>
+                                    </form>
+                                @endif
+
+                                @if($reschedules->isNotEmpty())
+                                    <div class="rs-history">
+                                        <h5><i class="fa-solid fa-clock-rotate-left"></i> Riwayat Reschedule</h5>
+                                        @foreach($reschedules as $req)
+                                            @php
+                                                $reqClass = match($req->status) {
+                                                    'Disetujui' => 'approved',
+                                                    'Ditolak' => 'rejected',
+                                                    default => 'pending',
+                                                };
+                                            @endphp
+                                            <div class="rs-history-item">
+                                                <div>
+                                                    <strong>{{ $req->requested_date?->translatedFormat('d M Y') }}, {{ substr((string) $req->requested_start_time, 0, 5) }}-{{ substr((string) $req->requested_end_time, 0, 5) }}</strong>
+                                                    <small>Diajukan {{ $req->created_at?->format('d M Y, H:i') ?? '-' }}</small>
+                                                    @if($req->note)<small>Catatan: {{ $req->note }}</small>@endif
+                                                    @if($req->admin_note)<small>Balasan admin: {{ $req->admin_note }}</small>@endif
+                                                </div>
+                                                <span class="rs-status {{ $reqClass }}">{{ strtoupper($req->status) }}</span>
+                                            </div>
+                                        @endforeach
+                                    </div>
+                                @endif
+                            </div>
                         </section>
                     @endif
 
@@ -589,26 +723,62 @@
 
                     {{-- ULASAN --}}
                     @if($category === 'selesai')
-                        <form method="POST"
-                              action="{{ route('user.reviews.store', $booking) }}"
-                              class="ticket-review no-print">
-                            @csrf
+                        @php
+                            $existingReview = ($reviewedBookings ?? collect())->get($booking->id);
+                        @endphp
+                        @if($existingReview)
+                            <div class="ticket-review no-print" style="display:block;background:#f7fbf8;border:1px solid #dbece3;border-radius:12px;padding:14px 16px">
+                                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+                                    <strong style="font-size:13px;color:#173b2b"><i class="fa-solid fa-circle-check" style="color:#16a34a"></i> Ulasan kamu sudah terkirim</strong>
+                                    <span style="color:#f0a927;font-size:13px" aria-label="Rating {{ (int) $existingReview->rating }} dari 5">
+                                        @for($i=1;$i<=5;$i++)
+                                            <i class="fa-{{ $i <= (int) $existingReview->rating ? 'solid' : 'regular' }} fa-star" aria-hidden="true"></i>
+                                        @endfor
+                                        <span style="color:#64748b;font-size:12px;font-weight:700;margin-left:4px">{{ (int) $existingReview->rating }}/5</span>
+                                    </span>
+                                </div>
+                                <p style="margin:0;color:#4f6359;font-size:13px;line-height:1.7;white-space:pre-line">{{ $existingReview->message }}</p>
+                                @if($existingReview->reply_message)
+                                    <div style="margin-top:10px;padding:10px 12px;border-left:3px solid #0b8b55;background:#eff9f2;border-radius:0 10px 10px 0;font-size:12px;color:#315743;line-height:1.6">
+                                        <strong style="display:block;color:#087847;margin-bottom:2px"><i class="fa-solid fa-reply"></i> Balasan venue</strong>
+                                        {{ $existingReview->reply_message }}
+                                    </div>
+                                @endif
+                            </div>
+                        @else
+                            <form method="POST"
+                                  action="{{ route('user.reviews.store', $booking) }}"
+                                  class="ticket-review no-print"
+                                  style="display:block">
+                                @csrf
 
-                            <label for="rating-{{ $booking->id }}">Ulasan lapangan</label>
+                                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+                                    <label style="margin:0;font-size:13px;font-weight:800;color:#173b2b">Beri ulasan untuk lapangan ini</label>
+                                    <span style="font-size:11px;color:#718078">1 ulasan per booking</span>
+                                </div>
 
-                            <select id="rating-{{ $booking->id }}" name="rating" required>
-                                <option value="5">★★★★★ — Sangat puas</option>
-                                <option value="4">★★★★ — Puas</option>
-                                <option value="3">★★★ — Cukup</option>
-                                <option value="2">★★ — Kurang</option>
-                                <option value="1">★ — Tidak puas</option>
-                            </select>
+                                <div class="review-star-picker" data-star-picker>
+                                    @for($r = 5; $r >= 1; $r--)
+                                        @php $labels = [5=>'Sangat puas',4=>'Puas',3=>'Cukup',2=>'Kurang',1=>'Tidak puas']; @endphp
+                                        <input type="radio" id="rating-{{ $booking->id }}-{{ $r }}" name="rating" value="{{ $r }}" {{ $r === 5 ? 'checked' : '' }} required>
+                                        <label for="rating-{{ $booking->id }}-{{ $r }}" title="{{ $r }} - {{ $labels[$r] }}">
+                                            <i class="fa-solid fa-star" aria-hidden="true"></i>
+                                            <span class="sr-only">{{ $r }} bintang</span>
+                                        </label>
+                                    @endfor
+                                </div>
+                                <div style="font-size:12px;color:#64748b;margin:-2px 0 10px">Pilih bintang sesuai pengalaman bermainmu.</div>
 
-                            <input name="message" maxlength="1000"
-                                   placeholder="Ceritakan pengalamanmu..." required>
-
-                            <button class="ticket-btn" type="submit">Kirim ulasan</button>
-                        </form>
+                                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:stretch">
+                                    <input name="message" maxlength="1500"
+                                           placeholder="Ceritakan pengalamanmu (kebersihan, fasilitas, pelayanan, dll)..." required
+                                           style="flex:1;min-width:220px">
+                                    <button class="ticket-btn" type="submit" style="white-space:nowrap">
+                                        <i class="fa-solid fa-paper-plane"></i> Kirim ulasan
+                                    </button>
+                                </div>
+                            </form>
+                        @endif
                     @endif
                 </div>
 
@@ -782,13 +952,23 @@ document.addEventListener('DOMContentLoaded', function () {
 
         form.addEventListener('submit', function (e) {
             if (submitBtn && submitBtn.disabled) { e.preventDefault(); return; }
+            if (form.dataset.asConfirmed === '1') { delete form.dataset.asConfirmed; return; }
+            e.preventDefault();
             const paymentMethod = form.querySelector('select[name="payment_method"]')?.value || 'Midtrans';
             const msg = paymentMethod === 'Tunai'
                 ? 'Ajukan perpanjangan dengan pembayaran Tunai? Slot akan diblokir sementara maksimal 60 menit sampai admin mengonfirmasi pembayaran.'
                 : 'Ajukan perpanjangan booking dan lanjutkan pembayaran Midtrans?';
-            if (!confirm(msg)) {
-                e.preventDefault();
-            }
+            window.asConfirm({
+                title: 'Ajukan Perpanjangan',
+                message: msg,
+                variant: 'success',
+                confirmText: 'Ya, Ajukan'
+            }).then(function (ok) {
+                if (!ok) return;
+                form.dataset.asConfirmed = '1';
+                if (typeof form.requestSubmit === 'function') form.requestSubmit(submitBtn || undefined);
+                else form.submit();
+            });
         });
 
         select.addEventListener('change', render);

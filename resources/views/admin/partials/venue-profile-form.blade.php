@@ -1106,7 +1106,7 @@
                 @endif
             </p>
         </div>
-        <form method="POST" action="{{ $deleteAction ?? route('admin.venue-profile.destroy') }}" onsubmit="return confirm('{{ auth()->check() && auth()->user()->role === 'superadmin' ? 'Hapus venue ini secara permanen? Lapangan dan foto venue juga akan terhapus.' : 'Nonaktifkan venue ini? Venue tidak akan menerima booking baru.' }}')">
+        <form method="POST" action="{{ $deleteAction ?? route('admin.venue-profile.destroy') }}" data-confirm="{{ auth()->check() && auth()->user()->role === 'superadmin' ? 'Hapus venue ini secara permanen? Lapangan dan foto venue juga akan terhapus.' : 'Nonaktifkan venue ini? Venue tidak akan menerima booking baru.' }}" data-confirm-title="{{ auth()->check() && auth()->user()->role === 'superadmin' ? 'Hapus Venue Permanen' : 'Nonaktifkan Venue' }}" data-confirm-variant="danger" data-confirm-button="{{ auth()->check() && auth()->user()->role === 'superadmin' ? 'Ya, Hapus Permanen' : 'Ya, Nonaktifkan' }}">
             @csrf
             @method('DELETE')
             <input type="hidden" name="venue_id" value="{{ $venue->id }}">

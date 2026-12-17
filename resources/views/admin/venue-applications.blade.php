@@ -175,7 +175,7 @@
                             <div class="va-docs">
                                 @foreach($app->documents as $document)
                                     <span style="display:inline-flex;gap:6px;flex-wrap:wrap">
-                                        <button type="button" class="va-doc" data-va-preview="{{ route('admin.venue-applications.documents.preview', [$app, $document]) }}" data-va-mime="{{ $document->mime_type }}" data-va-title="{{ $document->document_type }}"><i class="fa-regular fa-eye"></i> Preview &middot; {{ $document->document_type }}</button>
+                                        <button type="button" class="va-doc" data-va-preview="{{ route('admin.venue-applications.documents.preview', [$app, $document]) }}" data-va-mime="{{ $document->mime_type }}" data-va-title="{{ $document->document_type }}"><i class="fa-regular fa-eye"></i> Preview {{ $document->document_type }}</button>
                                         <a class="va-doc" href="{{ route('admin.venue-applications.documents.download', [$app, $document]) }}"><i class="fa-solid fa-download"></i> Unduh</a>
                                     </span>
                                 @endforeach
@@ -198,19 +198,19 @@
 
                     @if(in_array($app->status, ['pending', 'revision', 'Menunggu', 'Perlu Revisi'], true))
                         <div class="va-actions">
-                            <form method="POST" action="{{ route('admin.venue-applications.approve', $app) }}">
+                            <form method="POST" action="{{ route('admin.venue-applications.approve', $app) }}" data-confirm="Setujui pengajuan venue {{ $app->venue_name }}?" data-confirm-title="Setujui Pengajuan Venue" data-confirm-variant="success" data-confirm-button="Ya, Setujui">
                                 @csrf
-                                <button type="submit" class="va-btn" onclick="return confirm('Setujui pengajuan venue {{ addslashes($app->venue_name) }}?')"><i class="fa-solid fa-check"></i> Setujui pengajuan</button>
+                                <button type="submit" class="va-btn"><i class="fa-solid fa-check"></i> Setujui pengajuan</button>
                             </form>
                             <form method="POST" action="{{ route('admin.venue-applications.revision', $app) }}">
                                 @csrf
                                 <input class="va-note" name="admin_note" placeholder="Tuliskan catatan revisi..." maxlength="1000" required>
                                 <button type="submit" class="va-btn secondary"><i class="fa-solid fa-rotate"></i> Minta revisi</button>
                             </form>
-                            <form method="POST" action="{{ route('admin.venue-applications.reject', $app) }}">
+                            <form method="POST" action="{{ route('admin.venue-applications.reject', $app) }}" data-confirm="Tolak pengajuan venue ini?" data-confirm-title="Tolak Pengajuan Venue" data-confirm-variant="danger" data-confirm-button="Ya, Tolak">
                                 @csrf
                                 <input class="va-note" name="admin_note" placeholder="Alasan penolakan..." maxlength="1000" required>
-                                <button type="submit" class="va-btn danger" onclick="return confirm('Tolak pengajuan venue ini?')"><i class="fa-solid fa-xmark"></i> Tolak</button>
+                                <button type="submit" class="va-btn danger"><i class="fa-solid fa-xmark"></i> Tolak</button>
                             </form>
                         </div>
                     @elseif($app->admin_note)

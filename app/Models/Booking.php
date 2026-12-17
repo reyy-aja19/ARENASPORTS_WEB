@@ -87,6 +87,11 @@ class Booking extends Model
         return $this->hasMany(BookingExtension::class);
     }
 
+    public function rescheduleRequests()
+    {
+        return $this->hasMany(BookingRescheduleRequest::class);
+    }
+
     public function slots()
     {
         return $this->hasMany(BookingSlot::class)->orderBy('start_time');

@@ -72,8 +72,13 @@
     };
 
     if (markRemoveBtn) {
-        markRemoveBtn.addEventListener('click', () => {
-            const ok = window.confirm('Hapus foto profil ini? Foto akan dihapus setelah kamu menyimpan profil.');
+        markRemoveBtn.addEventListener('click', async () => {
+            const ok = await window.asConfirm({
+                title: 'Hapus Foto Profil',
+                message: 'Hapus foto profil ini? Foto akan dihapus setelah kamu menyimpan profil.',
+                variant: 'danger',
+                confirmText: 'Ya, Hapus Foto'
+            });
             if (!ok) return;
             input.value = '';
             setRemoveState(true);

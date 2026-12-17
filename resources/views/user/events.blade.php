@@ -91,7 +91,7 @@
             $f = $featuredEvent;
             $fStatus = $f->display_status;
             $fClass = match($fStatus){ 'Segera Dibuka' => 'draft', 'Penuh' => 'full', 'Selesai' => 'done', 'Dibatalkan' => 'cancel', default => 'open' };
-            $fBanner = $f->venue?->image_url ?? null;
+            $fBanner = $f->cover_image_url;
             $fVenue = $f->venue?->name ?? $f->creator?->venue?->name ?? ($f->creator?->name ?? 'Penyelenggara');
         @endphp
         <section class="evx-feature" aria-label="Event unggulan">
@@ -176,7 +176,7 @@
                     $percent = $quota > 0 ? min(100, round(($regCount / $quota) * 100)) : 0;
                     $statusLabel = $event->display_status;
                     $statusClass = match($statusLabel){ 'Segera Dibuka' => 'draft', 'Penuh' => 'full', 'Selesai' => 'done', 'Dibatalkan' => 'cancel', default => 'open' };
-                    $banner = $event->venue?->image_url ?? null;
+                    $banner = $event->cover_image_url;
                     $fee = (int) ($event->registration_fee ?? 0);
                     $registration = $eventRegistrations[$event->id] ?? null;
                 @endphp

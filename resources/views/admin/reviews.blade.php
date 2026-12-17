@@ -53,7 +53,11 @@
                         <div class="rm-user">{{ $review->user?->name ?? 'Pengguna' }}</div>
                         <div class="rm-court"><i class="fa-solid fa-location-dot"></i> {{ $review->lapangan?->nama ?? 'Lapangan' }}</div>
                         <div class="rm-rating">
-                            <span class="rm-stars" aria-label="Rating {{ (int) $review->rating }} dari 5">{{ str_repeat('★', max(0, min(5, (int) $review->rating))) }}{{ str_repeat('☆', 5 - max(0, min(5, (int) $review->rating))) }}</span>
+                            <span class="rm-stars" aria-label="Rating {{ (int) $review->rating }} dari 5">
+                                @for($i = 1; $i <= 5; $i++)
+                                    <i class="fa-{{ $i <= (int) $review->rating ? 'solid' : 'regular' }} fa-star" aria-hidden="true"></i>
+                                @endfor
+                            </span>
                             <span class="rm-rating-text">{{ (int) $review->rating }}/5</span>
                         </div>
                     </div>
@@ -83,7 +87,7 @@
                         @csrf
                         <button class="btn-ui btn-gray" type="submit"><i class="fa-solid {{ $review->is_visible ? 'fa-eye-slash' : 'fa-eye' }}"></i> {{ $review->is_visible ? 'Sembunyikan' : 'Tampilkan' }}</button>
                     </form>
-                    <form method="POST" action="{{ route('admin.reviews.delete', $review) }}" onsubmit="return confirm('Hapus review ini?')">
+                    <form method="POST" action="{{ route('admin.reviews.delete', $review) }}" data-confirm="Hapus review ini? Tindakan ini tidak dapat dibatalkan." data-confirm-title="Hapus Review" data-confirm-variant="danger" data-confirm-button="Ya, Hapus">
                         @csrf
                         @method('DELETE')
                         <button class="btn-ui btn-red" type="submit"><i class="fa-solid fa-trash"></i> Hapus Review</button>

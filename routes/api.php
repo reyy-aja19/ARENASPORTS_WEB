@@ -111,6 +111,7 @@ Route::middleware('api.token')->group(function () {
     Route::get('/bookings/{booking}', [BookingController::class, 'show']);
     Route::get('/bookings/{booking}/ticket', [BookingController::class, 'ticket']);
     Route::post('/bookings/{booking}/review', [BookingController::class, 'review']);
+    Route::post('/bookings/{booking}/reschedule', [BookingController::class, 'reschedule']);
     Route::post('/bookings/{booking}/extension', [BookingController::class, 'extension']);
 
     // Pembayaran

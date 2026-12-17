@@ -124,7 +124,7 @@ class BaseApiController extends Controller
 
         $courtStats = $venue->lapangans()
             ->operational()
-            ->selectRaw('COUNT(*) as total, MIN(harga) as min_price, AVG(rating) as rating')
+            ->selectRaw('COUNT(*) as total, MIN(CASE WHEN harga > 0 THEN harga END) as min_price, AVG(rating) as rating')
             ->first();
 
         $availableCourtIds = $venue->lapangans()
@@ -143,11 +143,23 @@ class BaseApiController extends Controller
 
         $activePromoCount = 0;
         $activePromoLabel = null;
+        $activePromo = null;
         try {
             $activePromos = app(\App\Services\PromoService::class)->promosForVenue($venue);
             $activePromoCount = $activePromos->count();
             $firstPromo = $activePromos->first();
             $activePromoLabel = $firstPromo?->value_label;
+            if ($firstPromo) {
+                $activePromo = [
+                    'id' => (int) $firstPromo->id,
+                    'name' => $firstPromo->name,
+                    'type' => $firstPromo->type,
+                    'type_label' => $firstPromo->type_label,
+                    'value' => (float) $firstPromo->value,
+                    'max_discount' => $firstPromo->max_discount !== null ? (float) $firstPromo->max_discount : null,
+                    'value_label' => $firstPromo->value_label,
+                ];
+            }
         } catch (\Throwable $e) {
             // Jangan gagalkan payload venue jika promo bermasalah.
         }
@@ -195,6 +207,7 @@ class BaseApiController extends Controller
             'has_active_promo' => $activePromoCount > 0,
             'active_promo_count' => $activePromoCount,
             'promo_label' => $activePromoLabel,
+            'active_promo' => $activePromo,
             'courts' => $withCourts
                 ? $courts->map(fn (Lapangan $court) => $this->courtPayload($court, $lat, $lng, true))->values()->all()
                 : [],
@@ -338,7 +351,7 @@ class BaseApiController extends Controller
 
     protected function bookingPayload(Booking $booking, bool $withExtensions = false): array
     {
-        $booking->loadMissing(['lapangan.venue', 'payment', 'payments', 'extensions.payment']);
+        $booking->loadMissing(['lapangan.venue', 'payment', 'payments', 'extensions.payment', 'rescheduleRequests' => fn ($q) => $q->latest()]);
 
         $payment = $booking->payment ?: $booking->payments->first();
 
@@ -391,12 +404,26 @@ class BaseApiController extends Controller
                     'new_end_time' => substr((string) $extension->new_end_time, 0, 5),
                     'amount' => (int) $extension->amount,
                     'status' => $extension->status,
+                    'payment_method' => $extension->payment_method,
                     'note' => $extension->note,
                     'created_at' => $extension->created_at?->toIso8601String(),
                     'expired_at' => $extension->expired_at?->toIso8601String(),
                     'payment' => $this->paymentPayload($extension->payment),
                 ])->values()->all()
                 : [],
+            'reschedule_requests' => $booking->rescheduleRequests
+                ->map(fn ($req) => [
+                    'id' => (int) $req->id,
+                    'booking_id' => (int) $req->booking_id,
+                    'requested_date' => $req->requested_date?->toDateString(),
+                    'requested_start_time' => substr((string) $req->requested_start_time, 0, 5),
+                    'requested_end_time' => substr((string) $req->requested_end_time, 0, 5),
+                    'note' => $req->note,
+                    'status' => $req->status,
+                    'admin_note' => $req->admin_note,
+                    'processed_at' => $req->processed_at?->toIso8601String(),
+                    'created_at' => $req->created_at?->toIso8601String(),
+                ])->values()->all(),
         ];
     }
 
@@ -479,7 +506,8 @@ class BaseApiController extends Controller
             'is_free' => $match->is_free,
             'booking_total_price' => $booking ? (int) $booking->total_price : null,
             'suggested_price_per_player' => $match->suggested_price_per_player,
-            'image_url' => $court?->foto_url,
+            'image_url' => $match->cover_image_url,
+            'cover_image_url' => $match->cover_image_url,
             'registration_fee' => $match->biaya_per_pemain !== null ? (int) $match->biaya_per_pemain : 0,
             'prize' => null,
             'joined' => $joined,
@@ -531,7 +559,8 @@ class BaseApiController extends Controller
             'google_maps_embed_url' => $event->maps_embed_url,
             'contact_phone' => $event->contact_phone,
             'contact_whatsapp' => $event->whatsapp_number,
-            'image_url' => $venue?->photo_url,
+            'image_url' => $event->cover_image_url,
+            'cover_image_url' => $event->cover_image_url,
             'registration_fee' => (int) ($event->registration_fee ?? 0),
             'prize' => $event->prize,
             'registration_deadline' => $event->registration_deadline?->toDateString(),

@@ -9,14 +9,14 @@
     .pdp-wrap *{box-sizing:border-box}
     .pdp-crumb{display:flex;gap:8px;align-items:center;font-size:12px;color:#7f8d85;margin-bottom:16px;flex-wrap:wrap}
     .pdp-crumb a{color:#15803D;font-weight:700;text-decoration:none}
-    .pdp-hero{border-radius:22px;overflow:hidden;background:linear-gradient(120deg,#075f3d,#0d8a59);color:#fff;display:grid;grid-template-columns:1.1fr .9fr;min-height:280px;box-shadow:0 14px 34px rgba(16,74,45,.18)}
-    .pdp-hero-copy{padding:32px;display:flex;flex-direction:column;justify-content:center;gap:10px}
+    .pdp-hero{border-radius:22px;overflow:hidden;background:linear-gradient(120deg,#075f3d,#0d8a59);color:#fff;box-shadow:0 14px 34px rgba(16,74,45,.18)}
+    .pdp-hero-media{position:relative;width:100%;aspect-ratio:16/6;max-height:400px;background:#0a6b45;overflow:hidden}
+    .pdp-hero-media img{width:100%;height:100%;object-fit:cover;object-position:center;display:block}
+    .pdp-hero-media .ph{height:100%;min-height:220px;display:grid;place-items:center;font-size:58px;color:#6fd3a4}
+    .pdp-hero-copy{padding:24px 28px 28px;display:flex;flex-direction:column;gap:10px}
     .pdp-eyebrow{display:inline-flex;width:fit-content;align-items:center;gap:7px;padding:7px 12px;border-radius:999px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.22);font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
     .pdp-hero h1{margin:4px 0;font-size:clamp(26px,3.4vw,40px);line-height:1.1;letter-spacing:-.02em}
-    .pdp-hero p{margin:0;color:#d1fae5;font-size:14px;line-height:1.7;max-width:520px}
-    .pdp-hero-media{min-height:280px;background:#0a6b45}
-    .pdp-hero-media img{width:100%;height:100%;object-fit:cover;display:block}
-    .pdp-hero-media .ph{height:100%;display:grid;place-items:center;font-size:58px;color:#6fd3a4}
+    .pdp-hero p{margin:0;color:#d1fae5;font-size:14px;line-height:1.7;max-width:720px}
     .pdp-grid{display:grid;grid-template-columns:1.6fr .9fr;gap:18px;margin-top:18px}
     .pdp-panel{background:#fff;border:1px solid #e5ece7;border-radius:17px;padding:20px}
     .pdp-panel h2{margin:0 0 12px;font-size:16px;color:#173e2d;display:flex;gap:8px;align-items:center}
@@ -35,8 +35,8 @@
     .pdp-cta{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:12px 16px;border-radius:11px;background:#07834f;color:#fff;font-size:13px;font-weight:800;text-decoration:none;margin-top:14px}
     .pdp-cta:hover{background:#066a40}
     .pdp-quota{margin-top:10px;font-size:12px;color:#829087;text-align:center}
-    @media(max-width:900px){.pdp-hero,.pdp-grid{grid-template-columns:1fr}.pdp-hero-media{min-height:200px}}
-    @media(max-width:560px){.pdp-wrap{padding:14px 14px 44px}.pdp-hero-copy{padding:22px}.pdp-info{grid-template-columns:1fr}}
+    @media(max-width:900px){.pdp-grid{grid-template-columns:1fr}.pdp-hero-media{aspect-ratio:16/8;max-height:320px}}
+    @media(max-width:560px){.pdp-wrap{padding:14px 14px 44px}.pdp-hero-copy{padding:20px}.pdp-hero-media{aspect-ratio:16/10;max-height:none}.pdp-info{grid-template-columns:1fr}}
 </style>
 <div class="pdp-wrap">
     <div class="pdp-crumb">
@@ -48,6 +48,13 @@
     </div>
 
     <section class="pdp-hero">
+        <div class="pdp-hero-media">
+            @if($banner)
+                <img src="{{ $banner }}" alt="{{ $promo->name }}">
+            @else
+                <div class="ph"><i class="fa-solid fa-bolt"></i></div>
+            @endif
+        </div>
         <div class="pdp-hero-copy">
             <span class="pdp-eyebrow"><i class="fa-solid fa-tags"></i> {{ $promo->type_label }}</span>
             <h1>{{ $promo->name }}</h1>
@@ -58,13 +65,6 @@
                     <span class="pdp-eyebrow" style="background:rgba(255,255,255,.12);"><i class="fa-solid fa-globe"></i> Promo Global</span>
                 @endif
             </div>
-        </div>
-        <div class="pdp-hero-media">
-            @if($banner)
-                <img src="{{ $banner }}" alt="{{ $promo->name }}">
-            @else
-                <div class="ph"><i class="fa-solid fa-bolt"></i></div>
-            @endif
         </div>
     </section>
 

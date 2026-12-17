@@ -224,7 +224,7 @@
                 <div class="btn-row wrap openmatch-actions">
                     <a href="{{ route('user.openmatches.chat', $match) }}" class="btn-ui btn-green" target="_blank" style="text-decoration:none;"><i class="fa-solid fa-comments"></i> Obrolan</a>
                     <form method="POST" action="{{ route('admin.openmatches.toggle', $match) }}">@csrf<button class="btn-ui btn-gray" type="submit">Ubah Status</button></form>
-                    <form method="POST" action="{{ route('admin.openmatches.delete', $match) }}" onsubmit="return confirm('Hapus open match ini?')">@csrf @method('DELETE')<button class="btn-ui btn-red" type="submit">Hapus</button></form>
+                    <form method="POST" action="{{ route('admin.openmatches.delete', $match) }}" data-confirm="Hapus open match ini? Tindakan ini tidak dapat dibatalkan." data-confirm-title="Hapus Open Match" data-confirm-variant="danger" data-confirm-button="Ya, Hapus">@csrf @method('DELETE')<button class="btn-ui btn-red" type="submit">Hapus</button></form>
                 </div>
             </div>
         @empty

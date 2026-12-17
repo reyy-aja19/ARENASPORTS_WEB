@@ -1006,7 +1006,6 @@
                         <p class="uh-meta">
                             <i class="fa-regular fa-calendar"></i>
                             {{ $booking->booking_date?->format('d M Y') }}
-                            &bull;
                             {{ $timeLabel }}
                         </p>
                     </div>

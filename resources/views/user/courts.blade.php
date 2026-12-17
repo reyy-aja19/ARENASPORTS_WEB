@@ -256,18 +256,12 @@ document.addEventListener('DOMContentLoaded', function () {
                 btn.innerHTML = btn.dataset.original || '<i class="fa-solid fa-location-crosshairs"></i> Gunakan lokasi saya';
             }
             if (manual) alert('Gagal mendeteksi lokasi. Pastikan izin lokasi diaktifkan.');
-        }, { enableHighAccuracy: true, timeout: 10000 });
+        }, { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 });
     }
 
     btn?.addEventListener('click', function () { requestLocation(true); });
     clearBtn?.addEventListener('click', function () { try { sessionStorage.setItem(skipKey, '1'); } catch (e) {} });
-
-    // Auto-minta izin lokasi saat halaman dibuka, kecuali sudah ada koordinat / user memilih hapus lokasi.
-    let skipped = false;
-    try { skipped = sessionStorage.getItem(skipKey) === '1'; } catch (e) {}
-    if (!hasCoords && !skipped) {
-        requestLocation(false);
-    }
+    // Lokasi hanya dideteksi saat tombol diklik agar tidak muter/timeout saat halaman dibuka.
 });
 </script>
 @endsection

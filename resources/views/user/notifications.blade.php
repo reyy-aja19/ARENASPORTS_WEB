@@ -44,7 +44,7 @@
                 </button>
             </form>
             <form method="POST" action="{{ route('user.notifications.clear') }}"
-                  onsubmit="return confirm('{{ __('Hapus seluruh notifikasi akun ini? Tindakan ini tidak dapat dibatalkan.') }}');">
+                  data-confirm="{{ __('Hapus seluruh notifikasi akun ini? Tindakan ini tidak dapat dibatalkan.') }}" data-confirm-title="Hapus Semua Notifikasi" data-confirm-variant="danger" data-confirm-button="Ya, Hapus Semua">
                 @csrf
                 @method('DELETE')
                 <button class="notif-action danger" type="submit" {{ $user->notifications()->exists() ? '' : 'disabled' }}>
@@ -81,7 +81,7 @@
                         @csrf
                         <button class="notif-action" type="submit"><i class="fa-regular fa-folder-open"></i> {{ __('Buka') }}</button>
                     </form>
-                    <form method="POST" action="{{ route('user.notifications.delete', $notification->id) }}" onsubmit="return confirm('{{ __('Hapus notifikasi ini?') }}');">
+                    <form method="POST" action="{{ route('user.notifications.delete', $notification->id) }}" data-confirm="{{ __('Hapus notifikasi ini?') }}" data-confirm-title="Hapus Notifikasi" data-confirm-variant="danger" data-confirm-button="Ya, Hapus">
                         @csrf
                         @method('DELETE')
                         <button class="notif-action danger" type="submit"><i class="fa-regular fa-trash-can"></i> {{ __('Hapus') }}</button>

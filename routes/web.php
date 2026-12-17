@@ -69,6 +69,15 @@ Route::get('/', function () {
     return view('welcome', compact('promos', 'cities', 'sports', 'sessionUser', 'dashboardUrl', 'recommendedVenues', 'featuredPromoSummaries'));
 })->name('welcome');
 
+Route::view('/tentang', 'about')
+    ->name('about');
+
+Route::view('/syarat-ketentuan', 'terms')
+    ->name('terms');
+
+Route::view('/kebijakan-privasi', 'privacy')
+    ->name('privacy');
+
 Route::get('/kontak', [ContactController::class, 'show'])
     ->name('contact.page');
 Route::post('/kontak', [ContactController::class, 'send'])
@@ -342,6 +351,11 @@ Route::middleware([CekLogin::class, 'role:user'])
             UserController::class,
             'bookingCancel'
         ])->name('bookings.cancel');
+
+        Route::post('/booking/{booking}/reschedule', [
+            UserController::class,
+            'bookingRescheduleStore'
+        ])->name('bookings.reschedule');
 
         Route::get('/booking/{booking}/tiket', [
             UserController::class,
@@ -917,6 +931,16 @@ Route::middleware([CekLogin::class, 'role:superadmin,admin,venue_admin'])
             AdminController::class,
             'bookingDelete'
         ])->name('bookings.delete');
+
+        Route::post('/booking-reschedule/{reschedule}/approve', [
+            AdminController::class,
+            'bookingRescheduleApprove'
+        ])->name('booking-reschedules.approve');
+
+        Route::post('/booking-reschedule/{reschedule}/reject', [
+            AdminController::class,
+            'bookingRescheduleReject'
+        ])->name('booking-reschedules.reject');
 
         /*
         |--------------------------------------------------------------------------

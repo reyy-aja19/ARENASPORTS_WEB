@@ -26,13 +26,29 @@
         </div>
         <div class="form-group">
             <label>Role</label>
-            <small class="form-help">Superadmin memiliki akses penuh, termasuk pengelolaan akun dan event Open Match.</small>
-            <select class="select-ui" name="role">
-                @php($roleOptions = ($mode === 'edit' && $user->role === 'venue_admin') ? ['venue_admin' => 'Admin Venue'] : ['user' => 'User', 'admin' => 'Admin', 'superadmin' => 'Superadmin'])
-                @foreach($roleOptions as $value => $label)
-                    <option value="{{ $value }}" {{ old('role', $user->role ?? 'user') === $value ? 'selected' : '' }}>{{ $label }}</option>
-                @endforeach
-            </select>
+            @if($mode === 'edit' && $user->role === 'superadmin')
+                <input type="hidden" name="role" value="superadmin">
+                <input class="input-ui" value="Superadmin" disabled>
+                <small class="form-help">Role Superadmin tidak dapat diubah dari menu ini.</small>
+            @else
+                @php
+                    $ownsVenue = $mode === 'edit' && \App\Models\Venue::where('owner_admin_id', $user->id)->exists();
+                    $roleOptions = ['user' => 'User', 'venue_admin' => 'Admin Venue'];
+                @endphp
+                <select class="select-ui" name="role" @if($ownsVenue) disabled @endif>
+                    @foreach($roleOptions as $value => $label)
+                        <option value="{{ $value }}" {{ old('role', $user->role ?? 'user') === $value ? 'selected' : '' }}>{{ $label }}</option>
+                    @endforeach
+                </select>
+                @if($ownsVenue)
+                    <input type="hidden" name="role" value="venue_admin">
+                    <small class="form-help">Role Admin Venue terkunci karena akun ini sudah memiliki venue. Alihkan kepemilikan venue terlebih dahulu untuk mengubah role.</small>
+                @elseif($mode === 'create' && old('role', $user->role ?? 'user') === 'venue_admin')
+                    <small class="form-help">Admin Venue mengelola venue miliknya. Setelah akun dibuat, kaitkan akun ini ke venue melalui menu Manajemen Venue.</small>
+                @else
+                    <small class="form-help">Pilih User untuk pengguna umum atau Admin Venue untuk pengelola venue. Superadmin tidak dapat dibuat dari menu ini.</small>
+                @endif
+            @endif
         </div>
         <div class="form-group">
             <label>Status</label>

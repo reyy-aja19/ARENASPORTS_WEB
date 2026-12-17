@@ -117,7 +117,7 @@
             @if ($eligibleBookings->isEmpty())
                 <div style="padding:14px 16px;background:#fff9e8;border:1px solid #f2e3b8;border-radius:12px;color:#7a5a00">
                     <strong>Belum ada booking yang memenuhi syarat.</strong>
-                    <p style="margin:6px 0 0;font-size:13px;line-height:1.7">Buat booking lapangan terlebih dahulu dan pastikan status booking sudah DP atau Lunas.</p>
+                    <p style="margin:6px 0 0;font-size:13px;line-height:1.7">Buat booking lapangan terlebih dahulu dan pastikan status booking sudah Lunas.</p>
                 </div>
             @else
                 <form method="POST" action="{{ route('user.openmatches.store') }}" id="openMatchForm" enctype="multipart/form-data">
@@ -175,7 +175,7 @@
                                     </button>
                                 @endforeach
                             </div>
-                            <small style="display:block;margin-top:10px">Pilih salah satu booking aktif. Hanya booking milik Anda (DP/Lunas, belum lewat) yang bisa dipakai.</small>
+                            <small style="display:block;margin-top:10px">Pilih salah satu booking aktif. Hanya booking milik Anda yang sudah Lunas dan belum lewat yang bisa dipakai.</small>
 
                             <div class="omx-preview" id="bookingPreview" hidden style="margin-top:12px">
                                 <div class="full"><small style="color:#7b8c83">VENUE</small><strong id="previewVenue">-</strong></div>
@@ -253,7 +253,7 @@
                         <div style="padding:16px;border:1px solid #e6efea;border-radius:14px;background:#fbfefd">
                             <div style="font-size:13px;font-weight:800;color:#173b2b;margin-bottom:12px;display:flex;align-items:center;gap:8px"><i class="fa-solid fa-circle-info" style="color:#168653"></i> Informasi Tambahan</div>
                             <div class="omx-form-grid">
-                                <div class="full"><label for="contact_phone">WhatsApp Host (opsional)</label><input type="text" id="contact_phone" name="contact_phone" maxlength="30" value="{{ old('contact_phone', $user->phone ?? '') }}" placeholder="Contoh: 628123456789"></div>
+                                <div class="full"><label for="contact_phone">WhatsApp Host (opsional)</label><input type="text" id="contact_phone" name="contact_phone" maxlength="30" value="{{ old('contact_phone') }}" placeholder="Contoh: 628123456789"><small>Kosongkan jika tidak ingin menampilkan tombol WhatsApp di detail Open Match. Nomor hanya ditampilkan jika Anda isi.</small></div>
                                 <div class="full"><label for="deskripsi">Deskripsi / Aturan (opsional)</label><textarea id="deskripsi" name="deskripsi" rows="4" maxlength="1500" placeholder="Level, aturan, biaya bayar di venue, datang 15 menit lebih awal...">{{ old('deskripsi') }}</textarea></div>
                             </div>
                         </div>

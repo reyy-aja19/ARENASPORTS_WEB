@@ -1346,7 +1346,7 @@ class MidtransController extends Controller
                             'booking_id' => $booking->id,
                             'from_status' => (string) $booking->status,
                             'to_status' => (string) $booking->status,
-                            'reason' => 'Pembayaran Midtrans sukses setelah booking dibatalkan/kedaluwarsa. Perlu rekonsiliasi/refund.',
+                            'reason' => 'Pembayaran Midtrans sukses setelah booking dibatalkan/kedaluwarsa. Perlu rekonsiliasi manual oleh admin.',
                         ]);
                     }
                 } catch (\Throwable $e) {
@@ -1357,7 +1357,7 @@ class MidtransController extends Controller
                     try {
                         $user->notify(new ArenaUserNotification(
                             'Pembayaran Perlu Rekonsiliasi',
-                            'Pembayaran booking #' . $booking->id . ' diterima setelah booking dibatalkan karena melewati batas waktu. Tim ArenaSports akan menghubungi Anda untuk penanganan/refund.',
+                            'Pembayaran booking #' . $booking->id . ' diterima setelah booking dibatalkan karena melewati batas waktu. Tim ArenaSports akan menghubungi Anda untuk penanganan lebih lanjut.',
                             route('user.bookings', [], false),
                             'payment',
                             true,
@@ -1375,7 +1375,7 @@ class MidtransController extends Controller
                         try {
                             $superadmin->notify(new ArenaUserNotification(
                                 'Pembayaran Terlambat Perlu Rekonsiliasi',
-                                'Booking #' . $booking->id . ' sudah dibatalkan, tetapi pembayaran Midtrans sebesar Rp ' . number_format((float) $payment->amount, 0, ',', '.') . ' tetap masuk. Periksa untuk refund/rekonsiliasi.',
+                                'Booking #' . $booking->id . ' sudah dibatalkan, tetapi pembayaran Midtrans sebesar Rp ' . number_format((float) $payment->amount, 0, ',', '.') . ' tetap masuk. Periksa untuk rekonsiliasi manual.',
                                 route('admin.payments', [], false),
                                 'payment',
                                 false,

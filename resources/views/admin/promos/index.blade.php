@@ -108,7 +108,7 @@
                                         @else
                                             <form action="{{ route('admin.promos.deactivate', $promo) }}" method="POST">@csrf<button class="promo-btn" type="submit" title="Nonaktifkan"><i class="fa-solid fa-pause"></i></button></form>
                                         @endif
-                                        <form action="{{ route('admin.promos.destroy', $promo) }}" method="POST" onsubmit="return confirm('Hapus promo ini? Promo yang sudah dipakai tidak dapat dihapus.')">@csrf @method('DELETE')<button class="promo-btn danger" type="submit" title="Hapus"><i class="fa-solid fa-trash"></i></button></form>
+                                        <form action="{{ route('admin.promos.destroy', $promo) }}" method="POST" data-confirm="Hapus promo ini? Promo yang sudah dipakai tidak dapat dihapus." data-confirm-title="Hapus Promo" data-confirm-variant="danger" data-confirm-button="Ya, Hapus">@csrf @method('DELETE')<button class="promo-btn danger" type="submit" title="Hapus"><i class="fa-solid fa-trash"></i></button></form>
                                     </div>
                                 </td>
                             </tr>

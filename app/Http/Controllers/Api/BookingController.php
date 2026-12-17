@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Models\Booking;
 use App\Models\BookingExtension;
+use App\Models\BookingRescheduleRequest;
 use App\Models\Lapangan;
 use App\Models\Payment;
 use App\Models\Promo;
@@ -25,7 +26,7 @@ class BookingController extends BaseApiController
     {
         $user = $this->currentUser($request);
 
-        $query = Booking::with(['lapangan.venue', 'payment', 'payments', 'extensions.payment', 'openMatch'])
+        $query = Booking::with(['lapangan.venue', 'payment', 'payments', 'extensions.payment', 'rescheduleRequests' => fn ($q) => $q->latest(), 'openMatch'])
             ->where('user_id', $user->id);
 
         $scope = (string) $request->query('scope', 'all');
@@ -70,9 +71,182 @@ class BookingController extends BaseApiController
     {
         $this->authorizeOwner($request, $booking);
 
+        $booking->load(['rescheduleRequests' => fn ($q) => $q->latest()]);
+
         return $this->ok([
             'booking' => $this->bookingPayload($booking, true),
         ]);
+    }
+
+    /**
+     * Mengajukan reschedule booking yang sudah Lunas (butuh persetujuan admin venue).
+     */
+    public function reschedule(Request $request, Booking $booking)
+    {
+        $user = $this->currentUser($request);
+        $this->authorizeOwner($request, $booking);
+
+        $booking->loadMissing(['lapangan.venue.owner', 'slots', 'payment']);
+
+        if (! $booking->is_paid || strtolower((string) $booking->effective_status) !== 'lunas') {
+            throw ValidationException::withMessages([
+                'booking' => 'Reschedule hanya bisa diajukan untuk booking yang sudah Lunas.',
+            ]);
+        }
+
+        $bookingStart = Carbon::parse($booking->booking_date?->toDateString().' '.substr((string) $booking->start_time, 0, 5));
+        if (now()->greaterThanOrEqualTo($bookingStart)) {
+            throw ValidationException::withMessages([
+                'booking' => 'Booking yang sudah dimulai atau sudah lewat tidak dapat di-reschedule.',
+            ]);
+        }
+
+        $hasPending = BookingRescheduleRequest::where('booking_id', $booking->id)
+            ->where('status', 'Menunggu')
+            ->exists();
+        if ($hasPending) {
+            throw ValidationException::withMessages([
+                'booking' => 'Masih ada pengajuan reschedule yang menunggu persetujuan admin venue.',
+            ]);
+        }
+
+        $data = $request->validate([
+            'requested_date' => ['required', 'date', 'after_or_equal:today'],
+            'requested_start_time' => ['required', 'date_format:H:i'],
+            'requested_end_time' => ['required', 'date_format:H:i'],
+            'note' => ['nullable', 'string', 'max:1000'],
+        ], [
+            'requested_date.after_or_equal' => 'Tanggal reschedule tidak boleh tanggal yang sudah lewat.',
+        ]);
+
+        $startTs = strtotime($data['requested_start_time']);
+        $endTs = strtotime($data['requested_end_time']);
+        if ($endTs <= $startTs) {
+            throw ValidationException::withMessages([
+                'requested_end_time' => 'Jam selesai harus lebih akhir dari jam mulai.',
+            ]);
+        }
+
+        $expectedSeconds = max(1, (int) $booking->hours) * 3600;
+        if (($endTs - $startTs) !== $expectedSeconds) {
+            throw ValidationException::withMessages([
+                'requested_end_time' => 'Durasi reschedule harus sama dengan durasi booking awal ('.max(1, (int) $booking->hours).' jam).',
+            ]);
+        }
+
+        $newDate = $data['requested_date'];
+        if ($newDate === today()->toDateString() && $startTs <= strtotime(now()->format('H:i'))) {
+            throw ValidationException::withMessages([
+                'requested_start_time' => 'Untuk tanggal hari ini, jam mulai harus masih akan datang.',
+            ]);
+        }
+
+        $lapangan = $booking->lapangan;
+        $pricing = app(\App\Services\CourtPricingService::class);
+        if (! $pricing->isOperatingDay($lapangan?->venue, $newDate)) {
+            throw ValidationException::withMessages([
+                'requested_date' => 'Venue tidak beroperasi pada tanggal tersebut.',
+            ]);
+        }
+        if (! $pricing->withinOperatingHours($lapangan?->venue, $data['requested_start_time'], max(1, (int) $booking->hours))) {
+            throw ValidationException::withMessages([
+                'requested_start_time' => 'Jam reschedule berada di luar jam operasional venue.',
+            ]);
+        }
+
+        $slotItems = [];
+        $cursor = $startTs;
+        for ($i = 0; $i < max(1, (int) $booking->hours); $i++) {
+            $slotItems[] = [
+                'start_time' => date('H:i', $cursor + ($i * 3600)),
+                'end_time' => date('H:i', $cursor + (($i + 1) * 3600)),
+            ];
+        }
+
+        $conflict = $this->bookingSlotsConflict((int) $booking->lapangan_id, $newDate, $slotItems, (int) $booking->id);
+        if ($conflict) {
+            throw ValidationException::withMessages([
+                'requested_date' => $conflict,
+            ]);
+        }
+
+        $reschedule = BookingRescheduleRequest::create([
+            'booking_id' => $booking->id,
+            'user_id' => $user->id,
+            'requested_date' => $newDate,
+            'requested_start_time' => $data['requested_start_time'],
+            'requested_end_time' => $data['requested_end_time'],
+            'note' => $data['note'] ?? null,
+            'status' => 'Menunggu',
+        ]);
+
+        $venueOwner = $lapangan?->venue?->owner ?? User::find($lapangan?->owner_admin_id ?? 0);
+        if ($venueOwner && (int) $venueOwner->id !== (int) $user->id) {
+            try {
+                $venueOwner->notify(new ArenaUserNotification(
+                    'Pengajuan Reschedule Booking',
+                    'User '.($user->name ?? 'User').' mengajukan reschedule booking #'.$booking->id.' ('.($lapangan?->nama ?? 'Lapangan').') ke '.Carbon::parse($newDate)->format('d M Y').' '.$data['requested_start_time'].'-'.$data['requested_end_time'].'.',
+                    route('admin.bookings', [], false),
+                    'booking',
+                    false,
+                    ['reference_id' => (string) $reschedule->id, 'booking_id' => (string) $booking->id, 'action' => 'reschedule_requested_admin']
+                ));
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
+        return $this->ok([
+            'reschedule' => [
+                'id' => (int) $reschedule->id,
+                'booking_id' => (int) $reschedule->booking_id,
+                'requested_date' => $reschedule->requested_date?->toDateString(),
+                'requested_start_time' => substr((string) $reschedule->requested_start_time, 0, 5),
+                'requested_end_time' => substr((string) $reschedule->requested_end_time, 0, 5),
+                'note' => $reschedule->note,
+                'status' => $reschedule->status,
+                'created_at' => $reschedule->created_at?->toIso8601String(),
+            ],
+        ], 'Pengajuan reschedule berhasil dikirim. Menunggu persetujuan admin venue.', 201);
+    }
+
+    private function bookingSlotsConflict(int $lapanganId, string $date, array $slotItems, int $excludeBookingId): ?string
+    {
+        $venueId = (int) (\App\Models\Lapangan::whereKey($lapanganId)->value('venue_id') ?? 0);
+
+        foreach ($slotItems as $slot) {
+            $start = $slot['start_time'];
+            $end = $slot['end_time'];
+            $conflict = Booking::where('lapangan_id', $lapanganId)
+                ->whereDate('booking_date', $date)
+                ->where('id', '!=', $excludeBookingId)
+                ->whereNotIn('status', ['Dibatalkan'])
+                ->where(function ($q) use ($start, $end) {
+                    $q->where('start_time', '<', $end)->where('end_time', '>', $start);
+                })
+                ->exists();
+
+            if ($conflict) {
+                return 'Slot '.$start.'-'.$end.' sudah dibooking pada tanggal tersebut.';
+            }
+
+            if ($venueId > 0) {
+                $venueConflict = Booking::whereDate('booking_date', $date)
+                    ->where('id', '!=', $excludeBookingId)
+                    ->whereNotIn('status', ['Dibatalkan'])
+                    ->whereHas('lapangan', fn ($q) => $q->where('venue_id', $venueId))
+                    ->where(function ($q) use ($start, $end) {
+                        $q->where('start_time', '<', $end)->where('end_time', '>', $start);
+                    })
+                    ->exists();
+
+                if ($venueConflict) {
+                    return 'Slot '.$start.'-'.$end.' sudah dibooking pada tanggal tersebut.';
+                }
+            }
+        }
+
+        return null;
     }
 
     public function store(Request $request)
@@ -455,7 +629,7 @@ class BookingController extends BaseApiController
 
             if ($alreadyPaid || $locked->is_paid || ! in_array($effectiveStatus, ['Menunggu'], true) || now()->greaterThanOrEqualTo($bookingStart)) {
                 throw ValidationException::withMessages([
-                    'booking' => 'Booking ini tidak bisa dibatalkan. Pembayaran yang sudah masuk tidak dapat refund.',
+                    'booking' => 'Booking ini tidak bisa dibatalkan. Booking yang sudah dibayar tidak dapat dibatalkan.',
                 ]);
             }
 

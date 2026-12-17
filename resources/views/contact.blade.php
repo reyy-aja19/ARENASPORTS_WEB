@@ -45,7 +45,6 @@
 
             <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
                 <button type="submit" style="border:0;border-radius:10px;padding:13px 20px;background:#158a57;color:#fff;font-weight:800;font-size:14px;cursor:pointer;">Kirim Pesan</button>
-                <span style="font-size:12px;color:#7b8a83;">Dilindungi Cloudflare Turnstile.</span>
             </div>
         </form>
     </div>

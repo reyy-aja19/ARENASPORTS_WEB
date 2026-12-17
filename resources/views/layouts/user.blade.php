@@ -73,12 +73,6 @@
             {{ __('Open Match & Event') }}
         </a>
 
-        @unless($user ?? false)
-            <a href="{{ route('welcome') }}#tentang">
-                {{ __('Tentang') }}
-            </a>
-        @endunless
-
         @if($user ?? false)
 
             <a class="{{ request()->routeIs('user.bookings*') ? 'active' : '' }}"
@@ -168,7 +162,7 @@
                             </button>
                         </form>
                         <form method="POST" action="{{ route('user.notifications.clear') }}"
-                              onsubmit="return confirm('{{ __('Hapus seluruh notifikasi akun ini? Tindakan ini tidak dapat dibatalkan.') }}');">
+                              data-confirm="{{ __('Hapus seluruh notifikasi akun ini? Tindakan ini tidak dapat dibatalkan.') }}" data-confirm-title="Hapus Semua Notifikasi" data-confirm-variant="danger" data-confirm-button="Ya, Hapus Semua">
                             @csrf
                             @method('DELETE')
                             <button class="u-notif-all" type="submit" style="color:#b42318;" {{ $user->notifications()->exists() ? '' : 'disabled' }}>
@@ -530,6 +524,7 @@
                     img.alt = card.title || 'Gambar';
                     img.loading = 'lazy';
                     img.className = 'u-chat-card-img';
+                    img.onerror = function () { this.remove(); };
                     a.appendChild(img);
                 }
                 const meta = document.createElement('div');
@@ -695,6 +690,7 @@
 
 @stack('scripts')
 
+@include('layouts.partials.confirm-modal')
 @include('layouts.partials.logout-confirm-modal')
 <script src="{{ asset('nav-scroll.js') }}"></script>
 

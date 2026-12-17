@@ -4,6 +4,40 @@
 ])
 
 @section('content')
+<style>
+    .adm-rs{margin-top:10px;border:1px solid #fde68a;border-radius:14px;background:#fffdf5;overflow:hidden;min-width:280px;max-width:420px}
+    .adm-rs-head{display:flex;align-items:center;gap:9px;padding:10px 13px;background:linear-gradient(135deg,#fffbeb,#fef3c7);border-bottom:1px solid #fde68a}
+    .adm-rs-ic{width:32px;height:32px;display:grid;place-items:center;border-radius:9px;background:#f59e0b;color:#fff;font-size:13px;flex:0 0 auto}
+    .adm-rs-head strong{display:block;font-size:12px;color:#78350f;font-weight:800}
+    .adm-rs-head small{display:block;font-size:10.5px;color:#a16207}
+    .adm-rs-badge{margin-left:auto;padding:3px 9px;border-radius:999px;background:#fef3c7;border:1px solid #fcd34d;color:#92400e;font-size:9.5px;font-weight:800;text-transform:uppercase;letter-spacing:.04em}
+    .adm-rs-body{padding:12px 13px}
+    .adm-rs-flow{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;margin-bottom:10px}
+    .adm-rs-box{padding:8px 10px;border-radius:10px;background:#fff;border:1px solid #e7e5d8}
+    .adm-rs-box span{display:block;font-size:9.5px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:#8a8a6a;margin-bottom:3px}
+    .adm-rs-box strong{display:block;font-size:11.5px;color:#3f3f2a;line-height:1.45}
+    .adm-rs-box.new{background:#f0fdf4;border-color:#bbf7d0}
+    .adm-rs-box.new span{color:#166534}
+    .adm-rs-box.new strong{color:#14532d}
+    .adm-rs-arrow{color:#d97706;font-size:11px}
+    .adm-rs-note{padding:8px 10px;border-radius:9px;background:#fff;border:1px solid #ece9d8;font-size:11px;color:#57534e;line-height:1.55;margin-bottom:10px}
+    .adm-rs-note b{color:#3f3f2a}
+    .adm-rs-reject{margin-top:8px}
+    .adm-rs-reject textarea{width:100%;min-height:54px;padding:8px 10px;border:1px solid #e5dcc2;border-radius:9px;font-size:11px;font-family:inherit;resize:vertical;background:#fff;color:#3f3f2a;outline:none}
+    .adm-rs-reject textarea:focus{border-color:#f59e0b;box-shadow:0 0 0 3px rgba(245,158,11,.12)}
+    .adm-rs-actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:9px}
+    .adm-rs-actions .btn-ui{padding:7px 12px;font-size:11.5px;border-radius:9px}
+    .adm-rs-history{margin-top:8px}
+    .adm-rs-history summary{cursor:pointer;font-weight:800;font-size:11.5px;color:#166534;padding:8px 11px;border-radius:10px;background:#f0fdf4;border:1px solid #d7efe0;list-style:none;display:flex;align-items:center;gap:7px}
+    .adm-rs-history summary::-webkit-details-marker{display:none}
+    .adm-rs-history summary::after{content:"\f078";font-family:"Font Awesome 6 Free";font-weight:900;margin-left:auto;font-size:9px;transition:transform .18s ease}
+    .adm-rs-history[open] summary::after{transform:rotate(180deg)}
+    .adm-rs-hist-item{padding:9px 11px;margin-top:6px;border-radius:10px;background:#fbfdfc;border:1px solid #e6efea;font-size:11px;color:#475569;line-height:1.55}
+    .adm-rs-hist-item strong{display:block;font-size:11.5px;color:#334155}
+    .adm-rs-hist-item .tag{display:inline-block;margin-left:6px;padding:2px 7px;border-radius:999px;font-size:9px;font-weight:800;text-transform:uppercase}
+    .adm-rs-hist-item .tag.ok{background:#dcfce7;color:#166534}
+    .adm-rs-hist-item .tag.no{background:#fee2e2;color:#991b1b}
+</style>
 
 @if(session('success'))
     <div class="surface" style="padding:14px 18px;margin-bottom:16px;color:#166534;background:#dcfce7;border-radius:10px;">
@@ -82,7 +116,8 @@
             <input class="input-ui"
                    type="date"
                    name="booking_date"
-                   value="{{ old('booking_date', date('Y-m-d', strtotime('+1 day'))) }}"
+                   min="{{ now()->toDateString() }}"
+                   value="{{ old('booking_date', now()->toDateString()) }}"
                    required>
         </div>
 
@@ -215,7 +250,7 @@
                                 $bookingIsPaid = in_array($bookingPaymentStatus, ['lunas', 'settlement', 'capture', 'success', 'paid'], true);
                             @endphp
                             @if($bookingIsCash && $bookingPayment && !$bookingIsPaid && !in_array($bookingPaymentStatus, ['gagal', 'failed', 'deny', 'cancel', 'expire', 'expired'], true))
-                                <form method="POST" action="{{ route('admin.payments.verify', $bookingPayment) }}" onsubmit="return confirm('Pastikan uang tunai sudah diterima. Lanjutkan konfirmasi?')">
+                                <form method="POST" action="{{ route('admin.payments.verify', $bookingPayment) }}" data-confirm="Pastikan uang tunai sudah diterima. Lanjutkan konfirmasi pembayaran ini?" data-confirm-title="Konfirmasi Pembayaran Cash" data-confirm-variant="success" data-confirm-button="Ya, Konfirmasi">
                                     @csrf
                                     <button class="btn-ui btn-green" type="submit">Konfirmasi Cash</button>
                                 </form>
@@ -226,7 +261,7 @@
                             {{-- HAPUS BOOKING --}}
                             <form method="POST"
                                   action="{{ route('admin.bookings.delete', $booking) }}"
-                                  onsubmit="return confirm('Yakin ingin menghapus booking ini?')">
+                                  data-confirm="Yakin ingin menghapus booking ini? Data booking dan pembayaran terkait akan dihapus." data-confirm-title="Hapus Booking" data-confirm-variant="danger" data-confirm-button="Ya, Hapus">
 
                                 @csrf
                                 @method('DELETE')
@@ -248,6 +283,67 @@
                             @endif
 
                         </div>
+
+                        @php
+                            $pendingReschedule = $booking->rescheduleRequests->first(fn ($r) => $r->status === 'Menunggu');
+                        @endphp
+                        @if($pendingReschedule)
+                            <div class="adm-rs">
+                                <div class="adm-rs-head">
+                                    <span class="adm-rs-ic"><i class="fa-solid fa-calendar-rotate"></i></span>
+                                    <div>
+                                        <strong>Pengajuan Reschedule</strong>
+                                        <small>Diajukan {{ $pendingReschedule->created_at?->format('d M Y, H:i') ?? '-' }}</small>
+                                    </div>
+                                    <span class="adm-rs-badge">Menunggu</span>
+                                </div>
+                                <div class="adm-rs-body">
+                                    <div class="adm-rs-flow">
+                                        <div class="adm-rs-box">
+                                            <span>Jadwal sekarang</span>
+                                            <strong>{{ $booking->booking_date?->format('d M Y') }}<br>{{ substr((string) $booking->start_time, 0, 5) }}-{{ substr((string) $booking->end_time, 0, 5) }}</strong>
+                                        </div>
+                                        <i class="fa-solid fa-arrow-right adm-rs-arrow"></i>
+                                        <div class="adm-rs-box new">
+                                            <span>Diajukan ke</span>
+                                            <strong>{{ $pendingReschedule->requested_date?->format('d M Y') }}<br>{{ substr((string) $pendingReschedule->requested_start_time, 0, 5) }}-{{ substr((string) $pendingReschedule->requested_end_time, 0, 5) }}</strong>
+                                        </div>
+                                    </div>
+                                    @if($pendingReschedule->note)
+                                        <div class="adm-rs-note"><b>Catatan user:</b> {{ $pendingReschedule->note }}</div>
+                                    @endif
+                                    <form method="POST" action="{{ route('admin.booking-reschedules.approve', $pendingReschedule) }}" data-confirm="Setujui reschedule dan pindahkan jadwal booking ke jadwal baru yang diajukan?" data-confirm-title="Setujui Reschedule" data-confirm-variant="success" data-confirm-button="Ya, Setujui">
+                                        @csrf
+                                        <button class="btn-ui btn-green" type="submit" style="width:100%;justify-content:center"><i class="fa-solid fa-check" style="margin-right:5px"></i> Setujui Reschedule</button>
+                                    </form>
+                                    <form method="POST" action="{{ route('admin.booking-reschedules.reject', $pendingReschedule) }}" class="adm-rs-reject" data-confirm="Tolak pengajuan reschedule ini? Jadwal booking akan tetap pada jadwal semula." data-confirm-title="Tolak Reschedule" data-confirm-variant="danger" data-confirm-button="Ya, Tolak">
+                                        @csrf
+                                        <textarea name="admin_note" maxlength="1000" placeholder="Alasan penolakan (opsional)">Slot baru tidak tersedia atau tidak dapat disetujui.</textarea>
+                                        <div class="adm-rs-actions">
+                                            <button class="btn-ui btn-red" type="submit"><i class="fa-solid fa-xmark" style="margin-right:5px"></i> Tolak</button>
+                                        </div>
+                                    </form>
+                                </div>
+                            </div>
+                        @endif
+
+                        @if($booking->rescheduleRequests->whereIn('status', ['Disetujui', 'Ditolak'])->isNotEmpty())
+                            <details class="adm-rs-history">
+                                <summary><i class="fa-solid fa-clock-rotate-left"></i> Riwayat Reschedule ({{ $booking->rescheduleRequests->whereIn('status', ['Disetujui', 'Ditolak'])->count() }})</summary>
+                                <div>
+                                    @foreach($booking->rescheduleRequests->whereIn('status', ['Disetujui', 'Ditolak']) as $req)
+                                        <div class="adm-rs-hist-item">
+                                            <strong>
+                                                {{ $req->requested_date?->format('d M Y') }} {{ substr((string) $req->requested_start_time, 0, 5) }}-{{ substr((string) $req->requested_end_time, 0, 5) }}
+                                                <span class="tag {{ $req->status === 'Disetujui' ? 'ok' : 'no' }}">{{ $req->status }}</span>
+                                            </strong>
+                                            @if($req->note)Catatan user: {{ $req->note }}<br>@endif
+                                            @if($req->admin_note)Balasan admin: {{ $req->admin_note }}@endif
+                                        </div>
+                                    @endforeach
+                                </div>
+                            </details>
+                        @endif
                     </td>
                 </tr>
 
@@ -537,7 +633,19 @@
             }
             form.addEventListener('submit', function (e) {
                 if (submitBtn && submitBtn.disabled) { e.preventDefault(); return; }
-                if (!confirm('Proses perpanjangan booking ini?')) e.preventDefault();
+                if (form.dataset.asConfirmed === '1') { delete form.dataset.asConfirmed; return; }
+                e.preventDefault();
+                window.asConfirm({
+                    title: 'Proses Perpanjangan',
+                    message: 'Proses perpanjangan booking ini? Jadwal booking akan diperpanjang sesuai durasi yang dipilih.',
+                    variant: 'success',
+                    confirmText: 'Ya, Proses'
+                }).then(function (ok) {
+                    if (!ok) return;
+                    form.dataset.asConfirmed = '1';
+                    if (typeof form.requestSubmit === 'function') form.requestSubmit(submitBtn || undefined);
+                    else form.submit();
+                });
             });
             select?.addEventListener('change', render);
             load();

@@ -44,7 +44,7 @@
                 <i class="fa-solid fa-check-double"></i> Tandai semua dibaca
             </button>
         </form>
-        <form method="POST" action="{{ route('admin.notifications.clear') }}" onsubmit="return confirm('Hapus semua notifikasi? Tindakan ini tidak dapat dibatalkan.');">
+        <form method="POST" action="{{ route('admin.notifications.clear') }}" data-confirm="Hapus semua notifikasi? Tindakan ini tidak dapat dibatalkan." data-confirm-title="Hapus Semua Notifikasi" data-confirm-variant="danger" data-confirm-button="Ya, Hapus Semua">
             @csrf
             @method('DELETE')
             <button class="an-btn danger" type="submit" {{ $adminUser->notifications()->exists() ? '' : 'disabled' }}>
@@ -84,7 +84,7 @@
                         <button class="an-btn" type="submit"><i class="fa-regular fa-folder-open"></i> Buka</button>
                     </form>
                 @endif
-                <form method="POST" action="{{ route('admin.notifications.delete', $notification->id) }}" onsubmit="return confirm('Hapus notifikasi ini?');">
+                <form method="POST" action="{{ route('admin.notifications.delete', $notification->id) }}" data-confirm="Hapus notifikasi ini?" data-confirm-title="Hapus Notifikasi" data-confirm-variant="danger" data-confirm-button="Ya, Hapus">
                     @csrf
                     @method('DELETE')
                     <button class="an-btn danger" type="submit"><i class="fa-regular fa-trash-can"></i> Hapus</button>

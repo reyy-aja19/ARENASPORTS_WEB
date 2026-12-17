@@ -1,4 +1,4 @@
-@extends('layouts.admin',['title'=>'Saldo Venue','heading'=>'Saldo & Penarikan'])
+@extends('layouts.admin',['title'=>'Penarikan Saldo','heading'=>'Penarikan Saldo'])
 @section('content')
 <style>
     .venue-save-button {
@@ -230,10 +230,42 @@
         display: none;
     }
 
+    /* === WITHDRAWAL FORM === */
+    .wd-panel-head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;margin-bottom:16px}
+    .wd-panel-sub{margin:4px 0 0;font-size:12.5px;color:#64748b;line-height:1.55}
+    .wd-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:18px}
+    .wd-summary-item{padding:11px 13px;border-radius:12px;background:#f8fbf9;border:1px solid #e4efe8}
+    .wd-summary-item span{display:block;font-size:11px;font-weight:700;color:#718078;letter-spacing:.02em}
+    .wd-summary-item strong{display:block;margin-top:3px;font-size:14px;color:#143c2a;font-weight:800}
+    .wd-summary-item.available strong{color:#15803d}
+    .wd-form-wrap .marketplace-form-grid{align-items:start}
+    .wd-form-wrap label{display:grid;gap:7px;font-size:12.5px;font-weight:700;color:#46594e}
+    .wd-form-wrap input,
+    .wd-form-wrap select{width:100%;min-height:46px;padding:11px 13px;border:1px solid #dce8df;border-radius:12px;font:inherit;font-size:14px;color:#173c26;background:#fff;transition:border-color .18s ease,box-shadow .18s ease}
+    .wd-form-wrap input:focus,
+    .wd-form-wrap select:focus{outline:none;border-color:#16a34a;box-shadow:0 0 0 3px rgba(22,163,74,.14)}
+    .wd-form-wrap input.is-invalid{border-color:#dc2626;box-shadow:0 0 0 3px rgba(220,38,38,.12)}
+    .wd-form-wrap .marketplace-form-grid .bank-picker-input{min-height:0;padding:12px 0!important;border:0!important;border-radius:0!important;box-shadow:none!important}
+    .wd-help{font-size:11.5px;font-weight:500;color:#718078;line-height:1.5}
+    .wd-amount-box{display:flex;align-items:center;gap:8px;min-height:46px;padding:0 13px;border:1px solid #dce8df;border-radius:12px;background:#fff;transition:border-color .18s ease,box-shadow .18s ease}
+    .wd-amount-box:focus-within{border-color:#16a34a;box-shadow:0 0 0 3px rgba(22,163,74,.14)}
+    .wd-amount-box.is-invalid{border-color:#dc2626;box-shadow:0 0 0 3px rgba(220,38,38,.12)}
+    .wd-amount-box .prefix{font-weight:800;color:#0f7a3c;font-size:14px}
+    .wd-amount-box input{flex:1;min-width:0;min-height:0;border:0!important;border-radius:0!important;box-shadow:none!important;padding:12px 0!important;font-weight:800;font-size:16px;letter-spacing:.01em}
+    .wd-quick{display:flex;gap:6px;flex-wrap:wrap;margin-top:2px}
+    .wd-quick button{border:1px solid #cfe5d8;background:#f4fbf7;color:#146c3c;border-radius:999px;padding:5px 11px;font:inherit;font-size:11.5px;font-weight:700;cursor:pointer;transition:background .15s ease,border-color .15s ease}
+    .wd-quick button:hover{background:#e7f7ee;border-color:#a8d6bb}
+    .wd-submit-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-top:4px}
+    .wd-submit-row .venue-save-button[disabled]{opacity:.55;cursor:not-allowed;transform:none;box-shadow:none}
+    .wd-submit-note{font-size:12px;color:#718078;line-height:1.5;flex:1;min-width:160px}
+    @media (max-width: 900px) {
+        .wd-summary { grid-template-columns: 1fr; }
+    }
     @media (max-width: 640px) {
         .venue-save-button {
             width: 100%;
         }
+        .wd-submit-row { align-items: stretch; }
     }
 </style>
 @if($venue)
@@ -254,18 +286,39 @@
 
 
 <div class="panel-card" style="margin-bottom:22px;overflow:visible;position:relative;z-index:2">
-    <div class="panel-title">Ajukan Penarikan</div>
-    <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px;font-size:13px;color:#475569">
-        <span>Saldo tersedia: <strong style="color:#15803d">Rp {{ number_format($balance,0,',','.') }}</strong></span>
-        <span>Dalam proses: <strong>Rp {{ number_format($pendingWithdrawals,0,',','.') }}</strong></span>
-        <span>Sudah dibayar: <strong>Rp {{ number_format($paidWithdrawals,0,',','.') }}</strong></span>
+    <div class="wd-panel-head">
+        <div>
+            <div class="panel-title" style="margin-bottom:0">Ajukan Penarikan Saldo</div>
+            <p class="wd-panel-sub">Tarik pendapatan venue yang sudah lunas ke rekening bank atau e-wallet milikmu. Permintaan akan diverifikasi oleh Superadmin.</p>
+        </div>
     </div>
-    <form method="POST" action="{{ route('admin.venue-finance.withdraw') }}" class="marketplace-form-grid">
+
+    @if ($errors->any())
+        <div class="venue-alert venue-alert-error">{{ $errors->first() }}</div>
+    @endif
+
+    <div class="wd-summary">
+        <div class="wd-summary-item available"><span>SALDO TERSEDIA</span><strong>Rp {{ number_format($balance,0,',','.') }}</strong></div>
+        <div class="wd-summary-item"><span>DALAM PROSES</span><strong>Rp {{ number_format($pendingWithdrawals,0,',','.') }}</strong></div>
+        <div class="wd-summary-item"><span>SUDAH DIBAYAR</span><strong>Rp {{ number_format($paidWithdrawals,0,',','.') }}</strong></div>
+    </div>
+
+    <form method="POST" action="{{ route('admin.venue-finance.withdraw') }}" class="marketplace-form-grid wd-form-wrap" id="withdrawForm">
         @csrf
         <input type="hidden" name="venue_id" value="{{ $venue->id }}">
-        <label>Jumlah penarikan (Rp)
-            <input type="number" name="amount" min="10000" max="{{ $balance }}" value="{{ old('amount') }}" required>
-            <small style="color:#64748b">Minimal Rp 10.000, maksimal sesuai saldo tersedia.</small>
+        <label for="wdAmountDisplay">Jumlah Penarikan (Rp)
+            <div class="wd-amount-box" id="wdAmountBox">
+                <span class="prefix">Rp</span>
+                <input type="text" id="wdAmountDisplay" inputmode="numeric" autocomplete="off" placeholder="0" value="{{ old('amount') ? number_format((int) old('amount'),0,',','.') : '' }}" aria-describedby="wdAmountHelp">
+                <input type="hidden" name="amount" id="wdAmount" value="{{ old('amount') }}">
+            </div>
+            <div class="wd-quick">
+                <button type="button" data-amount-fill="{{ $balance }}">Tarik semua (Rp {{ number_format($balance,0,',','.') }})</button>
+                <button type="button" data-amount-fill="10000">Rp 10.000</button>
+                <button type="button" data-amount-fill="50000">Rp 50.000</button>
+                <button type="button" data-amount-fill="100000">Rp 100.000</button>
+            </div>
+            <small class="wd-help" id="wdAmountHelp">Minimal Rp 10.000 dan maksimal Rp {{ number_format($balance,0,',','.') }} (sesuai saldo tersedia).</small>
         </label>
         <div class="bank-field">
             <label for="bank_name">Bank / E-Wallet</label>
@@ -320,14 +373,20 @@
             </div>
             <small style="color:#64748b">Pilih dari daftar atau ketik manual jika tidak ada.</small>
         </div>
-        <label>Nomor Rekening / Akun
-            <input name="account_number" value="{{ old('account_number', $latestWithdrawal?->account_number) }}" placeholder="Masukkan nomor rekening atau akun e-wallet" required>
+        <label for="wdAccountNumber">Nomor Rekening / Nomor Akun
+            <input name="account_number" id="wdAccountNumber" inputmode="numeric" pattern="[0-9]{6,20}" maxlength="20" value="{{ old('account_number', $latestWithdrawal?->account_number) }}" placeholder="Contoh: 1234567890" autocomplete="off" required>
+            <small class="wd-help">Hanya angka, 6-20 digit. Untuk e-wallet, isi nomor HP yang terdaftar di akun.</small>
         </label>
-        <label>Nama Pemilik Rekening / Akun
-            <input name="account_holder" value="{{ old('account_holder', $latestWithdrawal?->account_holder) }}" placeholder="Sesuai nama di rekening/e-wallet" required>
+        <label for="wdAccountHolder">Nama Pemilik Rekening / Akun
+            <input name="account_holder" id="wdAccountHolder" value="{{ old('account_holder', $latestWithdrawal?->account_holder) }}" placeholder="Sesuai nama pada rekening atau akun e-wallet" autocomplete="off" required>
+            <small class="wd-help">Pastikan nama sama dengan data di bank/e-wallet agar transfer tidak gagal.</small>
         </label>
-        <div style="display:flex;align-items:flex-end">
-            <button class="btn-ui btn-green" type="submit" {{ $balance < 10000 ? 'disabled' : '' }}>Kirim Permintaan Penarikan</button>
+        <div class="wd-submit-row" style="grid-column:1/-1">
+            <button class="venue-save-button" type="submit" id="wdSubmitBtn" {{ $balance < 10000 ? 'disabled' : '' }}>
+                <i class="fa-solid fa-money-bill-transfer"></i>
+                Kirim Permintaan Penarikan
+            </button>
+            <span class="wd-submit-note">Data rekening terakhir akan diisi otomatis untuk memudahkan pengajuan berikutnya. Kamu tetap bisa menggantinya.</span>
         </div>
     </form>
     @if($balance < 10000)
@@ -375,7 +434,7 @@
             </tbody>
         </table>
     </div>
-    @if($incomeHistory->hasPages())<div style="margin-top:16px">{{ $incomeHistory->links() }}</div>@endif
+    @if($incomeHistory->hasPages())<div style="margin-top:16px">{{ $incomeHistory->links('vendor.pagination.arenasports', ['itemLabel' => 'transaksi']) }}</div>@endif
 </div>
 
 <div class="panel-card">
@@ -400,6 +459,69 @@
 </div>
 
 <script>
+document.addEventListener('DOMContentLoaded', function () {
+    var form = document.getElementById('withdrawForm');
+    if (form) {
+        var display = document.getElementById('wdAmountDisplay');
+        var hidden = document.getElementById('wdAmount');
+        var box = document.getElementById('wdAmountBox');
+        var balance = {{ (int) $balance }};
+        var fmt = function (n) { return n ? new Intl.NumberFormat('id-ID').format(n) : ''; };
+        var digits = function (v) { return String(v || '').replace(/\D+/g, ''); };
+
+        function syncAmount(raw) {
+            var clean = digits(raw).replace(/^0+(?=\d)/, '');
+            hidden.value = clean;
+            display.value = fmt(clean ? Number(clean) : 0);
+            var invalid = clean !== '' && (Number(clean) < 10000 || Number(clean) > balance);
+            box.classList.toggle('is-invalid', invalid);
+        }
+
+        display.addEventListener('input', function () {
+            var raw = digits(display.value);
+            var pos = raw.length;
+            syncAmount(raw);
+            if (pos === 0) display.value = '';
+        });
+        display.addEventListener('blur', function () {
+            if (!digits(display.value)) { display.value = ''; hidden.value = ''; box.classList.remove('is-invalid'); }
+        });
+
+        document.querySelectorAll('[data-amount-fill]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                syncAmount(btn.getAttribute('data-amount-fill'));
+                display.focus();
+            });
+        });
+
+        var acc = document.getElementById('wdAccountNumber');
+        acc && acc.addEventListener('input', function () {
+            var val = digits(acc.value).slice(0, 20);
+            if (acc.value !== val) acc.value = val;
+        });
+
+        form.addEventListener('submit', function (e) {
+            var amt = digits(display.value);
+            var accVal = digits(acc ? acc.value : '');
+            if (!amt || Number(amt) < 10000 || Number(amt) > balance) {
+                e.preventDefault();
+                box.classList.add('is-invalid');
+                display.focus();
+                return;
+            }
+            if (accVal.length < 6 || accVal.length > 20) {
+                e.preventDefault();
+                acc.classList.add('is-invalid');
+                acc.focus();
+                return;
+            }
+            hidden.value = amt;
+        });
+
+        if (hidden.value) syncAmount(hidden.value);
+    }
+});
+
 document.addEventListener('DOMContentLoaded', function () {
     document.querySelectorAll('[data-bank-picker]').forEach(function (picker) {
         var input = picker.querySelector('.bank-picker-input');

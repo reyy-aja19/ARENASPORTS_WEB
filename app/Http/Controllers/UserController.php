@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Booking;
 use App\Models\BookingExtension;
+use App\Models\BookingRescheduleRequest;
 use App\Models\Lapangan;
 use App\Models\OpenMatch;
 use App\Models\OpenMatchMessage;
@@ -840,6 +841,7 @@ public function courtDetail(
             'payment',
             'user',
             'extensions.payment',
+            'rescheduleRequests' => fn ($q) => $q->latest(),
             'openMatch',
             'slots',
         ])
@@ -885,6 +887,29 @@ public function courtDetail(
             ? $allBookings->filter(fn (Booking $b) => $b->getAttribute('booking_category') === $filter)->values()
             : $allBookings;
 
+        $reviewedBookings = Review::where('user_id', $user->id)
+            ->where(function ($q) use ($allBookings) {
+                $q->whereIn('booking_id', $allBookings->pluck('id'))
+                  ->orWhereIn('lapangan_id', $allBookings->pluck('lapangan_id')->filter()->unique());
+            })
+            ->get();
+
+        // Petakan ke booking_id; fallback ke lapangan_id untuk data review lama (tanpa booking_id).
+        $reviewedByBooking = collect();
+        foreach ($reviewedBookings as $rev) {
+            if (!empty($rev->booking_id)) {
+                $reviewedByBooking->put((int) $rev->booking_id, $rev);
+            }
+        }
+        foreach ($allBookings as $b) {
+            if ($reviewedByBooking->has((int) $b->id)) continue;
+            $legacy = $reviewedBookings->first(fn ($r) => empty($r->booking_id) && (int) $r->lapangan_id === (int) $b->lapangan_id);
+            if ($legacy) {
+                $reviewedByBooking->put((int) $b->id, $legacy);
+            }
+        }
+        $reviewedBookings = $reviewedByBooking;
+
         $playtimeVouchers = Redemption::with('reward')
             ->where('user_id', $user->id)
             ->whereNull('used_at')
@@ -898,7 +923,111 @@ public function courtDetail(
             ->filter(fn ($r) => !$r->isExpired())
             ->values();
 
-        return view('user.bookings', compact('user', 'bookings', 'counts', 'filter', 'playtimeVouchers'));
+        return view('user.bookings', compact('user', 'bookings', 'counts', 'filter', 'playtimeVouchers', 'reviewedBookings'));
+    }
+
+    /**
+     * Mengajukan reschedule booking yang sudah Lunas (butuh persetujuan admin venue).
+     */
+    public function bookingRescheduleStore(Request $request, Booking $booking): RedirectResponse
+    {
+        $user = $this->currentUser($request);
+
+        abort_unless((int) $booking->user_id === (int) $user->id, 403);
+
+        $booking->loadMissing(['lapangan.venue', 'slots', 'payment']);
+
+        if (! $booking->is_paid || strtolower((string) $booking->effective_status) !== 'lunas') {
+            return back()->withInput()->with('error', 'Reschedule hanya bisa diajukan untuk booking yang sudah Lunas.');
+        }
+
+        $bookingStart = Carbon::parse($booking->booking_date?->toDateString() . ' ' . substr((string) $booking->start_time, 0, 5));
+        if (now()->greaterThanOrEqualTo($bookingStart)) {
+            return back()->withInput()->with('error', 'Booking yang sudah dimulai atau sudah lewat tidak dapat di-reschedule.');
+        }
+
+        $hasPending = BookingRescheduleRequest::where('booking_id', $booking->id)
+            ->where('status', 'Menunggu')
+            ->exists();
+        if ($hasPending) {
+            return back()->withInput()->with('error', 'Masih ada pengajuan reschedule yang menunggu persetujuan admin venue.');
+        }
+
+        $data = $request->validate([
+            'requested_date' => ['required', 'date', 'after_or_equal:today'],
+            'requested_start_time' => ['required', 'date_format:H:i'],
+            'requested_end_time' => ['required', 'date_format:H:i'],
+            'note' => ['nullable', 'string', 'max:1000'],
+        ], [
+            'requested_date.after_or_equal' => 'Tanggal reschedule tidak boleh tanggal yang sudah lewat.',
+        ]);
+
+        $startTs = strtotime($data['requested_start_time']);
+        $endTs = strtotime($data['requested_end_time']);
+        if ($endTs <= $startTs) {
+            return back()->withInput()->withErrors(['requested_end_time' => 'Jam selesai harus lebih akhir dari jam mulai.']);
+        }
+
+        $expectedSeconds = max(1, (int) $booking->hours) * 3600;
+        if (($endTs - $startTs) !== $expectedSeconds) {
+            return back()->withInput()->withErrors(['requested_end_time' => 'Durasi reschedule harus sama dengan durasi booking awal (' . max(1, (int) $booking->hours) . ' jam).']);
+        }
+
+        $newDate = $data['requested_date'];
+        if ($newDate === today()->toDateString() && $startTs <= strtotime(now()->format('H:i'))) {
+            return back()->withInput()->withErrors(['requested_start_time' => 'Untuk tanggal hari ini, jam mulai harus masih akan datang.']);
+        }
+
+        $lapangan = $booking->lapangan;
+        $pricing = app(\App\Services\CourtPricingService::class);
+        if (! $pricing->isOperatingDay($lapangan?->venue, $newDate)) {
+            return back()->withInput()->withErrors(['requested_date' => 'Venue tidak beroperasi pada tanggal tersebut.']);
+        }
+        if (! $pricing->withinOperatingHours($lapangan?->venue, $data['requested_start_time'], max(1, (int) $booking->hours))) {
+            return back()->withInput()->withErrors(['requested_start_time' => 'Jam reschedule berada di luar jam operasional venue.']);
+        }
+
+        $slotItems = [];
+        $cursor = $startTs;
+        for ($i = 0; $i < max(1, (int) $booking->hours); $i++) {
+            $slotItems[] = [
+                'start_time' => date('H:i', $cursor + ($i * 3600)),
+                'end_time' => date('H:i', $cursor + (($i + 1) * 3600)),
+            ];
+        }
+
+        $conflict = $this->bookingSlotsConflict((int) $booking->lapangan_id, $newDate, $slotItems, (int) $booking->id);
+        if ($conflict) {
+            return back()->withInput()->withErrors(['requested_date' => $conflict]);
+        }
+
+        $reschedule = BookingRescheduleRequest::create([
+            'booking_id' => $booking->id,
+            'user_id' => $user->id,
+            'requested_date' => $newDate,
+            'requested_start_time' => $data['requested_start_time'],
+            'requested_end_time' => $data['requested_end_time'],
+            'note' => $data['note'] ?? null,
+            'status' => 'Menunggu',
+        ]);
+
+        $venueOwner = $lapangan?->venue?->owner ?? User::find($lapangan?->owner_admin_id ?? 0);
+        if ($venueOwner && (int) $venueOwner->id !== (int) $user->id) {
+            try {
+                $venueOwner->notify(new ArenaUserNotification(
+                    'Pengajuan Reschedule Booking',
+                    'User ' . ($user->name ?? 'User') . ' mengajukan reschedule booking #' . $booking->id . ' (' . ($lapangan?->nama ?? 'Lapangan') . ') ke ' . Carbon::parse($newDate)->format('d M Y') . ' ' . $data['requested_start_time'] . '-' . $data['requested_end_time'] . '.',
+                    route('admin.bookings', [], false),
+                    'booking',
+                    false,
+                    ['reference_id' => (string) $reschedule->id, 'booking_id' => (string) $booking->id, 'action' => 'reschedule_requested_admin']
+                ));
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
+        return back()->with('success', 'Pengajuan reschedule berhasil dikirim. Menunggu persetujuan admin venue.');
     }
 
     /**
@@ -913,7 +1042,7 @@ public function courtDetail(
         $booking->load(['payment', 'openMatch', 'lapangan']);
 
         if (! in_array($booking->effective_status, ['Menunggu'], true) || $booking->is_paid) {
-            return back()->with('error', 'Booking ini tidak bisa dibatalkan. Pembayaran yang sudah masuk tidak dapat refund.');
+            return back()->with('error', 'Booking ini tidak bisa dibatalkan. Booking yang sudah dibayar tidak dapat dibatalkan.');
         }
 
         $bookingStart = \Carbon\Carbon::parse($booking->booking_date?->toDateString() . ' ' . substr((string) $booking->start_time, 0, 5));
@@ -936,7 +1065,7 @@ public function courtDetail(
 
             if ($alreadyPaid || ! in_array($locked->effective_status, ['Menunggu'], true)) {
                 throw \Illuminate\Validation\ValidationException::withMessages([
-                    'booking' => 'Booking sudah berubah status dan tidak dapat dibatalkan. Pembayaran tidak dapat refund.',
+                    'booking' => 'Booking sudah berubah status dan tidak dapat dibatalkan.',
                 ]);
             }
 
@@ -1854,7 +1983,7 @@ public function courtDetail(
             'cover_image' => $coverImage,
             'biaya_per_pemain' => $biayaPerPemain,
             'level' => $data['level'] ?? null,
-            'contact_phone' => $data['contact_phone'] ?? $user->phone,
+            'contact_phone' => trim((string) ($data['contact_phone'] ?? '')) ?: null,
             'status' => 'Open',
         ]);
 
@@ -2395,13 +2524,16 @@ public function courtDetail(
             'message' => ['required', 'string', 'max:1500'],
         ]);
 
-        $status = strtolower((string) $booking->status);
-        $paymentStatus = strtolower((string) ($booking->payment?->status ?? ''));
-        $isPaid = $booking->is_paid || in_array($paymentStatus, ['lunas', 'settlement', 'capture', 'success', 'selesai'], true) || $status === 'lunas';
-        $isValidStatus = in_array($status, ['lunas', 'selesai'], true);
-        $bookingEnd = \Carbon\Carbon::parse($booking->booking_date?->toDateString() . ' ' . substr((string) $booking->end_time, 0, 5));
+        $effectiveStatus = strtolower((string) $booking->effective_status);
+        $isPaid = (bool) $booking->is_paid;
+        $bookingEnd = $booking->booking_date
+            ? \Carbon\Carbon::parse($booking->booking_date->toDateString() . ' ' . substr((string) $booking->end_time, 0, 5))
+            : null;
 
-        if (! $isPaid || ! $isValidStatus || $bookingEnd->isFuture()) {
+        // Booking dianggap selesai jika status efektifnya "Selesai"/"Lunas"
+        // dan waktu bermain sudah berakhir. Ini menyamakan aturan dengan tab
+        // "Selesai" di halaman booking pengguna.
+        if (! $isPaid || ! $bookingEnd || $bookingEnd->isFuture() || ! in_array($effectiveStatus, ['selesai', 'lunas'], true)) {
             return back()->with('error', 'Review hanya bisa diberikan setelah pembayaran lunas dan waktu bermain selesai.');
         }
 

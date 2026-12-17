@@ -197,7 +197,7 @@ class MarketplaceController extends Controller
                 $query->operational();
             }
         ])->withMin(['lapangans as min_price' => function ($q) {
-            $q->operational();
+            $q->operational()->where('harga', '>', 0);
         }], 'harga')->withAvg(['lapangans as avg_price' => function ($q) {
             $q->operational();
         }], 'harga')->where('status', 'Aktif');
@@ -1703,8 +1703,16 @@ SVG;
             'venue_id' => 'required|integer',
             'amount' => 'required|integer|min:10000',
             'bank_name' => 'required|string|max:100',
-            'account_number' => 'required|string|max:80',
+            'account_number' => ['required', 'regex:/^[0-9]{6,20}$/'],
             'account_holder' => 'required|string|max:160'
+        ], [
+            'amount.required' => 'Jumlah penarikan wajib diisi.',
+            'amount.min' => 'Minimal penarikan Rp 10.000.',
+            'amount.integer' => 'Jumlah penarikan harus berupa angka bulat.',
+            'bank_name.required' => 'Pilih bank atau e-wallet tujuan.',
+            'account_number.required' => 'Nomor rekening/akun wajib diisi.',
+            'account_number.regex' => 'Nomor rekening/akun hanya boleh berisi angka (6-20 digit).',
+            'account_holder.required' => 'Nama pemilik rekening/akun wajib diisi.',
         ]);
 
         $venue = Venue::where('owner_admin_id', $user->id)->findOrFail($data['venue_id']);
@@ -1751,20 +1759,25 @@ SVG;
             403
         );
 
+        $baseQuery = VenueWithdrawal::query();
+
+        $summary = [
+            'menunggu' => (int) (clone $baseQuery)->where('status', 'Menunggu')->sum('amount'),
+            'diproses' => (int) (clone $baseQuery)->where('status', 'Diproses')->sum('amount'),
+            'dibayar' => (int) (clone $baseQuery)->where('status', 'Dibayar')->sum('amount'),
+            'count_menunggu' => (int) (clone $baseQuery)->where('status', 'Menunggu')->count(),
+        ];
+
         $withdrawals = VenueWithdrawal::with([
             'venue',
-            'user'
+            'user',
+            'processedBy'
         ])
             ->latest()
-            ->get();
+            ->paginate(15)
+            ->withQueryString();
 
         $adminUser = $this->user($request);
-        $summary = [
-            'menunggu' => (int) $withdrawals->where('status', 'Menunggu')->sum('amount'),
-            'diproses' => (int) $withdrawals->where('status', 'Diproses')->sum('amount'),
-            'dibayar' => (int) $withdrawals->where('status', 'Dibayar')->sum('amount'),
-            'count_menunggu' => $withdrawals->where('status', 'Menunggu')->count(),
-        ];
 
         return view(
             'admin.venue-withdrawals',
@@ -1788,6 +1801,10 @@ SVG;
             'action' => 'required|in:process,paid,reject',
             'admin_note' => 'nullable|string|max:1000'
         ]);
+
+        if ($data['action'] === 'reject' && trim((string) ($data['admin_note'] ?? '')) === '') {
+            return back()->withInput()->with('error', 'Catatan alasan wajib diisi saat menolak penarikan.');
+        }
 
         $status = [
             'process' => 'Diproses',

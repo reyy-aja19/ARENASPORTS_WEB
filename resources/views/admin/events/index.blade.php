@@ -112,7 +112,7 @@
                                 <a class="btn-ui btn-green" href="{{ route('admin.events.edit', $event) }}" style="padding:6px 12px; font-size:12px;">
                                     <i class="fa-solid fa-pen"></i> Edit
                                 </a>
-                                <form method="POST" action="{{ route('admin.events.destroy', $event) }}" onsubmit="return confirm('Apakah Anda yakin ingin menghapus event ini?')">
+                                <form method="POST" action="{{ route('admin.events.destroy', $event) }}" data-confirm="Apakah Anda yakin ingin menghapus event ini? Tindakan ini tidak dapat dibatalkan." data-confirm-title="Hapus Event" data-confirm-variant="danger" data-confirm-button="Ya, Hapus">
                                     @csrf
                                     @method('DELETE')
                                     <button class="btn-ui btn-red" type="submit" style="padding:6px 12px; font-size:12px;">

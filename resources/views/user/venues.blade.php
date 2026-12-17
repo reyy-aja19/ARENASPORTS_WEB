@@ -127,8 +127,8 @@
         .promo-carousel-track{position:relative;min-height:140px;background:#0f5132}
         .promo-slide{position:absolute;inset:0;display:block;text-decoration:none;color:#fff;opacity:0;pointer-events:none;transition:opacity .45s ease}
         .promo-slide.is-active{opacity:1;pointer-events:auto;z-index:2;position:relative}
-        .promo-slide-media{position:relative;min-height:140px}
-        .promo-slide-media img{width:100%;height:auto;max-height:380px;object-fit:contain;display:block;margin:0 auto;background:#0f5132}
+        .promo-slide-media{position:relative;min-height:140px;aspect-ratio:16/6;max-height:380px;overflow:hidden;background:#0f5132}
+        .promo-slide-media img{width:100%;height:100%;object-fit:cover;object-position:center;display:block;background:#0f5132}
         .promo-slide-overlay{position:absolute;inset:0;background:linear-gradient(90deg,rgba(6,40,26,.78) 0%,rgba(6,40,26,.45) 34%,rgba(6,40,26,.14) 72%,rgba(6,40,26,.06) 100%),linear-gradient(180deg,rgba(0,0,0,.05),rgba(0,0,0,.18))}
         .promo-slide-fallback{position:relative;min-height:220px;background:linear-gradient(135deg,#0b4f31 0%,#157a50 45%,#a7d96f 100%)}
         .promo-slide-fallback-orb{position:absolute;border-radius:50%;filter:blur(2px);opacity:.35;background:#fff}
@@ -150,8 +150,8 @@
         .promo-carousel-dots{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:8px;z-index:5}
         .promo-dot{width:8px;height:8px;border-radius:999px;border:0;background:rgba(255,255,255,.42);cursor:pointer;padding:0;transition:all .2s ease}
         .promo-dot.is-active{width:24px;background:#d8ff7a}
-        @media (max-width: 900px){.promo-slide-media img{max-height:300px}.promo-slide-content{max-width:85%;padding:20px}.promo-slide-fallback-inner{max-width:80%;padding:24px}}
-        @media (max-width: 640px){.promo-hero-head{flex-direction:column;align-items:flex-start;gap:10px}.promo-hero-head h2{font-size:24px}.promo-carousel{border-radius:16px}.promo-slide-media img{max-height:220px}.promo-slide-fallback{min-height:190px}.promo-slide-overlay{background:linear-gradient(180deg,rgba(6,40,26,.08) 0%,rgba(6,40,26,.28) 30%,rgba(6,40,26,.78) 100%)}.promo-slide-content{max-width:100%;padding:14px 14px 40px}.promo-slide-content h3{font-size:22px;margin:8px 0 6px}.promo-slide-content p{font-size:13px;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.promo-slide-meta{gap:6px 12px;font-size:11px;margin-top:8px}.promo-carousel-nav{opacity:1;width:38px;height:38px}.promo-carousel-nav.prev{left:10px}.promo-carousel-nav.next{right:10px}.promo-slide-fallback-inner{max-width:100%;justify-content:flex-end;padding:20px 20px 48px}}
+        @media (max-width: 900px){.promo-slide-media{aspect-ratio:16/8;max-height:320px}.promo-slide-content{max-width:85%;padding:20px}.promo-slide-fallback-inner{max-width:80%;padding:24px}}
+        @media (max-width: 640px){.promo-hero-head{flex-direction:column;align-items:flex-start;gap:10px}.promo-hero-head h2{font-size:24px}.promo-carousel{border-radius:16px}.promo-slide-media{aspect-ratio:16/10;max-height:none}.promo-slide-fallback{min-height:190px}.promo-slide-overlay{background:linear-gradient(180deg,rgba(6,40,26,.08) 0%,rgba(6,40,26,.28) 30%,rgba(6,40,26,.78) 100%)}.promo-slide-content{max-width:100%;padding:14px 14px 40px}.promo-slide-content h3{font-size:22px;margin:8px 0 6px}.promo-slide-content p{font-size:13px;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.promo-slide-meta{gap:6px 12px;font-size:11px;margin-top:8px}.promo-carousel-nav{opacity:1;width:38px;height:38px}.promo-carousel-nav.prev{left:10px}.promo-carousel-nav.next{right:10px}.promo-slide-fallback-inner{max-width:100%;justify-content:flex-end;padding:20px 20px 48px}}
     </style>
     <script>
         document.addEventListener('DOMContentLoaded', function () {
@@ -366,19 +366,13 @@
                 setLoading(false);
                 if (manual) alert('Izin lokasi tidak tersedia. Aktifkan izin lokasi di browser lalu coba lagi.');
             },
-            { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 }
+            { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 }
         );
     }
 
     btn?.addEventListener('click', function () { requestLocation(true); });
     clearLink?.addEventListener('click', function () { try { sessionStorage.setItem(skipKey, '1'); } catch (e) {} });
-
-    document.addEventListener('DOMContentLoaded', function () {
-        let skipped = false;
-        try { skipped = sessionStorage.getItem(skipKey) === '1'; } catch (e) {}
-        if (isGpsActive || skipped) return;
-        requestLocation(false);
-    });
+    // Lokasi hanya dideteksi saat tombol diklik agar tidak muter/timeout saat halaman dibuka.
 })();
 </script>
 
