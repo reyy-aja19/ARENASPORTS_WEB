@@ -455,6 +455,11 @@ Route::middleware([CekLogin::class, 'role:user'])
             'joinMatch'
         ])->name('openmatches.join');
 
+        Route::delete('/open-match/{openMatch}/join', [
+            UserController::class,
+            'leaveMatch'
+        ])->name('openmatches.leave');
+
         Route::get('/open-match/{openMatch}/chat', [
             UserController::class,
             'openMatchChat'
@@ -480,6 +485,11 @@ Route::middleware([CekLogin::class, 'role:user'])
             UserController::class,
             'eventRegister'
         ])->name('events.register');
+
+        Route::delete('/event/{event}/daftar', [
+            UserController::class,
+            'cancelEventRegistration'
+        ])->name('events.cancel');
 
         /*
         |--------------------------------------------------------------------------

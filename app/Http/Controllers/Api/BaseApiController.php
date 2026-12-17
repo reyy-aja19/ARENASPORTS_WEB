@@ -521,12 +521,13 @@ class BaseApiController extends Controller
 
     protected function eventPayload(Event $event, ?User $user = null): array
     {
-        $event->loadMissing('creator.venues', 'venue', 'registrations.user');
+        $event->loadMissing('creator.venues', 'venue', 'activeRegistrations.user');
 
         $venue = $event->venue ?: $event->creator?->venues?->first();
-        $registrationCount = $event->registrations->count();
+        $registrations = $event->activeRegistrations;
+        $registrationCount = $registrations->count();
         $userRegistration = $user
-            ? $event->registrations->firstWhere('user_id', $user->id)
+            ? $registrations->firstWhere('user_id', $user->id)
             : null;
 
         return [
@@ -564,7 +565,7 @@ class BaseApiController extends Controller
             'registration_fee' => (int) ($event->registration_fee ?? 0),
             'prize' => $event->prize,
             'registration_deadline' => $event->registration_deadline?->toDateString(),
-            'registrations' => $event->registrations->map(fn ($registration) => [
+            'registrations' => $registrations->map(fn ($registration) => [
                 'id' => (int) $registration->id,
                 'display_name' => $registration->display_name,
                 'registration_type' => $registration->registration_type,

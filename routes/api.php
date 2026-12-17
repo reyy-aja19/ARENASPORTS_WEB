@@ -126,11 +126,13 @@ Route::middleware('api.token')->group(function () {
     Route::match(['put', 'post'], '/open-matches/{openMatch}', [OpenMatchController::class, 'update']);
     Route::delete('/open-matches/{openMatch}', [OpenMatchController::class, 'destroy']);
     Route::post('/open-matches/{openMatch}/join', [OpenMatchController::class, 'join']);
+    Route::delete('/open-matches/{openMatch}/join', [OpenMatchController::class, 'leave']);
     Route::get('/open-matches/{openMatch}/messages', [OpenMatchController::class, 'messages']);
     Route::post('/open-matches/{openMatch}/messages', [OpenMatchController::class, 'sendMessage']);
 
     // Event / turnamen resmi
     Route::post('/events/{event}/register', [OpenMatchController::class, 'registerEvent']);
+    Route::delete('/events/{event}/register', [OpenMatchController::class, 'cancelEventRegistration']);
 
     // Rewards
     Route::get('/rewards', [RewardController::class, 'index']);

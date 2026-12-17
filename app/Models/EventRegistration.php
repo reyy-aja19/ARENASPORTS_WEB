@@ -6,6 +6,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class EventRegistration extends Model
 {
+    public const STATUS_CANCELLED = 'Dibatalkan';
+
     protected $fillable = [
         'event_id',
         'user_id',

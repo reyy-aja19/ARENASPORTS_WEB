@@ -222,6 +222,14 @@
                 @if($isMatchMember)
                     <div class="omd-alert success"><strong><i class="fa-solid fa-check"></i> Anda sudah bergabung</strong>Anda terdaftar di match ini. Gunakan obrolan untuk koordinasi dengan peserta.</div>
                     <a href="{{ route('user.openmatches.chat', $openMatch) }}" class="omd-btn dark"><i class="fa-solid fa-comments"></i> Buka Obrolan</a>
+                    @if($canCancelJoin)
+                        <form method="POST" action="{{ route('user.openmatches.leave', $openMatch) }}" style="margin-top:12px" onsubmit="return confirm('Batalkan keikutsertaan Anda dari Open Match ini?')">
+                            @csrf
+                            @method('DELETE')
+                            <button type="submit" class="omd-btn cancel"><i class="fa-solid fa-user-minus"></i> Batalkan Keikutsertaan</button>
+                        </form>
+                        <p style="margin:8px 0 0;font-size:11px;color:#7b8a83;line-height:1.6">Jika sudah membayar langsung ke host, hubungi host untuk membahas pengembalian dana.</p>
+                    @endif
                 @elseif(! $canJoin)
                     <div class="omd-alert warn"><strong><i class="fa-solid fa-lock"></i> Tidak dapat bergabung</strong>Match ini berstatus {{ $statusLabel }} atau slot tidak tersedia.</div>
                     @if($canAccessChat)

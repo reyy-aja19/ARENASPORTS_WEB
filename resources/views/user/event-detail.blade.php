@@ -11,7 +11,7 @@
     $isClosed = ! $event->is_registration_open;
     $fee = (int) ($event->registration_fee ?? 0);
     $statusLabel = $event->display_status;
-    $statusClass = match($statusLabel){ 'Segera Dibuka' => 'draft', 'Penuh' => 'full', 'Selesai' => 'done', 'Dibatalkan' => 'cancel', default => 'open' };
+    $statusClass = match($statusLabel){ 'Segera Dibuka' => 'draft', 'Penuh' => 'full', 'Berlangsung', 'Selesai' => 'done', 'Dibatalkan' => 'cancel', default => 'open' };
     $banner = $event->cover_image_url;
 @endphp
 <style>
@@ -76,6 +76,7 @@
     .evd-btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:48px;padding:0 18px;border-radius:12px;border:1px solid transparent;font:inherit;font-size:14px;font-weight:800;cursor:pointer;text-decoration:none;width:100%}
     .evd-btn.green{background:#15803D;color:#fff}.evd-btn.green:hover{background:#166534}
     .evd-btn.wa{background:#25d366;color:#0b3d1c}
+    .evd-btn.cancel{background:#fff;color:#b42318;border-color:#f0c7c3}.evd-btn.cancel:hover{background:#fff5f4}
     @media(max-width:980px){.evd-grid{grid-template-columns:1fr}.evd-side{position:static}}
     @media(max-width:720px){.evd-info,.evd-form .row{grid-template-columns:1fr}.evd-hero{min-height:300px}.evd-hero-content{left:20px;right:20px;bottom:20px}}
 </style>
@@ -91,6 +92,12 @@
             @if($registered['wa_url'])
                 <div style="margin-top:10px"><a href="{{ $registered['wa_url'] }}" target="_blank" rel="noopener" id="eventWaLink" class="evd-btn wa" style="width:auto;display:inline-flex"><i class="fa-brands fa-whatsapp"></i> Lanjut ke WhatsApp {{ $registered['organizer'] }}</a></div>
             @endif
+        </div>
+    @endif
+    @if(session('success') && !session('event_registration_success'))
+        <div class="evd-alert success" style="margin-bottom:16px">
+            <strong><i class="fa-solid fa-circle-check"></i> Berhasil</strong>
+            {{ session('success') }}
         </div>
     @endif
     @if($errors->any())
@@ -236,6 +243,19 @@
                     @if($event->whatsapp_number)
                         <a href="https://wa.me/{{ $event->whatsapp_number }}?text={{ urlencode('Halo, saya ' . $registration->captain_name . ' yang mendaftar event "' . $event->title . '". Mohon informasi teknis dan pembayaran selanjutnya.') }}" target="_blank" rel="noopener" class="evd-btn wa"><i class="fa-brands fa-whatsapp"></i> Hubungi Penyelenggara</a>
                     @endif
+                    @if($canCancelRegistration)
+                        <form method="POST" action="{{ route('user.events.cancel', $event) }}" style="margin-top:12px" onsubmit="return confirm('Batalkan pendaftaran Anda dari event ini?')">
+                            @csrf
+                            @method('DELETE')
+                            <button type="submit" class="evd-btn cancel"><i class="fa-solid fa-xmark"></i> Batalkan Pendaftaran</button>
+                        </form>
+                        <p style="margin:8px 0 0;font-size:11px;color:#7b8c83;line-height:1.6">Jika sudah membayar langsung ke penyelenggara, hubungi penyelenggara untuk membahas pengembalian dana.</p>
+                    @else
+                        <div class="evd-alert info" style="margin-top:12px">
+                            <strong><i class="fa-solid fa-lock"></i> Pembatalan ditutup</strong>
+                            Event sudah dimulai sehingga pendaftaran tidak dapat dibatalkan.
+                        </div>
+                    @endif
                 @elseif($isClosed)
                     <div class="evd-alert {{ $event->display_status === 'Segera Dibuka' ? 'warn' : 'danger' }}">
                         <strong><i class="fa-solid fa-lock"></i> Pendaftaran tidak tersedia</strong>
@@ -243,6 +263,8 @@
                             Event ini belum dibuka. Cek kembali nanti.
                         @elseif($event->is_full)
                             Kuota {{ $quotaUnit }} sudah penuh.
+                        @elseif($event->has_started)
+                            Event ini sudah dimulai.
                         @elseif($event->is_finished)
                             Event ini sudah selesai.
                         @else

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 
 class Event extends Model
 {
@@ -62,6 +63,11 @@ class Event extends Model
         return $this->hasMany(EventRegistration::class);
     }
 
+    public function activeRegistrations()
+    {
+        return $this->registrations()->where('status', '!=', EventRegistration::STATUS_CANCELLED);
+    }
+
     public static function registrationTypes(): array
     {
         return [self::REGISTRATION_INDIVIDU, self::REGISTRATION_TIM];
@@ -84,11 +90,17 @@ class Event extends Model
 
     public function getRegistrationCountAttribute(): int
     {
-        if ($this->relationLoaded('registrations')) {
-            return $this->registrations->count();
+        if ($this->relationLoaded('activeRegistrations')) {
+            return $this->activeRegistrations->count();
         }
 
-        return $this->registrations()->count();
+        if ($this->relationLoaded('registrations')) {
+            return $this->registrations
+                ->where('status', '!=', EventRegistration::STATUS_CANCELLED)
+                ->count();
+        }
+
+        return $this->activeRegistrations()->count();
     }
 
     public function getRemainingQuotaAttribute(): int
@@ -119,6 +131,22 @@ class Event extends Model
         return $this->tanggal !== null && $this->tanggal->lt(today());
     }
 
+    public function getStartsAtAttribute(): ?Carbon
+    {
+        if (! $this->tanggal) {
+            return null;
+        }
+
+        return Carbon::parse(
+            $this->tanggal->toDateString().' '.substr((string) ($this->start_time ?: '00:00'), 0, 5)
+        );
+    }
+
+    public function getHasStartedAttribute(): bool
+    {
+        return $this->starts_at !== null && ! $this->starts_at->isFuture();
+    }
+
     public function getIsRegistrationClosedAttribute(): bool
     {
         return $this->is_full
@@ -140,6 +168,10 @@ class Event extends Model
             return 'Selesai';
         }
 
+        if ($this->has_started) {
+            return 'Berlangsung';
+        }
+
         if ($this->is_registration_closed) {
             return 'Penuh';
         }
@@ -152,6 +184,7 @@ class Event extends Model
         return match ($this->display_status) {
             'Segera Dibuka' => 'draft',
             'Penuh' => 'full',
+            'Berlangsung' => 'done',
             'Selesai' => 'done',
             'Dibatalkan' => 'cancelled',
             default => 'open',
@@ -160,7 +193,9 @@ class Event extends Model
 
     public function getIsRegistrationOpenAttribute(): bool
     {
-        return $this->status === self::STATUS_PUBLIKASI && ! $this->is_registration_closed;
+        return $this->status === self::STATUS_PUBLIKASI
+            && ! $this->is_registration_closed
+            && ! $this->has_started;
     }
 
     /**

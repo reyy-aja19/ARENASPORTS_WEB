@@ -23,6 +23,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\DB;
 use App\Services\FonnteWhatsAppService;
 use App\Services\MediaStorage;
+use App\Services\OpenMatchChatNotifier;
 use App\Services\PromoService;
 use App\Support\Media;
 use Illuminate\Validation\Rule;
@@ -1659,6 +1660,7 @@ public function courtDetail(
         $eventRegistrations = $user
             ? EventRegistration::with('event')
                 ->where('user_id', $user->id)
+                ->where('status', '!=', EventRegistration::STATUS_CANCELLED)
                 ->whereIn('event_id', $events->pluck('id'))
                 ->latest()
                 ->get()
@@ -1720,12 +1722,15 @@ public function courtDetail(
             'directLapangan.venue',
             'directVenue',
             'participants',
+            'participantRecords',
         ]);
 
         $currentUid = (int) ($user?->id ?? 0);
         $currentUserRole = $user?->role;
         $hostUid = (int) ($openMatch->booking?->user_id ?? 0);
         $isParticipant = $currentUid > 0 && $openMatch->participants->contains(fn ($p) => (int) $p->id === $currentUid);
+        $userParticipant = $openMatch->participantRecords
+            ->first(fn (OpenMatchParticipant $participant) => (int) $participant->user_id === $currentUid);
         $isCourtOwner = $currentUid > 0 && (
             (int) ($openMatch->booking?->lapangan?->owner_admin_id ?? 0) === $currentUid ||
             (int) ($openMatch->booking?->lapangan?->venue?->owner_admin_id ?? 0) === $currentUid ||
@@ -1737,6 +1742,10 @@ public function courtDetail(
             && ! $openMatch->has_started
             && ! $openMatch->has_ended
             && ! $openMatch->is_full;
+        $canCancelJoin = $user?->role === 'user'
+            && strcasecmp((string) ($userParticipant?->role ?? ''), 'Lawan') === 0
+            && in_array($openMatch->status, [OpenMatch::STATUS_OPEN, OpenMatch::STATUS_PENUH], true)
+            && $openMatch->starts_at?->isFuture();
 
         return view('user.open-match-detail', compact(
             'user',
@@ -1744,7 +1753,8 @@ public function courtDetail(
             'isParticipant',
             'isMatchMember',
             'canAccessChat',
-            'canJoin'
+            'canJoin',
+            'canCancelJoin'
         ));
     }
 
@@ -1756,16 +1766,24 @@ public function courtDetail(
         $event->load(['creator.venue', 'creator.venues', 'venue', 'registrations.user']);
 
         $registration = $user
-            ? EventRegistration::where('event_id', $event->id)->where('user_id', $user->id)->latest()->first()
+            ? EventRegistration::where('event_id', $event->id)
+                ->where('user_id', $user->id)
+                ->where('status', '!=', EventRegistration::STATUS_CANCELLED)
+                ->latest()
+                ->first()
             : null;
 
-        $recentRegistrations = $event->registrations()->latest()->limit(12)->get();
+        $recentRegistrations = $event->activeRegistrations()->latest()->limit(12)->get();
+        $canCancelRegistration = $user?->role === 'user'
+            && $registration !== null
+            && ! $event->has_started;
 
         return view('user.event-detail', compact(
             'user',
             'event',
             'registration',
-            'recentRegistrations'
+            'recentRegistrations',
+            'canCancelRegistration'
         ));
     }
 
@@ -1847,7 +1865,8 @@ public function courtDetail(
 
     public function openMatchChatSend(
         Request $request,
-        OpenMatch $openMatch
+        OpenMatch $openMatch,
+        OpenMatchChatNotifier $chatNotifier
     ): RedirectResponse {
         $user = $this->currentUser($request);
 
@@ -1880,7 +1899,7 @@ public function courtDetail(
             ? app(MediaStorage::class)->store($request->file('attachment'), 'open-match-chat')
             : null;
 
-        OpenMatchMessage::create([
+        $message = OpenMatchMessage::create([
             'open_match_id' => $openMatch->id,
             'user_id' => $user->id,
             'message' => trim($validated['message'] ?? ''),
@@ -1888,6 +1907,8 @@ public function courtDetail(
             'attachment_name' => $request->file('attachment')
                 ?->getClientOriginalName(),
         ]);
+
+        $chatNotifier->notifyOtherParticipants($openMatch, $user, $message);
 
         return redirect()
             ->route('user.openmatches.chat', $openMatch)
@@ -2142,6 +2163,77 @@ public function courtDetail(
         );
     }
 
+    public function leaveMatch(Request $request, OpenMatch $openMatch): RedirectResponse
+    {
+        $user = $this->currentUser($request);
+        abort_unless($user->role === 'user', 403);
+
+        $result = DB::transaction(function () use ($openMatch, $user) {
+            $match = OpenMatch::whereKey($openMatch->id)->lockForUpdate()->firstOrFail();
+            $startsAt = $match->starts_at;
+
+            if (! $startsAt || ! $startsAt->isFuture() || ! in_array($match->status, [
+                OpenMatch::STATUS_OPEN,
+                OpenMatch::STATUS_PENUH,
+            ], true)) {
+                return 'started';
+            }
+
+            $participant = OpenMatchParticipant::where('open_match_id', $match->id)
+                ->where('user_id', $user->id)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $participant || strcasecmp((string) $participant->role, 'Lawan') !== 0) {
+                return 'not_joined';
+            }
+
+            $participant->delete();
+            $match->jumlah_bergabung = max(1, (int) $match->jumlah_bergabung - 1);
+
+            if ($match->status === OpenMatch::STATUS_PENUH && ! $match->is_full) {
+                $match->status = OpenMatch::STATUS_OPEN;
+            }
+
+            $match->save();
+
+            return 'ok';
+        });
+
+        if ($result === 'started') {
+            return back()->withErrors([
+                'match' => 'Pembatalan hanya dapat dilakukan sebelum Open Match dimulai.',
+            ]);
+        }
+
+        if ($result === 'not_joined') {
+            return back()->withErrors([
+                'match' => 'Kamu tidak memiliki pendaftaran aktif pada Open Match ini.',
+            ]);
+        }
+
+        $host = OpenMatchParticipant::with('user')
+            ->where('open_match_id', $openMatch->id)
+            ->whereRaw('LOWER(role) = ?', ['host'])
+            ->first()?->user;
+
+        if ($host) {
+            $host->notify(new ArenaUserNotification(
+                'Pemain Membatalkan Keikutsertaan',
+                $user->name.' membatalkan keikutsertaan di Open Match '.$openMatch->title.'.',
+                route('user.openmatches', [], false),
+                'open_match',
+                false,
+                ['reference_id' => (string) $openMatch->id, 'open_match_id' => (string) $openMatch->id, 'action' => 'open_match_left']
+            ));
+        }
+
+        return back()->with(
+            'success',
+            'Keikutsertaan Open Match berhasil dibatalkan. Jika sudah membayar langsung ke host, hubungi host untuk membahas pengembalian dana.'
+        );
+    }
+
     /**
      * Pendaftaran tim untuk event/turnamen resmi (alur hybrid: simpan data,
      * lalu arahkan ke WhatsApp penyelenggara untuk teknis & pembayaran).
@@ -2166,8 +2258,8 @@ public function courtDetail(
 
         $event->load(['venue', 'creator.venue', 'creator.venues']);
 
-        if ($event->tanggal && $event->tanggal->lt(today())) {
-            return back()->withErrors(['event' => 'Event ini sudah berlalu.'])->withInput();
+        if ($event->has_started) {
+            return back()->withErrors(['event' => 'Event ini sudah dimulai.'])->withInput();
         }
 
         if ($event->registration_deadline && $event->registration_deadline->lt(today())) {
@@ -2175,12 +2267,13 @@ public function courtDetail(
         }
 
         if ((int) $event->kuota > 0
-            && $event->registrations()->count() >= (int) $event->kuota) {
+            && $event->activeRegistrations()->count() >= (int) $event->kuota) {
             return back()->withErrors(['event' => 'Kuota '.$event->quota_unit.' untuk event ini sudah penuh.'])->withInput();
         }
 
         $alreadyRegistered = EventRegistration::where('event_id', $event->id)
             ->where('user_id', $user->id)
+            ->where('status', '!=', EventRegistration::STATUS_CANCELLED)
             ->exists();
 
         if ($alreadyRegistered) {
@@ -2254,6 +2347,62 @@ public function courtDetail(
                 'organizer' => $organizerName,
                 'is_team' => $isTeam,
             ]);
+    }
+
+    public function cancelEventRegistration(Request $request, Event $event): RedirectResponse
+    {
+        $user = $this->currentUser($request);
+        abort_unless($user->role === 'user', 403);
+
+        $result = DB::transaction(function () use ($event, $user) {
+            $lockedEvent = Event::whereKey($event->id)->lockForUpdate()->firstOrFail();
+            if ($lockedEvent->has_started) {
+                return 'started';
+            }
+
+            $registration = EventRegistration::where('event_id', $lockedEvent->id)
+                ->where('user_id', $user->id)
+                ->where('status', '!=', EventRegistration::STATUS_CANCELLED)
+                ->lockForUpdate()
+                ->latest()
+                ->first();
+
+            if (! $registration) {
+                return 'not_registered';
+            }
+
+            $registration->update(['status' => EventRegistration::STATUS_CANCELLED]);
+
+            return 'ok';
+        });
+
+        if ($result === 'started') {
+            return back()->withErrors([
+                'event' => 'Pendaftaran hanya dapat dibatalkan sebelum event dimulai.',
+            ]);
+        }
+
+        if ($result === 'not_registered') {
+            return back()->withErrors([
+                'event' => 'Kamu tidak memiliki pendaftaran aktif untuk event ini.',
+            ]);
+        }
+
+        if ($event->creator) {
+            $event->creator->notify(new ArenaUserNotification(
+                'Pendaftaran Event Dibatalkan',
+                $user->name.' membatalkan pendaftaran pada event '.$event->title.'.',
+                route('admin.events.registrations', $event, false),
+                'event',
+                false,
+                ['reference_id' => (string) $event->id, 'event_id' => (string) $event->id, 'action' => 'event_registration_cancelled']
+            ));
+        }
+
+        return back()->with(
+            'success',
+            'Pendaftaran event berhasil dibatalkan. Jika sudah membayar langsung ke penyelenggara, hubungi penyelenggara untuk membahas pengembalian dana.'
+        );
     }
 
     public function rewardWallet(Request $request): View

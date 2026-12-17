@@ -453,7 +453,7 @@
                     $quota = (int) $event->kuota;
                     $percent = $quota > 0 ? min(100, round(($regCount / $quota) * 100)) : 0;
                     $statusLabel = $event->display_status;
-                    $statusClass = match($statusLabel){ 'Segera Dibuka' => 'draft', 'Penuh' => 'full', 'Selesai' => 'done', 'Dibatalkan' => 'cancel', default => 'open' };
+                    $statusClass = match($statusLabel){ 'Segera Dibuka' => 'draft', 'Penuh' => 'full', 'Berlangsung', 'Selesai' => 'done', 'Dibatalkan' => 'cancel', default => 'open' };
                     $banner = $event->cover_image_url;
                     $fee = (int) ($event->registration_fee ?? 0);
                     $registration = $eventRegistrations[$event->id] ?? null;

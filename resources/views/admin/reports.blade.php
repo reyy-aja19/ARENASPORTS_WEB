@@ -3,7 +3,7 @@
 @section('head')
 <style>
     .reports-page{width:100%;max-width:none;display:grid;gap:18px}
-    .reports-hero{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:22px;padding:26px 28px;border-radius:24px;background:linear-gradient(120deg,#087b38 0%,#0fa84a 58%,#39c86a 100%);color:#fff;box-shadow:0 18px 38px rgba(8,110,48,.17)}
+    .reports-hero{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:22px;padding:26px 28px;border-radius:24px;background:linear-gradient(112deg,#123b30 0%,#0b674b 100%);color:#fff;box-shadow:0 12px 24px rgba(6,78,59,.12)}
     .reports-hero:after{content:"";position:absolute;width:230px;height:230px;border:34px solid rgba(255,255,255,.09);border-radius:50%;right:9%;top:-125px;pointer-events:none}
     .reports-hero-copy,.reports-hero-actions{position:relative;z-index:1}
     .reports-eyebrow{display:inline-flex;align-items:center;gap:8px;padding:7px 11px;border:1px solid rgba(255,255,255,.24);background:rgba(255,255,255,.13);border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
@@ -12,7 +12,7 @@
     .reports-hero-actions{display:flex;gap:10px;flex-wrap:wrap;flex-shrink:0}
     .reports-download{display:inline-flex;align-items:center;justify-content:center;gap:9px;padding:12px 16px;border-radius:13px;background:#fff;color:#087b38;font-size:12px;font-weight:850;box-shadow:0 8px 20px rgba(0,0,0,.12);transition:.18s ease}
     .reports-download:hover{transform:translateY(-2px);box-shadow:0 12px 24px rgba(0,0,0,.16)}
-    .reports-download.excel{background:#e8fff0;color:#075d2b}
+    .reports-download.excel{border:1px solid rgba(255,255,255,.32);background:rgba(255,255,255,.12);color:#fff;box-shadow:none}
     .reports-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
     .reports-stat{display:flex;align-items:center;gap:14px;padding:17px 19px;border:1px solid rgba(16,98,47,.10);border-radius:18px;background:rgba(255,255,255,.92);box-shadow:0 9px 24px rgba(16,120,58,.06);min-width:0}
     .reports-stat-icon{width:43px;height:43px;display:grid;place-items:center;flex:0 0 43px;border-radius:14px;background:#e9f9ee;color:#0b8b3c;font-size:17px}
@@ -22,7 +22,7 @@
     .reports-stat strong{display:block;color:#123c24;font-size:20px;font-weight:850;overflow-wrap:anywhere}
     .reports-panel{padding:22px;border:1px solid rgba(16,98,47,.11);border-radius:22px;background:rgba(255,255,255,.95);box-shadow:0 12px 30px rgba(16,120,58,.07);min-width:0}
     .reports-panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:18px}
-    .reports-panel-head h3{margin:0;color:#17452a;font-size:17px;font-weight:850}
+    .reports-panel-head h3{margin:0;color:#1e293b;font-size:17px;font-weight:700}
     .reports-panel-head p{margin:5px 0 0;color:#718477;font-size:12px;line-height:1.5}
     .reports-filter-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:end}
     .reports-field label{display:block;margin:0 0 7px;color:#385b45;font-size:12px;font-weight:800}
@@ -31,7 +31,7 @@
     .reports-filter-actions .btn-ui{min-height:42px;padding-inline:17px}
     .reports-table-wrap{overflow:auto;border:1px solid #e5eee7;border-radius:15px}
     .reports-table{width:100%;min-width:940px;border-collapse:separate;border-spacing:0;font-size:12px}
-    .reports-table th{padding:14px 15px;background:#f0faf3;color:#285b39;text-align:left;font-size:10px;font-weight:850;letter-spacing:.07em;text-transform:uppercase;white-space:nowrap;border-bottom:1px solid #dfede2}
+    .reports-table th{padding:14px 15px;background:#f8fafc;color:#475569;text-align:left;font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;white-space:nowrap;border-bottom:1px solid #e2e8f0}
     .reports-table td{padding:14px 15px;border-bottom:1px solid #edf3ee;color:#405b49;vertical-align:middle}
     .reports-table tbody tr:last-child td{border-bottom:0}
     .reports-table tbody tr:hover{background:#f8fdf9}

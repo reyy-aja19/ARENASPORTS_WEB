@@ -83,7 +83,7 @@ class EventController extends Controller
         if (!$this->isSuperadmin($r)) {
             $query->where('created_by', $r->session()->get('admin_user_id'));
         }
-        $events = $query->withCount('registrations')->latest()->get();
+        $events = $query->withCount('activeRegistrations as registrations_count')->latest()->get();
 
         return view('admin.events.index', compact('events'));
     }

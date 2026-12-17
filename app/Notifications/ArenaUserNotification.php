@@ -14,6 +14,7 @@ class ArenaUserNotification extends Notification implements ShouldQueue
 
     /**
      * @param array<string,mixed> $data Extra FCM payload data (reference_id, booking_id, etc.)
+     * @param array<int,string>|null $channels Override the default notification channels.
      */
     public function __construct(
         public string $title,
@@ -21,16 +22,17 @@ class ArenaUserNotification extends Notification implements ShouldQueue
         public string $url = '/user',
         public string $type = 'info',
         public bool $sendMail = false,
-        public array $data = []
+        public array $data = [],
+        public ?array $channels = null
     ) {
     }
 
     public function via(object $notifiable): array
     {
-        $channels = ['database', FcmChannel::class];
+        $channels = $this->channels ?? ['database', FcmChannel::class];
 
         // Email hanya untuk notifikasi penting (hemat limit Brevo).
-        if ($this->sendMail && !empty($notifiable->email)) {
+        if ($this->sendMail && ! empty($notifiable->email) && ! in_array('mail', $channels, true)) {
             $channels[] = 'mail';
         }
 

@@ -10,6 +10,7 @@ use App\Models\OpenMatchMessage;
 use App\Models\OpenMatchParticipant;
 use App\Notifications\ArenaUserNotification;
 use App\Services\MediaStorage;
+use App\Services\OpenMatchChatNotifier;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -30,7 +31,7 @@ class OpenMatchController extends BaseApiController
             ->map(fn (OpenMatch $match) => $this->matchPayload($match, $user))
             ->values();
 
-        $events = Event::with(['creator.venues', 'creator.venue', 'venue', 'registrations'])
+        $events = Event::with(['creator.venues', 'creator.venue', 'venue', 'activeRegistrations'])
             ->where('status', 'Publikasi')
             ->whereDate('tanggal', '>=', today())
             ->orderBy('tanggal')
@@ -373,6 +374,73 @@ class OpenMatchController extends BaseApiController
         ], 'Berhasil bergabung ke Open Match.');
     }
 
+    public function leave(Request $request, OpenMatch $openMatch)
+    {
+        $user = $this->currentUser($request);
+        if ($user->role !== 'user') {
+            return $this->fail('Endpoint ini hanya tersedia untuk user.', 403);
+        }
+
+        $result = DB::transaction(function () use ($openMatch, $user) {
+            $match = OpenMatch::whereKey($openMatch->id)->lockForUpdate()->firstOrFail();
+            $startsAt = $match->starts_at;
+
+            if (! $startsAt || ! $startsAt->isFuture() || ! in_array($match->status, [
+                OpenMatch::STATUS_OPEN,
+                OpenMatch::STATUS_PENUH,
+            ], true)) {
+                return 'started';
+            }
+
+            $participant = OpenMatchParticipant::where('open_match_id', $match->id)
+                ->where('user_id', $user->id)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $participant || strcasecmp((string) $participant->role, 'Lawan') !== 0) {
+                return 'not_joined';
+            }
+
+            $participant->delete();
+            $match->jumlah_bergabung = max(1, (int) $match->jumlah_bergabung - 1);
+            if ($match->status === OpenMatch::STATUS_PENUH && ! $match->is_full) {
+                $match->status = OpenMatch::STATUS_OPEN;
+            }
+            $match->save();
+
+            return 'ok';
+        });
+
+        if ($result === 'started') {
+            return $this->fail('Pembatalan hanya dapat dilakukan sebelum Open Match dimulai.', 422);
+        }
+
+        if ($result === 'not_joined') {
+            return $this->fail('Kamu tidak memiliki pendaftaran aktif pada Open Match ini.', 404);
+        }
+
+        $host = OpenMatchParticipant::with('user')
+            ->where('open_match_id', $openMatch->id)
+            ->whereRaw('LOWER(role) = ?', ['host'])
+            ->first()?->user;
+        if ($host) {
+            $host->notify(new ArenaUserNotification(
+                'Pemain Membatalkan Keikutsertaan',
+                $user->name.' membatalkan keikutsertaan di Open Match '.$openMatch->title.'.',
+                route('user.openmatches', [], false),
+                'open_match',
+                false,
+                ['reference_id' => (string) $openMatch->id, 'open_match_id' => (string) $openMatch->id, 'action' => 'open_match_left']
+            ));
+        }
+
+        $openMatch->refresh()->load('booking.lapangan.venue');
+
+        return $this->ok([
+            'match' => $this->matchPayload($openMatch, $user),
+        ], 'Keikutsertaan Open Match berhasil dibatalkan. Jika sudah membayar langsung ke host, hubungi host untuk membahas pengembalian dana.');
+    }
+
     public function messages(Request $request, OpenMatch $openMatch)
     {
         $user = $this->currentUser($request);
@@ -396,7 +464,11 @@ class OpenMatchController extends BaseApiController
         ]);
     }
 
-    public function sendMessage(Request $request, OpenMatch $openMatch)
+    public function sendMessage(
+        Request $request,
+        OpenMatch $openMatch,
+        OpenMatchChatNotifier $chatNotifier
+    )
     {
         $user = $this->currentUser($request);
 
@@ -420,6 +492,8 @@ class OpenMatchController extends BaseApiController
         ]);
 
         $message->load('user:id,name,profile_photo');
+
+        $chatNotifier->notifyOtherParticipants($openMatch, $user, $message);
 
         return $this->ok([
             'message' => $this->messagePayload($message),
@@ -458,21 +532,21 @@ class OpenMatchController extends BaseApiController
 
         abort_unless($event->status === 'Publikasi', 404);
 
-        $event->load(['venue', 'creator.venue', 'creator.venues', 'registrations']);
+        $event->load(['venue', 'creator.venue', 'creator.venues', 'activeRegistrations']);
 
-        if ($event->tanggal && $event->tanggal->lt(today())) {
-            return $this->fail('Event ini sudah berlalu.', 422);
+        if ($event->has_started) {
+            return $this->fail('Event ini sudah dimulai.', 422);
         }
 
         if ($event->registration_deadline && $event->registration_deadline->lt(today())) {
             return $this->fail('Pendaftaran event ini sudah ditutup.', 422);
         }
 
-        if ((int) $event->kuota > 0 && $event->registrations->count() >= (int) $event->kuota) {
+        if ((int) $event->kuota > 0 && $event->activeRegistrations->count() >= (int) $event->kuota) {
             return $this->fail('Kuota '.$event->quota_unit.' untuk event ini sudah penuh.', 422);
         }
 
-        $alreadyRegistered = $event->registrations->firstWhere('user_id', $user->id);
+        $alreadyRegistered = $event->activeRegistrations->firstWhere('user_id', $user->id);
         if ($alreadyRegistered) {
             return $this->fail('Kamu sudah mendaftar untuk event ini.', 422);
         }
@@ -519,7 +593,8 @@ class OpenMatchController extends BaseApiController
             ));
         }
 
-        $event->load('registrations.user');
+        $event->unsetRelation('activeRegistrations');
+        $event->load('activeRegistrations.user');
 
         return $this->ok([
             'event' => $this->eventPayload($event, $user),
@@ -535,6 +610,62 @@ class OpenMatchController extends BaseApiController
             ],
             'whatsapp_url' => $waUrl,
         ], 'Pendaftaran berhasil disimpan. Lanjutkan konfirmasi ke WhatsApp penyelenggara.', 201);
+    }
+
+    public function cancelEventRegistration(Request $request, Event $event)
+    {
+        $user = $this->currentUser($request);
+        if ($user->role !== 'user') {
+            return $this->fail('Endpoint ini hanya tersedia untuk user.', 403);
+        }
+
+        $result = DB::transaction(function () use ($event, $user) {
+            $lockedEvent = Event::whereKey($event->id)->lockForUpdate()->firstOrFail();
+            if ($lockedEvent->has_started) {
+                return 'started';
+            }
+
+            $registration = EventRegistration::where('event_id', $lockedEvent->id)
+                ->where('user_id', $user->id)
+                ->where('status', '!=', EventRegistration::STATUS_CANCELLED)
+                ->lockForUpdate()
+                ->latest()
+                ->first();
+
+            if (! $registration) {
+                return 'not_registered';
+            }
+
+            $registration->update(['status' => EventRegistration::STATUS_CANCELLED]);
+
+            return 'ok';
+        });
+
+        if ($result === 'started') {
+            return $this->fail('Pendaftaran hanya dapat dibatalkan sebelum event dimulai.', 422);
+        }
+
+        if ($result === 'not_registered') {
+            return $this->fail('Kamu tidak memiliki pendaftaran aktif untuk event ini.', 404);
+        }
+
+        if ($event->creator) {
+            $event->creator->notify(new ArenaUserNotification(
+                'Pendaftaran Event Dibatalkan',
+                $user->name.' membatalkan pendaftaran pada event '.$event->title.'.',
+                route('admin.events.registrations', $event, false),
+                'event',
+                false,
+                ['reference_id' => (string) $event->id, 'event_id' => (string) $event->id, 'action' => 'event_registration_cancelled']
+            ));
+        }
+
+        $event->unsetRelation('activeRegistrations');
+        $event->load('activeRegistrations.user');
+
+        return $this->ok([
+            'event' => $this->eventPayload($event, $user),
+        ], 'Pendaftaran event berhasil dibatalkan. Jika sudah membayar langsung ke penyelenggara, hubungi penyelenggara untuk membahas pengembalian dana.');
     }
 
     private function messagePayload(OpenMatchMessage $message): array
