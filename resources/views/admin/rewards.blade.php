@@ -14,7 +14,7 @@
     $pendingRedemptionCount = $redemptionCount->whereIn('status', ['Menunggu Verifikasi', 'Menunggu Pengambilan', 'Berhasil'])->count();
 @endphp
 <div class="reward-page">
-<section class="reward-hero"><div><h2><i class="fa-solid fa-gift"></i> Poin & Voucher</h2><p>Kelola hadiah, kebutuhan poin, venue, dan verifikasi penukaran pengguna.</p></div><div class="reward-kpis"><span><i class="fa-solid fa-ticket"></i> {{ $rewardCount->count() }} reward</span><span><i class="fa-solid fa-circle-check"></i> {{ $activeRewardCount }} aktif</span><span><i class="fa-solid fa-hourglass-half"></i> {{ $pendingRedemptionCount }} menunggu verifikasi</span></div></section>
+<section class="reward-hero"><div><h2><i class="fa-solid fa-gift"></i> Program Reward dan Penukaran</h2><p>Kelola hadiah, kebutuhan poin, venue, dan verifikasi penukaran pengguna.</p></div><div class="reward-kpis"><span><i class="fa-solid fa-ticket"></i> {{ $rewardCount->count() }} reward</span><span><i class="fa-solid fa-circle-check"></i> {{ $activeRewardCount }} aktif</span><span><i class="fa-solid fa-hourglass-half"></i> {{ $pendingRedemptionCount }} menunggu verifikasi</span></div></section>
 
 @php
     $adminId = (int) session('admin_user_id');

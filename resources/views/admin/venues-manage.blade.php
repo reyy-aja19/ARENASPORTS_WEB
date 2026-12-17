@@ -4,7 +4,7 @@
 <div class="dashboard-hero surface dashboard-hero-clean" style="margin-bottom:20px;">
     <div>
         <span class="eyebrow">Superadmin</span>
-        <h2>Manajemen Venue</h2>
+        <h2>Kelola Venue Platform</h2>
         <p style="margin:5px 0 0;color:#5d7266;font-size:13px;">
             Kelola seluruh venue platform. Klik venue untuk melihat dan mengelola lapangan di dalamnya.
         </p>

@@ -9,7 +9,7 @@
 @endsection
 
 @section('content')
-<div class="reward-edit-wrap"><div class="reward-edit-hero"><h2><i class="fa-solid fa-pen-to-square"></i> Edit Reward</h2><p>Perbarui jenis reward, poin, stok, masa berlaku, dan syarat penggunaan.</p></div>
+<div class="reward-edit-wrap"><div class="reward-edit-hero"><h2><i class="fa-solid fa-pen-to-square"></i> Perbarui Detail Reward</h2><p>Perbarui jenis reward, poin, stok, masa berlaku, dan syarat penggunaan.</p></div>
 @if($errors->any())
     <div class="flash flash-error" style="margin-bottom:14px;">
         <strong>Gagal memperbarui reward:</strong>

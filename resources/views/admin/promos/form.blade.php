@@ -17,7 +17,7 @@
 @endphp
 <div class="promo-form-page">
     <section class="promo-form-hero">
-        <h2><i class="fa-solid fa-tags"></i> {{ $title ?? 'Promo' }}</h2>
+        <h2><i class="fa-solid fa-tags"></i> Atur Detail Promo</h2>
         <p>Promo dihitung otomatis oleh sistem saat booking. Frontend hanya menampilkan hasil perhitungan.</p>
     </section>
 

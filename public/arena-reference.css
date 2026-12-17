@@ -1591,6 +1591,230 @@ body.admin-body {
     color: #059669;
 }
 
+.admin-shell .openmatch-mobile-head {
+    position: relative;
+    min-height: 132px;
+    padding: 24px 28px;
+    overflow: hidden;
+    border: 0;
+    border-radius: 18px;
+    background: linear-gradient(112deg, #123b30 0%, #0b674b 100%);
+    box-shadow: 0 10px 24px rgba(6,78,59,.12);
+}
+
+.admin-shell .openmatch-mobile-head::after {
+    content: "";
+    position: absolute;
+    top: -135px;
+    right: 7%;
+    width: 260px;
+    height: 260px;
+    border: 1px solid rgba(255,255,255,.09);
+    border-radius: 50%;
+    box-shadow: 0 0 0 28px rgba(255,255,255,.035), 0 0 0 58px rgba(255,255,255,.025);
+    pointer-events: none;
+}
+
+.admin-shell .openmatch-head-copy,
+.admin-shell .openmatch-head-actions {
+    position: relative;
+    z-index: 1;
+}
+
+.admin-shell .openmatch-mobile-head h2 {
+    margin: 0;
+    color: #fff;
+    font-size: clamp(22px, 2vw, 28px);
+    font-weight: 700;
+    letter-spacing: -.02em;
+}
+
+.admin-shell .openmatch-mobile-head p {
+    max-width: 680px;
+    margin: 7px 0 0;
+    color: #d1fae5;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.admin-shell .openmatch-head-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.admin-shell .openmatch-controls {
+    display: grid;
+    gap: 14px;
+    margin-bottom: 16px;
+    padding: 18px;
+}
+
+.admin-shell .openmatch-section-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px 16px;
+}
+
+.admin-shell .openmatch-section-heading h3 {
+    margin: 0;
+    color: #1e293b;
+    font-size: 17px;
+    font-weight: 600;
+}
+
+.admin-shell .openmatch-section-heading h3 i {
+    margin-right: 6px;
+    color: #059669;
+}
+
+.admin-shell .openmatch-section-heading span,
+.admin-shell .openmatch-filter-note {
+    color: #64748b;
+    font-size: 12px;
+}
+
+.admin-shell .openmatch-filter-row {
+    display: grid;
+    grid-template-columns: minmax(220px, 1.4fr) repeat(2, minmax(150px, .8fr));
+    gap: 10px;
+}
+
+.admin-shell .openmatch-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+}
+
+.admin-shell .openmatch-filter-note {
+    margin: -4px 0 0;
+    line-height: 1.5;
+}
+
+.admin-shell .openmatch-venue-filter {
+    margin: 0;
+    padding-top: 14px;
+    border-top: 1px solid #e2e8f0;
+}
+
+.admin-shell .openmatch-venue-filter .grid-4 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.admin-shell .openmatch-venue-filter .form-group label {
+    margin-bottom: 7px;
+}
+
+.admin-shell .openmatch-form-mobile {
+    margin-bottom: 16px;
+    padding: 20px;
+    border-radius: 16px;
+}
+
+.admin-shell .openmatch-form-mobile h3 {
+    margin: 0 0 16px;
+    color: #1e293b;
+    font-size: 18px;
+    font-weight: 600;
+    letter-spacing: -.01em;
+}
+
+.admin-shell .openmatch-form-section {
+    margin-bottom: 12px;
+    color: #475569;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.admin-shell .openmatch-card {
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    background: #fff;
+    box-shadow: 0 3px 12px rgba(15,23,42,.04);
+    backdrop-filter: none;
+}
+
+.admin-shell .openmatch-card:hover {
+    border-color: #cbd5e1;
+    box-shadow: 0 8px 20px rgba(15,23,42,.07);
+    transform: translateY(-2px);
+}
+
+.admin-shell .mobile-match-card.without-cover {
+    padding-top: 58px;
+}
+
+.admin-shell .mobile-match-card.has-cover {
+    padding-top: 18px;
+}
+
+.admin-shell .openmatch-card h3 {
+    color: #1e293b;
+    font-size: 17px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.admin-shell .openmatch-sport,
+.admin-shell .openmatch-meta span {
+    border-color: #d1fae5;
+    background: #f0fdf4;
+    color: #047857;
+    font-weight: 600;
+    letter-spacing: 0;
+}
+
+.admin-shell .openmatch-progress-text strong {
+    color: #064e3b;
+    font-weight: 700;
+}
+
+.admin-shell .progress-track {
+    background: #e2e8f0;
+}
+
+.admin-shell .progress-track span {
+    background: #059669;
+}
+
+.admin-shell .openmatch-desc,
+.admin-shell .openmatch-edit {
+    border-color: #e2e8f0;
+    border-radius: 12px;
+    background: #f8fafc;
+}
+
+.admin-shell .openmatch-edit summary {
+    color: #047857;
+    font-weight: 600;
+}
+
+@media (max-width: 768px) {
+    .admin-shell .openmatch-mobile-head {
+        min-height: 0;
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 16px;
+        padding: 20px;
+    }
+
+    .admin-shell .openmatch-head-actions {
+        width: 100%;
+    }
+
+    .admin-shell .openmatch-head-actions .btn-ui {
+        flex: 1 1 160px;
+    }
+
+    .admin-shell .openmatch-filter-row,
+    .admin-shell .openmatch-venue-filter .grid-4 {
+        grid-template-columns: 1fr;
+    }
+}
+
 /* Shared auth styling for login, registration and account recovery. */
 body.as-auth-page {
     background: #f8fafc;

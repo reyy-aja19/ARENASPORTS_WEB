@@ -2,43 +2,49 @@
 
 @section('content')
     <div class="openmatch-mobile-head">
-        <div>
-            <h2>Manajemen Open Match</h2>
+        <div class="openmatch-head-copy">
+            <h2>Kelola Pertandingan Komunitas</h2>
+            <p>Atur jadwal, kapasitas, venue, dan peserta open match dari satu halaman.</p>
         </div>
-        <div style="display:flex; gap:8px;">
+        <div class="openmatch-head-actions">
             <a href="{{ route('admin.events.index') }}" class="btn-ui btn-gray" style="text-decoration:none;"><i class="fa-solid fa-trophy"></i> Event Resmi</a>
             <button type="button" class="btn-ui btn-green" onclick="document.getElementById('openMatchForm').scrollIntoView({behavior:'smooth'})"><i class="fa-solid fa-plus"></i> Buat Open Match</button>
         </div>
     </div>
 
-    <div class="openmatch-filter-row">
-        <div class="mini-search"><i class="fa-solid fa-magnifying-glass"></i><input data-local-filter type="text" placeholder="Cari match"></div>
-        <select class="mini-select" data-local-filter-select="jenis"><option value="">Semua cabang</option><option>Futsal</option><option>Badminton</option><option>Basket</option><option>Voli</option></select>
-        <select class="mini-select" data-local-filter-select="status"><option value="">Semua status</option><option>Mencari Pemain</option><option>Hampir Penuh</option><option>Berlangsung</option><option>Penuh</option><option>Selesai</option><option>Dibatalkan</option></select>
-    </div>
+    <section class="surface openmatch-controls">
+        <div class="openmatch-section-heading">
+            <h3><i class="fa-solid fa-list-check"></i> Daftar Pertandingan</h3>
+            <span>Gunakan pencarian dan filter untuk menemukan match.</span>
+        </div>
+        <div class="openmatch-filter-row">
+            <div class="mini-search"><i class="fa-solid fa-magnifying-glass"></i><input data-local-filter type="text" placeholder="Cari judul, venue, atau lapangan"></div>
+            <select class="mini-select" data-local-filter-select="jenis"><option value="">Semua cabang</option><option>Futsal</option><option>Badminton</option><option>Basket</option><option>Voli</option></select>
+            <select class="mini-select" data-local-filter-select="status"><option value="">Semua status</option><option>Mencari Pemain</option><option>Hampir Penuh</option><option>Berlangsung</option><option>Penuh</option><option>Selesai</option><option>Dibatalkan</option></select>
+        </div>
 
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 4px;">
-        @php
-            $tabs = [
-                'aktif' => 'Aktif',
-                'selesai' => 'Selesai',
-                'dibatalkan' => 'Dibatalkan',
-                'semua' => 'Semua',
-            ];
-        @endphp
-        @foreach($tabs as $key => $label)
-            <a href="{{ route('admin.openmatches', ['filter' => $key]) }}"
-               class="btn-ui {{ ($filter ?? 'aktif') === $key ? 'btn-green' : 'btn-gray' }}"
-               style="text-decoration:none;padding:8px 14px;font-size:12px;">
-                {{ $label }} ({{ $counts[$key] ?? 0 }})
-            </a>
-        @endforeach
-    </div>
-    @if(($filter ?? 'aktif') === 'aktif')
-        <p style="margin:0 0 12px;color:#64748b;font-size:12px;">Menampilkan open match aktif. Match selesai/dibatalkan disembunyikan agar daftar tetap rapi, tetapi masih bisa dibuka lewat tab Arsip.</p>
-    @endif
+        <div class="openmatch-tabs">
+            @php
+                $tabs = [
+                    'aktif' => 'Aktif',
+                    'selesai' => 'Selesai',
+                    'dibatalkan' => 'Dibatalkan',
+                    'semua' => 'Semua',
+                ];
+            @endphp
+            @foreach($tabs as $key => $label)
+                <a href="{{ route('admin.openmatches', ['filter' => $key]) }}"
+                   class="btn-ui {{ ($filter ?? 'aktif') === $key ? 'btn-green' : 'btn-gray' }}"
+                   style="text-decoration:none;padding:8px 14px;font-size:12px;">
+                    {{ $label }} ({{ $counts[$key] ?? 0 }})
+                </a>
+            @endforeach
+        </div>
+        @if(($filter ?? 'aktif') === 'aktif')
+            <p class="openmatch-filter-note">Menampilkan open match aktif. Match selesai/dibatalkan disembunyikan agar daftar tetap rapi, tetapi masih bisa dibuka lewat tab arsip.</p>
+        @endif
 
-    <form method="GET" action="{{ route('admin.openmatches') }}" class="surface compact-form" style="margin-bottom:12px;padding:14px">
+    <form method="GET" action="{{ route('admin.openmatches') }}" class="compact-form openmatch-venue-filter">
         <input type="hidden" name="filter" value="{{ $filter ?? 'aktif' }}">
         <div class="grid-4" style="align-items:end">
             <div class="form-group" style="margin:0">
@@ -67,7 +73,8 @@
             </div>
         </div>
         <small style="color:#64748b;display:block;margin-top:8px">Filter ini membantu memilih booking sesuai venue/lapangan yang Anda kelola.</small>
-    </form>
+        </form>
+    </section>
 
     <form id="openMatchForm" class="surface compact-form openmatch-form-mobile" action="{{ route('admin.openmatches.store') }}" method="POST" enctype="multipart/form-data">
         @csrf
@@ -152,7 +159,7 @@
                 $statusClass = $match->status_tone;
                 $statusLabels = ['Open' => 'Mencari Pemain', 'Penuh' => 'Penuh', 'Selesai' => 'Selesai', 'Dibatalkan' => 'Dibatalkan'];
             @endphp
-            <div class="openmatch-card mobile-match-card" data-search-item data-jenis="{{ $match->jenis }}" data-status="{{ $match->display_status }}">
+            <div class="openmatch-card mobile-match-card {{ $match->cover_image_url ? 'has-cover' : 'without-cover' }}" data-search-item data-jenis="{{ $match->jenis }}" data-status="{{ $match->display_status }}">
                 @if($match->cover_image_url)
                     <div style="width:100%;aspect-ratio:16/9;border-radius:12px;overflow:hidden;margin-bottom:12px;border:1px solid #e5ece8;background:#f3f7f5">
                         <img src="{{ $match->cover_image_url }}" alt="{{ $match->title }}" style="width:100%;height:100%;object-fit:cover;display:block">

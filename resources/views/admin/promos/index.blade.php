@@ -10,7 +10,7 @@
 <div class="promo-page">
     <section class="promo-hero">
         <div>
-            <h2><i class="fa-solid fa-tags"></i> Manajemen Promo</h2>
+            <h2><i class="fa-solid fa-tags"></i> Kelola Promosi Venue</h2>
             <p>Kelola promo venue, promo global, kuota, dan pantau performanya.</p>
         </div>
         <div class="hero-actions">

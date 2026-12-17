@@ -4,7 +4,7 @@
 <div class="dashboard-hero surface dashboard-hero-clean" style="margin-bottom:20px;">
     <div>
         <span class="eyebrow">Turnamen & Kompetisi</span>
-        <h2>Manajemen Event Olahraga</h2>
+        <h2>Kelola Turnamen dan Kompetisi</h2>
         <p style="margin:5px 0 0; color:#5d7266; font-size:13px;">
             Publikasikan turnamen dan event resmi venue Anda. Event yang dipublikasikan akan otomatis muncul di aplikasi user dan mengirim notifikasi secara realtime.
         </p>

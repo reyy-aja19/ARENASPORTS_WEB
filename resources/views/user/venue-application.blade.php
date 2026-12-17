@@ -145,7 +145,11 @@
 <div class="va-wrap">
     <div class="va-hero">
         <div class="va-badge"><i class="fa-solid fa-store"></i> Program Sukses Mitra Venue ArenaSports</div>
-        <h1>Mulai Buka Venue Anda Sekarang</h1>
+        @if($isAdminFlow)
+            <h2>Mulai Buka Venue Anda Sekarang</h2>
+        @else
+            <h1>Mulai Buka Venue Anda Sekarang</h1>
+        @endif
         <p>Daftarkan venue olahraga Anda di ArenaSports. Nikmati keuntungan program mitra baru: gratis pendaftaran, jangkauan pelanggan lebih luas, manajemen booking otomatis, dan pembayaran yang aman.</p>
     </div>
 

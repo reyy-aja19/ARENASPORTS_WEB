@@ -81,9 +81,11 @@ class AdminVenuePagesTest extends TestCase
         ];
 
         foreach ($pages as $page) {
-            $this->withSession($session)
+            $response = $this->withSession($session)
                 ->get($page)
                 ->assertStatus(200);
+
+            $this->assertPageHasUniquePrimaryTitle($response->getContent(), $page);
         }
     }
 
@@ -111,13 +113,43 @@ class AdminVenuePagesTest extends TestCase
             '/admin/chatbot-settings',
             '/admin/users',
             '/admin/venues-manage',
+            '/admin/promos',
+            '/admin/promos/create',
+            '/admin/promos/statistics',
+            '/admin/rewards',
             '/admin/notifikasi',
         ];
 
         foreach ($pages as $page) {
-            $this->withSession($session)
+            $response = $this->withSession($session)
                 ->get($page)
                 ->assertStatus(200);
+
+            $this->assertPageHasUniquePrimaryTitle($response->getContent(), $page);
         }
+    }
+
+    private function assertPageHasUniquePrimaryTitle(string $html, string $page): void
+    {
+        preg_match_all('/<h1\b[^>]*>(.*?)<\/h1>/is', $html, $primaryHeadings);
+        $this->assertCount(1, $primaryHeadings[1], "Expected exactly one primary heading on {$page}.");
+
+        $primaryTitle = $this->normalizeHeading($primaryHeadings[1][0]);
+        preg_match_all('/<h2\b[^>]*>(.*?)<\/h2>/is', $html, $secondaryHeadings);
+
+        foreach ($secondaryHeadings[1] as $secondaryHeading) {
+            $this->assertNotSame(
+                $primaryTitle,
+                $this->normalizeHeading($secondaryHeading),
+                "Found a duplicated page title on {$page}."
+            );
+        }
+    }
+
+    private function normalizeHeading(string $heading): string
+    {
+        $text = html_entity_decode(strip_tags($heading), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+        return trim(preg_replace('/\s+/', ' ', $text) ?? '');
     }
 }

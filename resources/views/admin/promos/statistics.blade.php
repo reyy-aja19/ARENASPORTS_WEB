@@ -9,7 +9,7 @@
 @section('content')
 <div class="promo-stat-page">
     <section class="promo-stat-hero">
-        <h2><i class="fa-solid fa-chart-line"></i> Statistik Promo</h2>
+        <h2><i class="fa-solid fa-chart-line"></i> Performa Promo</h2>
         <p>Data aktual tayangan, kunjungan, penggunaan, dan nilai booking dari promo yang Anda kelola.</p>
     </section>
 
