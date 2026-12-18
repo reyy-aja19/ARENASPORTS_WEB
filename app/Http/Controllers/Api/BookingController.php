@@ -769,7 +769,9 @@ class BookingController extends BaseApiController
 
         $voucherId = $data['playtime_voucher_id'] ?? null;
         $requestedMethod = strtolower((string) ($data['payment_method'] ?? 'midtrans'));
-        $paymentMethod = $voucherId ? 'Voucher' : ($requestedMethod === 'cash' ? 'Tunai' : 'Midtrans');
+        $paymentMethod = $voucherId
+            ? 'Voucher'
+            : (in_array($requestedMethod, ['cash', 'tunai'], true) ? 'Tunai' : 'Midtrans');
         if (!$voucherId && !in_array($paymentMethod, ['Midtrans', 'Tunai'], true)) {
             throw ValidationException::withMessages([
                 'payment_method' => 'Metode pembayaran perpanjangan hanya Midtrans atau Tunai.',
