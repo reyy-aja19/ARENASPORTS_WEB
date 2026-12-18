@@ -46,7 +46,9 @@ class OpenMatchController extends BaseApiController
                 ->where('user_id', $user->id)
                 ->whereIn('status', ['DP', 'Lunas'])
                 ->whereDate('booking_date', '>=', today())
-                ->whereDoesntHave('openMatch')
+                ->whereDoesntHave('openMatch', function ($query) {
+                    $query->whereIn('status', ['Open', 'Penuh']);
+                })
                 ->orderBy('booking_date')
                 ->get()
                 ->filter(fn (Booking $booking) => Carbon::parse(
