@@ -66,16 +66,10 @@
 </style>
 
 <div class="va-page">
-    <section class="va-hero">
-        <div class="va-hero-copy">
-            <h2>Verifikasi Mitra Venue</h2>
-            <p>Tinjau identitas pemilik, informasi usaha, lokasi, dan dokumen pendukung sebelum memberikan akses Admin Venue.</p>
-        </div>
-        <div class="va-hero-stat">
-            <strong>{{ $applications->total() }}</strong>
-            <span>Total pengajuan</span>
-        </div>
-    </section>
+    <div class="va-summary-card" style="max-width:260px;">
+        <div class="va-summary-icon"><i class="fa-solid fa-file-circle-check"></i></div>
+        <div><strong>{{ $applications->total() }}</strong><span>Total pengajuan venue</span></div>
+    </div>
 
     <section class="va-summary">
         <div class="va-summary-card"><div class="va-summary-icon"><i class="fa-regular fa-clock"></i></div><div><strong>{{ $statusCounts['pending'] }}</strong><span>Menunggu - halaman ini</span></div></div>

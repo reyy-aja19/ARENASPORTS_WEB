@@ -1,14 +1,7 @@
 @extends('layouts.admin', ['title' => 'Manajemen Event Olahraga', 'heading' => 'Manajemen Event Olahraga'])
 
 @section('content')
-<div class="dashboard-hero surface dashboard-hero-clean" style="margin-bottom:20px;">
-    <div>
-        <span class="eyebrow">Turnamen & Kompetisi</span>
-        <h2>Kelola Turnamen dan Kompetisi</h2>
-        <p style="margin:5px 0 0; color:#5d7266; font-size:13px;">
-            Publikasikan turnamen dan event resmi venue Anda. Event yang dipublikasikan akan otomatis muncul di aplikasi user dan mengirim notifikasi secara realtime.
-        </p>
-    </div>
+<div style="display:flex;justify-content:flex-end;margin-bottom:20px;">
     <a href="{{ route('admin.events.create') }}" class="btn-ui btn-green anim-click">
         <i class="fa-solid fa-plus"></i> Buat Event Baru
     </a>
@@ -109,7 +102,7 @@
                                 <a class="btn-ui btn-gray" href="{{ route('admin.events.registrations', $event) }}" style="padding:6px 12px; font-size:12px;">
                                     <i class="fa-solid fa-users"></i> Pendaftar ({{ $event->registrations_count ?? 0 }})
                                 </a>
-                                <a class="btn-ui btn-green" href="{{ route('admin.events.edit', $event) }}" style="padding:6px 12px; font-size:12px;">
+                                <a class="btn-ui btn-blue" href="{{ route('admin.events.edit', $event) }}" style="padding:6px 12px; font-size:12px;">
                                     <i class="fa-solid fa-pen"></i> Edit
                                 </a>
                                 <form method="POST" action="{{ route('admin.events.destroy', $event) }}" data-confirm="Apakah Anda yakin ingin menghapus event ini? Tindakan ini tidak dapat dibatalkan." data-confirm-title="Hapus Event" data-confirm-variant="danger" data-confirm-button="Ya, Hapus">

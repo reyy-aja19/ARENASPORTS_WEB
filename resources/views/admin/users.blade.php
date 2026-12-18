@@ -21,7 +21,7 @@
                 <td><span class="{{ $user->status === 'Aktif' ? 'status-active' : 'status-inactive' }}">{{ $user->status }}</span></td>
                 <td>
                     <div class="btn-row wrap">
-                        <a class="btn-ui btn-green" href="{{ route('admin.users.edit', $user) }}">Edit</a>
+                        <a class="btn-ui btn-blue" href="{{ route('admin.users.edit', $user) }}">Edit</a>
                         <form method="POST" action="{{ route('admin.users.toggle', $user) }}">@csrf<button class="btn-ui btn-gray">{{ $user->status === 'Aktif' ? 'Nonaktifkan' : 'Aktifkan' }}</button></form>
                         @if(!in_array($user->role, ['admin', 'superadmin', 'venue_admin']))
                         <form method="POST" action="{{ route('admin.users.delete', $user) }}" data-confirm="Hapus user ini? Tindakan ini tidak dapat dibatalkan." data-confirm-title="Hapus User" data-confirm-variant="danger" data-confirm-button="Ya, Hapus">@csrf @method('DELETE')<button class="btn-ui btn-red">Hapus</button></form>

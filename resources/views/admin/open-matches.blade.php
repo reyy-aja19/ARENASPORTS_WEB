@@ -1,15 +1,8 @@
 @extends('layouts.admin', ['title' => 'Manajemen Open Match', 'heading' => 'Manajemen Open Match'])
 
 @section('content')
-    <div class="openmatch-mobile-head">
-        <div class="openmatch-head-copy">
-            <h2>Kelola Pertandingan Komunitas</h2>
-            <p>Atur jadwal, kapasitas, venue, dan peserta open match dari satu halaman.</p>
-        </div>
-        <div class="openmatch-head-actions">
-            <a href="{{ route('admin.events.index') }}" class="btn-ui btn-gray" style="text-decoration:none;"><i class="fa-solid fa-trophy"></i> Event Resmi</a>
-            <button type="button" class="btn-ui btn-green" onclick="document.getElementById('openMatchForm').scrollIntoView({behavior:'smooth'})"><i class="fa-solid fa-plus"></i> Buat Open Match</button>
-        </div>
+    <div style="display:flex;justify-content:flex-end;margin-bottom:14px;">
+        <button type="button" class="btn-ui btn-green" onclick="document.getElementById('openMatchForm').scrollIntoView({behavior:'smooth'})"><i class="fa-solid fa-plus"></i> Buat Open Match</button>
     </div>
 
     <section class="surface openmatch-controls">
@@ -41,7 +34,6 @@
             @endforeach
         </div>
         @if(($filter ?? 'aktif') === 'aktif')
-            <p class="openmatch-filter-note">Menampilkan open match aktif. Match selesai/dibatalkan disembunyikan agar daftar tetap rapi, tetapi masih bisa dibuka lewat tab arsip.</p>
         @endif
 
     <form method="GET" action="{{ route('admin.openmatches') }}" class="compact-form openmatch-venue-filter">
@@ -72,14 +64,12 @@
                 <a href="{{ route('admin.openmatches', ['filter' => $filter ?? 'aktif']) }}" class="btn-ui btn-gray" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none">Reset Filter</a>
             </div>
         </div>
-        <small style="color:#64748b;display:block;margin-top:8px">Filter ini membantu memilih booking sesuai venue/lapangan yang Anda kelola.</small>
         </form>
     </section>
 
     <form id="openMatchForm" class="surface compact-form openmatch-form-mobile" action="{{ route('admin.openmatches.store') }}" method="POST" enctype="multipart/form-data">
         @csrf
         <h3>Buat Open Match Komunitas</h3>
-        <div class="openmatch-form-section">Detail Pertandingan</div>
         <div class="grid-4">
             <div class="form-group"><label>Judul Match</label><input class="input-ui" name="title" placeholder="Contoh: Cari lawan futsal" required></div>
             <div class="form-group"><label>Cabang Olahraga</label><select class="select-ui" name="jenis" required><option>Futsal</option><option>Badminton</option><option>Basket</option><option>Voli</option></select></div>
@@ -117,7 +107,6 @@
                         </option>
                     @endforeach
                 </select>
-                <small style="color:#64748b;display:block;margin-top:6px;line-height:1.6">Pilih booking (direkomendasikan) agar host/lokasi otomatis. Jika tanpa booking, isi Lapangan di bawah.</small>
                 <div id="openMatchBookingInfo" style="margin-top:8px;font-size:12px;color:#166534;display:none"></div>
             </div>
             <div class="form-group" style="grid-column:span 2;">
@@ -128,7 +117,6 @@
                         <option value="{{ $court->id }}" {{ (int) old('lapangan_id') === (int) $court->id ? 'selected' : '' }}>{{ $court->venue?->name ? $court->venue->name . ' / ' : '' }}{{ $court->nama }}</option>
                     @endforeach
                 </select>
-                <small style="color:#64748b;display:block;margin-top:6px;line-height:1.6">Wajib dipilih jika tidak menggunakan booking terkait.</small>
             </div>
         </div>
         <div class="form-group">
@@ -229,7 +217,7 @@
                     </form>
                 </details>
                 <div class="btn-row wrap openmatch-actions">
-                    <a href="{{ route('user.openmatches.chat', $match) }}" class="btn-ui btn-green" target="_blank" style="text-decoration:none;"><i class="fa-solid fa-comments"></i> Obrolan</a>
+                    <a href="{{ route('user.openmatches.chat', $match) }}" class="btn-ui btn-blue" target="_blank" style="text-decoration:none;"><i class="fa-solid fa-comments"></i> Obrolan</a>
                     <form method="POST" action="{{ route('admin.openmatches.toggle', $match) }}">@csrf<button class="btn-ui btn-gray" type="submit">Ubah Status</button></form>
                     <form method="POST" action="{{ route('admin.openmatches.delete', $match) }}" data-confirm="Hapus open match ini? Tindakan ini tidak dapat dibatalkan." data-confirm-title="Hapus Open Match" data-confirm-variant="danger" data-confirm-button="Ya, Hapus">@csrf @method('DELETE')<button class="btn-ui btn-red" type="submit">Hapus</button></form>
                 </div>

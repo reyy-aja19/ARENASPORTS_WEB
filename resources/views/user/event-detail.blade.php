@@ -159,7 +159,6 @@
                 <div class="evd-row"><span>Biaya registrasi</span><strong>{{ $fee > 0 ? 'Rp ' . number_format($fee, 0, ',', '.') . ' / ' . $quotaUnit : 'Gratis' }}</strong></div>
                 <div class="evd-row"><span>Status pembayaran</span><strong>{{ $fee > 0 ? 'Dikonfirmasi ke penyelenggara' : 'Tidak ada pembayaran' }}</strong></div>
                 <div class="evd-row"><span>Kontak penyelenggara</span><strong>{{ $event->contact_phone ?: 'Hubungi lewat WhatsApp' }}</strong></div>
-                <div class="evd-alert info" style="margin:14px 0 0"><strong><i class="fa-solid fa-circle-info"></i> Cara pembayaran</strong>{{ $fee > 0 ? 'Pembayaran registrasi dilakukan langsung ke penyelenggara event. Setelah kirim formulir pendaftaran, lanjutkan konfirmasi via WhatsApp untuk nominal dan metode pembayaran.' : 'Event ini gratis. Tetap kirim formulir pendaftaran agar kuota dan data peserta tercatat oleh penyelenggara.' }}</div>
             </section>
 
             @if(($event->map_latitude && $event->map_longitude) || $event->maps_url)
@@ -249,7 +248,6 @@
                             @method('DELETE')
                             <button type="submit" class="evd-btn cancel"><i class="fa-solid fa-xmark"></i> Batalkan Pendaftaran</button>
                         </form>
-                        <p style="margin:8px 0 0;font-size:11px;color:#7b8c83;line-height:1.6">Jika sudah membayar langsung ke penyelenggara, hubungi penyelenggara untuk membahas pengembalian dana.</p>
                     @else
                         <div class="evd-alert info" style="margin-top:12px">
                             <strong><i class="fa-solid fa-lock"></i> Pembatalan ditutup</strong>

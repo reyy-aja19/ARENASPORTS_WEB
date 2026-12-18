@@ -14,7 +14,11 @@
     $pendingRedemptionCount = $redemptionCount->whereIn('status', ['Menunggu Verifikasi', 'Menunggu Pengambilan', 'Berhasil'])->count();
 @endphp
 <div class="reward-page">
-<section class="reward-hero"><div><h2><i class="fa-solid fa-gift"></i> Program Reward dan Penukaran</h2><p>Kelola hadiah, kebutuhan poin, venue, dan verifikasi penukaran pengguna.</p></div><div class="reward-kpis"><span><i class="fa-solid fa-ticket"></i> {{ $rewardCount->count() }} reward</span><span><i class="fa-solid fa-circle-check"></i> {{ $activeRewardCount }} aktif</span><span><i class="fa-solid fa-hourglass-half"></i> {{ $pendingRedemptionCount }} menunggu verifikasi</span></div></section>
+<div class="reward-kpis" style="display:flex;gap:9px;flex-wrap:wrap;">
+    <span style="padding:9px 12px;border-radius:11px;background:#fff;border:1px solid #e5eee9;color:#173e2d;font-size:12px;font-weight:700;"><i class="fa-solid fa-ticket" style="color:#07834f"></i> {{ $rewardCount->count() }} reward</span>
+    <span style="padding:9px 12px;border-radius:11px;background:#fff;border:1px solid #e5eee9;color:#173e2d;font-size:12px;font-weight:700;"><i class="fa-solid fa-circle-check" style="color:#07834f"></i> {{ $activeRewardCount }} aktif</span>
+    <span style="padding:9px 12px;border-radius:11px;background:#fff;border:1px solid #e5eee9;color:#173e2d;font-size:12px;font-weight:700;"><i class="fa-solid fa-hourglass-half" style="color:#b45309"></i> {{ $pendingRedemptionCount }} menunggu verifikasi</span>
+</div>
 
 @php
     $adminId = (int) session('admin_user_id');
@@ -32,7 +36,7 @@
     </div>
 @endif
 
-<section class="reward-section"><div class="reward-section-title"><div><h3><i class="fa-solid fa-plus-circle" style="color:#07834f"></i> Tambah Reward Baru</h3><p>Buat hadiah fisik, voucher diskon, atau voucher jam bermain.</p></div></div><form class="compact-form reward-create" action="{{ route('admin.rewards.store') }}" method="POST" enctype="multipart/form-data">
+<section class="reward-section"><div class="reward-section-title"><div><h3><i class="fa-solid fa-plus-circle" style="color:#07834f"></i> Tambah Reward Baru</h3></div></div><form class="compact-form reward-create" action="{{ route('admin.rewards.store') }}" method="POST" enctype="multipart/form-data">
     @csrf
     <div class="grid-4">
         <div class="form-group">
@@ -95,9 +99,7 @@
             </select>
             <small class="muted">
                 @if($isSuperadmin ?? false)
-                    Reward global dikelola ARENASPORTS dan memakai poin gabungan. Reward venue memakai poin venue tersebut.
                 @else
-                    Admin venue wajib memilih venue sendiri. Reward global hanya dapat dibuat oleh ARENASPORTS.
                 @endif
             </small>
         </div>
@@ -146,7 +148,7 @@
             </div>
             <div class="reward-actions">
                 @if($manageable)
-                    <a class="btn-ui btn-green" href="{{ route('admin.rewards.edit', $reward) }}">Edit</a>
+                    <a class="btn-ui btn-blue" href="{{ route('admin.rewards.edit', $reward) }}">Edit</a>
                     <form method="POST" action="{{ route('admin.rewards.toggle', $reward) }}">@csrf<button class="btn-ui btn-gray" type="submit">Toggle</button></form>
                     <form method="POST" action="{{ route('admin.rewards.delete', $reward) }}" data-confirm="Hapus reward ini? Tindakan ini tidak dapat dibatalkan." data-confirm-title="Hapus Reward" data-confirm-variant="danger" data-confirm-button="Ya, Hapus">@csrf @method('DELETE')<button class="btn-ui btn-red" type="submit">Hapus</button></form>
                 @else
@@ -159,7 +161,7 @@
     @endforelse
 </div></section>
 
-<section class="reward-section"><div class="reward-section-title"><div><h3><i class="fa-solid fa-clock-rotate-left" style="color:#07834f"></i> Riwayat Penukaran</h3><p>Pantau kode QR dan verifikasi penggunaan voucher.</p></div><span class="muted" style="font-size:12px">{{ $redemptionCount->count() }} penukaran</span></div><div class="reward-table">
+<section class="reward-section"><div class="reward-section-title"><div><h3><i class="fa-solid fa-clock-rotate-left" style="color:#07834f"></i> Riwayat Penukaran</h3></div><span class="muted" style="font-size:12px">{{ $redemptionCount->count() }} penukaran</span></div><div class="reward-table">
     <table>
         <thead><tr><th>No</th><th>Tanggal</th><th>User</th><th>Hadiah</th><th>Berlaku di</th><th>Kode QR</th><th>Status</th><th>Aksi</th></tr></thead>
         <tbody>
@@ -242,7 +244,7 @@
 @php
     $usedRedemptions = collect($redemptions)->filter(fn($i) => $i->used_at || in_array($i->status, ['Terpakai']))->values();
 @endphp
-<section class="reward-section"><div class="reward-section-title"><div><h3><i class="fa-solid fa-ticket" style="color:#07834f"></i> Penggunaan Voucher</h3><p>Voucher digital yang sudah dipakai pada booking/perpanjangan.</p></div><span class="muted" style="font-size:12px">{{ $usedRedemptions->count() }} penggunaan</span></div><div class="reward-table">
+<section class="reward-section"><div class="reward-section-title"><div><h3><i class="fa-solid fa-ticket" style="color:#07834f"></i> Penggunaan Voucher</h3></div><span class="muted" style="font-size:12px">{{ $usedRedemptions->count() }} penggunaan</span></div><div class="reward-table">
     <table>
         <thead><tr><th>Tanggal Pakai</th><th>User</th><th>Voucher</th><th>Kode</th><th>Dipakai Pada</th><th>Nilai</th><th>Status</th></tr></thead>
         <tbody>

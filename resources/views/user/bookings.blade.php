@@ -956,7 +956,7 @@ document.addEventListener('DOMContentLoaded', function () {
             e.preventDefault();
             const paymentMethod = form.querySelector('select[name="payment_method"]')?.value || 'Midtrans';
             const msg = paymentMethod === 'Tunai'
-                ? 'Ajukan perpanjangan dengan pembayaran Tunai? Slot akan diblokir sementara maksimal 60 menit sampai admin mengonfirmasi pembayaran.'
+                ? 'Ajukan perpanjangan dengan pembayaran Tunai? Slot akan diblokir sementara selama 10 menit menunggu pembayaran/konfirmasi.'
                 : 'Ajukan perpanjangan booking dan lanjutkan pembayaran Midtrans?';
             window.asConfirm({
                 title: 'Ajukan Perpanjangan',

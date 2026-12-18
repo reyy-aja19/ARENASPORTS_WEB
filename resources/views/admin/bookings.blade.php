@@ -71,7 +71,7 @@
     @csrf
 
     <h3 style="margin-bottom:8px;">Tambah Booking Manual</h3>
-    <p style="margin:0 0 18px;color:#64748b;font-size:13px;line-height:1.6">Gunakan form ini untuk mencatat booking offline/walk-in. Pilih metode dan status pembayaran sesuai kondisi sebenarnya. Untuk booking online user biasa, gunakan alur booking aplikasi.</p>
+    <p style="margin:0 0 18px;color:#64748b;font-size:13px;line-height:1.6"></p>
 
     <div class="grid-4">
 
@@ -108,7 +108,6 @@
                     </option>
                 @endforeach
             </select>
-            <small style="color:#64748b">Catat metode pembayaran yang diterima secara offline.</small>
         </div>
 
         <div class="form-group">
@@ -155,7 +154,6 @@
                 <option value="Menunggu" {{ old('payment_status', 'Menunggu') == 'Menunggu' ? 'selected' : '' }}>Menunggu Pembayaran</option>
                 <option value="Lunas" {{ old('payment_status') == 'Lunas' ? 'selected' : '' }}>Lunas / Sudah Dibayar</option>
             </select>
-            <small style="color:#64748b">Pilih “Lunas” jika pembayaran sudah diterima admin.</small>
         </div>
 
     </div>
@@ -173,9 +171,6 @@
 
     <div style="padding:16px 18px;">
         <h3>Daftar Booking Lapangan</h3>
-        <p style="margin-top:5px;color:#64748b;">
-            Kelola booking, pembayaran, dan perpanjangan waktu sewa lapangan.
-        </p>
     </div>
 
     <table>
@@ -255,7 +250,7 @@
                                     <button class="btn-ui btn-green" type="submit">Konfirmasi Cash</button>
                                 </form>
                             @elseif($bookingPayment && $bookingIsPaid)
-                                <a class="btn-ui btn-green" href="{{ route('admin.payments.receipt', $bookingPayment) }}" target="_blank" rel="noopener">Cetak Struk</a>
+                                <a class="btn-ui btn-blue" href="{{ route('admin.payments.receipt', $bookingPayment) }}" target="_blank" rel="noopener">Cetak Struk</a>
                             @endif
 
                             {{-- HAPUS BOOKING --}}

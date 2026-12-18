@@ -1,15 +1,7 @@
 @extends('layouts.admin', ['title' => 'Manajemen Venue', 'heading' => 'Manajemen Venue'])
 
 @section('content')
-<div class="dashboard-hero surface dashboard-hero-clean" style="margin-bottom:20px;">
-    <div>
-        <span class="eyebrow">Superadmin</span>
-        <h2>Kelola Venue Platform</h2>
-        <p style="margin:5px 0 0;color:#5d7266;font-size:13px;">
-            Kelola seluruh venue platform. Klik venue untuk melihat dan mengelola lapangan di dalamnya.
-        </p>
-    </div>
-</div>
+
 
 <div class="panel-card" style="padding:22px;">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px;">
@@ -49,7 +41,7 @@
                         <td>{{ $venue->city ?? '-' }}</td>
                         <td>
                             <div class="btn-row wrap">
-                                <a class="btn-ui btn-green" href="{{ route('admin.venues.manage.show', $venue) }}" style="padding:6px 12px;font-size:12px;">
+                                <a class="btn-ui btn-blue" href="{{ route('admin.venues.manage.show', $venue) }}" style="padding:6px 12px;font-size:12px;">
                                     <i class="fa-solid fa-store"></i> Detail Venue
                                 </a>
                                 <a class="btn-ui btn-gray" href="{{ route('admin.venues.manage.courts', $venue) }}" style="padding:6px 12px;font-size:12px;">

@@ -66,17 +66,10 @@
 @endphp
 
 <div class="reports-page">
-    <section class="reports-hero">
-        <div class="reports-hero-copy">
-            <span class="reports-eyebrow"><i class="fa-solid fa-file-arrow-down"></i> Pusat Export Data</span>
-            <h2>Laporan Booking & Pembayaran</h2>
-            <p>{{ $isSuperAdminView ? 'Pantau dan unduh rekap transaksi dari panel Superadmin.' : 'Pantau dan unduh rekap transaksi venue yang berada dalam pengelolaan Anda.' }} Atur filter terlebih dahulu agar file yang diunduh sesuai kebutuhan.</p>
-        </div>
-        <div class="reports-hero-actions">
-            <a class="reports-download" href="{{ route('admin.reports.export.csv', $exportQuery) }}"><i class="fa-solid fa-file-csv"></i> Export CSV</a>
-            <a class="reports-download excel" href="{{ route('admin.reports.export.excel', $exportQuery) }}"><i class="fa-solid fa-file-excel"></i> Export Excel</a>
-        </div>
-    </section>
+    <div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;">
+        <a class="reports-download" href="{{ route('admin.reports.export.csv', $exportQuery) }}" style="background:#0f8a4b;color:#fff;box-shadow:none;"><i class="fa-solid fa-file-csv"></i> Export CSV</a>
+        <a class="reports-download excel" href="{{ route('admin.reports.export.excel', $exportQuery) }}" style="background:#fff;color:#0f8a4b;border:1px solid #cfe3d6;box-shadow:none;"><i class="fa-solid fa-file-excel"></i> Export Excel</a>
+    </div>
 
     <section class="reports-stats" aria-label="Ringkasan laporan">
         <div class="reports-stat"><span class="reports-stat-icon"><i class="fa-solid fa-receipt"></i></span><div><small>Total Transaksi</small><strong>{{ number_format($reportCount, 0, ',', '.') }}</strong></div></div>
@@ -87,7 +80,7 @@
 
     <section class="reports-panel">
         <div class="reports-panel-head">
-            <div><h3><i class="fa-solid fa-sliders" style="color:#0c9842;margin-right:7px"></i> Filter Laporan</h3><p>Pilih rentang tanggal, status, dan metode pembayaran untuk menyaring data.</p></div>
+            <div><h3><i class="fa-solid fa-sliders" style="color:#0c9842;margin-right:7px"></i> Filter Laporan</h3></div>
         </div>
         <form method="GET" action="{{ route('admin.reports') }}">
             <div class="reports-filter-grid">
@@ -116,7 +109,7 @@
 
     <section class="reports-panel">
         <div class="reports-panel-head">
-            <div><h3><i class="fa-solid fa-table-list" style="color:#0c9842;margin-right:7px"></i> Data Transaksi</h3><p>Daftar transaksi berdasarkan filter yang sedang diterapkan.</p></div>
+            <div><h3><i class="fa-solid fa-table-list" style="color:#0c9842;margin-right:7px"></i> Data Transaksi</h3></div>
             <span class="reports-eyebrow" style="background:#eaf8ee;border-color:#d8efdf;color:#16723a"><i class="fa-solid fa-database"></i> {{ number_format($reportCount, 0, ',', '.') }} Data</span>
         </div>
         <div class="reports-table-wrap">
@@ -154,7 +147,6 @@
         </div>
         <div class="reports-table-footer">
             <span>Status: {{ $statusLabel }} - Metode: {{ $methodLabel }}</span>
-            <span><i class="fa-solid fa-circle-info"></i> Export mengikuti filter aktif.</span>
         </div>
         @if($reports->total() > 0)
             <div class="reports-pagination">{{ $reports->links('vendor.pagination.arenasports', ['itemLabel' => 'transaksi']) }}</div>

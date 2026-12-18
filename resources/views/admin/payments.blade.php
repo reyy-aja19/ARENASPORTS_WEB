@@ -18,13 +18,6 @@
     $filters = $filters ?? ['method' => '', 'status' => '', 'q' => ''];
 @endphp
 <div class="payment-page">
-    <section class="payment-hero">
-        <div>
-            <h2><i class="fa-solid fa-wallet"></i> Pusat Pembayaran</h2>
-            <p>Pantau transaksi booking dan perpanjangan, cek status Midtrans, serta konfirmasi pembayaran tunai dengan aman.</p>
-        </div>
-        <div style="font-size:12px;color:#d1fae5"><i class="fa-regular fa-calendar"></i> Data transaksi terbaru</div>
-    </section>
 
     <section class="payment-stats">
         <div class="payment-stat"><div class="ico"><i class="fa-solid fa-receipt"></i></div><div><small>Total transaksi</small><strong>{{ number_format($paymentRows->count(), 0, ',', '.') }}</strong></div></div>
@@ -167,7 +160,7 @@
                                         <button type="submit" class="btn-ui btn-red"><i class="fa-solid fa-xmark"></i> Tolak</button>
                                     </form>
                                 @elseif($isPaid)
-                                    <button type="button" class="btn-ui btn-green js-payment-detail" data-detail="@json($detailPayload, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT)"><i class="fa-solid fa-circle-info"></i> Detail</button>
+                                    <button type="button" class="btn-ui btn-blue js-payment-detail" data-detail="@json($detailPayload, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT)"><i class="fa-solid fa-circle-info"></i> Detail</button>
                                     <a class="btn-ui btn-gray" href="{{ route('admin.payments.receipt', $payment) }}" target="_blank" rel="noopener"><i class="fa-solid fa-print"></i> Struk</a>
                                 @else
                                     <button type="button" class="btn-ui btn-gray js-payment-detail" data-detail="@json($detailPayload, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT)"><i class="fa-solid fa-circle-info"></i> Detail</button>

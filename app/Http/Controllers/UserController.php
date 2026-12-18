@@ -708,8 +708,8 @@ public function courtDetail(
             if ($finalTotal > 0) {
                 $paymentExpiredAt = now()->addMinutes(
                     $method === 'Cash'
-                        ? (int) config('payments.cash_ttl_minutes', 30)
-                        : (int) config('payments.midtrans_ttl_minutes', 10)
+                        ? (int) config('payments.booking_cash_ttl_minutes', 30)
+                        : (int) config('payments.booking_midtrans_ttl_minutes', 15)
                 );
             }
             $freeMethod = $appliedPromo && !$appliedVoucher ? 'Promo' : 'Voucher';
@@ -1002,15 +1002,31 @@ public function courtDetail(
             return back()->withInput()->withErrors(['requested_date' => $conflict]);
         }
 
-        $reschedule = BookingRescheduleRequest::create([
-            'booking_id' => $booking->id,
-            'user_id' => $user->id,
-            'requested_date' => $newDate,
-            'requested_start_time' => $data['requested_start_time'],
-            'requested_end_time' => $data['requested_end_time'],
-            'note' => $data['note'] ?? null,
-            'status' => 'Menunggu',
-        ]);
+        try {
+            $reschedule = DB::transaction(function () use ($booking, $user, $newDate, $data) {
+                Booking::whereKey($booking->id)->lockForUpdate()->firstOrFail();
+
+                $hasPending = BookingRescheduleRequest::where('booking_id', $booking->id)
+                    ->where('status', 'Menunggu')
+                    ->lockForUpdate()
+                    ->exists();
+                if ($hasPending) {
+                    throw new \RuntimeException('Masih ada pengajuan reschedule yang menunggu persetujuan admin venue.');
+                }
+
+                return BookingRescheduleRequest::create([
+                    'booking_id' => $booking->id,
+                    'user_id' => $user->id,
+                    'requested_date' => $newDate,
+                    'requested_start_time' => $data['requested_start_time'],
+                    'requested_end_time' => $data['requested_end_time'],
+                    'note' => $data['note'] ?? null,
+                    'status' => 'Menunggu',
+                ]);
+            });
+        } catch (\RuntimeException $e) {
+            return back()->withInput()->with('error', $e->getMessage());
+        }
 
         $venueOwner = $lapangan?->venue?->owner ?? User::find($lapangan?->owner_admin_id ?? 0);
         if ($venueOwner && (int) $venueOwner->id !== (int) $user->id) {
@@ -1387,11 +1403,8 @@ public function courtDetail(
 
             $extensionExpiredAt = null;
             if ($extensionStatus !== 'Lunas') {
-                $extensionExpiredAt = now()->addMinutes(
-                $paymentMethod === 'Tunai'
-                    ? (int) config('payments.cash_ttl_minutes', 30)
-                    : (int) config('payments.midtrans_ttl_minutes', 10)
-            );
+                // Perpanjangan: 10 menit untuk semua metode pembayaran.
+                $extensionExpiredAt = now()->addMinutes((int) config('payments.extension_ttl_minutes', 10));
             }
 
             $extension = BookingExtension::create([

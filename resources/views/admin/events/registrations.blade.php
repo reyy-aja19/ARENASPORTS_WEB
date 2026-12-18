@@ -29,7 +29,7 @@
         <a href="{{ route('admin.events.index') }}" class="btn-ui btn-gray">
             <i class="fa-solid fa-arrow-left"></i> Kembali
         </a>
-        <a href="{{ route('admin.events.edit', $event) }}" class="btn-ui btn-green">
+        <a href="{{ route('admin.events.edit', $event) }}" class="btn-ui btn-blue">
             <i class="fa-solid fa-pen"></i> Edit Event
         </a>
     </div>
@@ -109,7 +109,7 @@
                         <td>
                             <div class="btn-row wrap">
                                 @if($registration->whatsapp_number)
-                                    <a class="btn-ui btn-green" target="_blank" rel="noopener"
+                                    <a class="btn-ui btn-blue" target="_blank" rel="noopener"
                                        href="https://wa.me/{{ $registration->whatsapp_number }}?text={{ urlencode('Halo ' . $registration->captain_name . ', kami dari penyelenggara event ' . $event->title . '. Terima kasih telah mendaftarkan tim ' . $registration->team_name . '.') }}"
                                        style="padding:6px 12px;font-size:12px;">
                                         <i class="fa-brands fa-whatsapp"></i> Chat

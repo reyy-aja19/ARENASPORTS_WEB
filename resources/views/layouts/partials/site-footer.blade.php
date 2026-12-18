@@ -13,7 +13,8 @@
 .as-site-footer .contact{display:flex;gap:10px;margin-bottom:12px;align-items:flex-start}
 .as-site-footer .contact i{width:17px;color:#10b981;margin-top:2px}
 .as-site-footer .socials{display:flex;flex-wrap:wrap;gap:9px;margin-top:18px}
-.as-site-footer .socials span{width:37px;height:37px;display:grid;place-items:center;border:1px solid rgba(255,255,255,.12);border-radius:11px;color:#10b981;background:rgba(255,255,255,.035)}
+.as-site-footer .socials a,.as-site-footer .socials span{width:37px;height:37px;display:grid;place-items:center;border:1px solid rgba(255,255,255,.12);border-radius:11px;color:#10b981;background:rgba(255,255,255,.035);text-decoration:none;transition:.18s ease}
+.as-site-footer .socials a:hover{background:rgba(16,185,129,.14);border-color:rgba(16,185,129,.35);transform:translateY(-1px)}
 .as-site-footer .bottom{border-top:1px solid rgba(255,255,255,.12);padding-top:19px;display:flex;align-items:center;justify-content:space-between;gap:15px;color:#82978c;font-size:11px}
 .as-site-footer .bottom strong{color:#dce9df}
 .as-site-footer .lang-switch{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -34,10 +35,10 @@
                 <p class="desc">{{ __('Platform digital untuk menemukan lapangan, melakukan booking, dan membangun komunitas olahraga bersama ArenaSports.') }}</p>
                 <p class="tagline">Play. Book. Connect.</p>
                 <div class="socials">
-                    <span title="Instagram"><i class="fa-brands fa-instagram"></i></span>
-                    <span title="TikTok"><i class="fa-brands fa-tiktok"></i></span>
-                    <span title="Facebook"><i class="fa-brands fa-facebook-f"></i></span>
-                    <span title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></span>
+                    <a href="{{ route('contact.page') }}" title="Instagram" aria-label="Instagram ArenaSports"><i class="fa-brands fa-instagram"></i></a>
+                    <a href="{{ route('contact.page') }}" title="TikTok" aria-label="TikTok ArenaSports"><i class="fa-brands fa-tiktok"></i></a>
+                    <a href="{{ route('contact.page') }}" title="Facebook" aria-label="Facebook ArenaSports"><i class="fa-brands fa-facebook-f"></i></a>
+                    <a href="{{ route('contact.page') }}" title="WhatsApp" aria-label="WhatsApp ArenaSports"><i class="fa-brands fa-whatsapp"></i></a>
                 </div>
             </div>
 
@@ -64,6 +65,7 @@
 
             <div>
                 <h4>{{ __('Hubungi Kami') }}</h4>
+                <p class="desc" style="margin-bottom:14px;max-width:240px;">{{ __('Butuh bantuan booking atau kerja sama venue? Tim ArenaSports siap membantu.') }}</p>
                 <a href="{{ route('contact.page') }}" style="display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border-radius:10px;background:#10b981;color:#064e3b;text-decoration:none;font-weight:800;font-size:12px;margin-top:4px;">
                     <i class="fa-regular fa-paper-plane"></i> {{ __('Kontak') }}
                 </a>

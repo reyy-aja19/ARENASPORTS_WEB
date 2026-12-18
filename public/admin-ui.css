@@ -118,9 +118,9 @@ button,input,select,textarea{font:inherit}
 .user-meta strong{display:block;color:var(--text);font-size:13px}
 
 .content { padding:20px 4px 30px; }
-.page-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin:2px 0 18px}
-.page-title-wrap{display:flex;flex-direction:column;gap:6px}
-.page-title { font-size:28px; color:#0c5d2a; font-weight:800; letter-spacing:-.02em; margin:0; }
+.page-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin:0 0 16px}
+.page-title-wrap{display:flex;flex-direction:column;gap:4px;min-width:0}
+.page-title { font-size:26px; line-height:1.2; color:#114f2a; font-weight:800; letter-spacing:-.02em; margin:0; }
 .page-subtitle{font-size:13px;color:var(--muted)}
 
 .surface, .panel-card, .data-table, .review-card, .form-card, .center-box, .reward-card, .stat-card, .court-card, .login-card, .helper-box {
@@ -161,6 +161,8 @@ button,input,select,textarea{font:inherit}
 }
 .btn-ui:hover{transform:translateY(-1px)}
 .btn-green { background: linear-gradient(135deg, var(--green) 0%, var(--green-dark) 100%); color:#fff; }
+.btn-blue { background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%); color:#fff; }
+.btn-amber { background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); color:#fff; }
 .btn-red { background: linear-gradient(135deg, #ff6363 0%, #db2f2f 100%); color:#fff; }
 .btn-gray { background:#fff; color:#245434; border:1px solid rgba(16,98,47,.15); }
 .btn-row { display:flex; gap:8px; }
@@ -365,6 +367,8 @@ body { overflow-x: hidden; }
 .btn-ui::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.32),transparent);transform:translateX(-120%);transition:.36s ease;}
 .btn-ui:hover::after{transform:translateX(120%)}
 .btn-ui:hover{transform:translateY(-2px);box-shadow:0 16px 34px rgba(16,120,58,.16)}
+.btn-blue:hover{box-shadow:0 16px 34px rgba(29,78,216,.20)}
+.btn-amber:hover{box-shadow:0 16px 34px rgba(217,119,6,.20)}
 .btn-red:hover{box-shadow:0 16px 34px rgba(219,47,47,.18)}
 .sidebar-link{position:relative;overflow:hidden;}
 .sidebar-link::after{content:'';position:absolute;left:0;top:50%;width:4px;height:0;background:#fff;border-radius:99px;transform:translateY(-50%);transition:.2s ease;}

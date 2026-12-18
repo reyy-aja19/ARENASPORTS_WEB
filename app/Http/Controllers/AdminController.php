@@ -1251,14 +1251,33 @@ class AdminController extends Controller
         return back()->with('success', 'Booking manual berhasil ditambahkan.');
     }
 
+    private function hasPendingExtensionOverlap(int $lapanganId, string $bookingDate, string $startTime, string $endTime): bool
+    {
+        return \App\Models\BookingExtension::where('status', 'Menunggu')
+            ->where('previous_end_time', '<', $endTime)
+            ->where('new_end_time', '>', $startTime)
+            ->whereHas('booking', function ($query) use ($lapanganId, $bookingDate) {
+                $query->where('lapangan_id', $lapanganId)
+                    ->whereDate('booking_date', $bookingDate)
+                    ->whereIn('status', ['Menunggu', 'DP', 'Lunas']);
+            })
+            ->exists();
+    }
+
     private function rescheduleSlotConflict(int $lapanganId, string $bookingDate, array $slotItems, int $excludeBookingId): ?string
     {
-        $bookings = Booking::with('slots:id,booking_id,start_time,end_time')
+        $bookingsQuery = Booking::with([
+                'slots:id,booking_id,start_time,end_time',
+                'payment:id,booking_id,status,method,expired_at,created_at',
+            ])
             ->where('lapangan_id', $lapanganId)
             ->whereDate('booking_date', $bookingDate)
-            ->where('id', '!=', $excludeBookingId)
             ->whereIn('status', ['Menunggu', 'DP', 'Lunas'])
-            ->get(['id', 'start_time', 'end_time']);
+            ->where('id', '!=', $excludeBookingId);
+
+        $bookings = $bookingsQuery->get(['id', 'start_time', 'end_time', 'status']);
+        $expiry = app(\App\Services\BookingExpiryService::class);
+        $bookings = $bookings->filter(fn ($booking) => $expiry->isPendingBookingStillValid($booking))->values();
 
         $lapangan = Lapangan::select('id', 'venue_id')->find($lapanganId);
 
@@ -1300,6 +1319,10 @@ class AdminController extends Controller
                         return 'Jam ' . $start . ' sudah dipesan. Silakan pilih jam lain.';
                     }
                 }
+            }
+
+            if ($this->hasPendingExtensionOverlap($lapanganId, $bookingDate, $start, $end)) {
+                return 'Jam ' . $start . ' sedang menunggu pembayaran perpanjangan. Pilih jam lain.';
             }
         }
 
@@ -1378,13 +1401,19 @@ class AdminController extends Controller
                 }
 
                 $quote = $pricing->quote($lapangan, $newDate, $newStart, $hours);
-                $slotPrices = collect($quote['items'] ?? [])->values();
-                if ($slotPrices->isEmpty()) {
-                    $slotPrices = collect($slotItems)->map(fn ($slot, $i) => [
-                        'start_time' => $slot['start_time'],
-                        'end_time' => $slot['end_time'],
-                        'price' => (int) floor(((int) $lockedBooking->total_price) / max(1, count($slotItems))),
-                    ]);
+                $quotedPrices = collect($quote['items'] ?? [])->map(fn ($item) => (int) ($item['price'] ?? 0))->values();
+                $targetTotal = (int) $lockedBooking->total_price;
+
+                if ($quotedPrices->count() !== count($slotItems) || $quotedPrices->isEmpty()) {
+                    $base = (int) floor($targetTotal / max(1, count($slotItems)));
+                    $quotedPrices = collect($slotItems)->map(fn () => $base)->values();
+                }
+
+                // Tanpa biaya tambahan: pastikan total harga slot tetap sama dengan total booking.
+                $sum = (int) $quotedPrices->sum();
+                if ($quotedPrices->isNotEmpty()) {
+                    $lastIndex = $quotedPrices->count() - 1;
+                    $quotedPrices[$lastIndex] = (int) $quotedPrices[$lastIndex] + ($targetTotal - $sum);
                 }
 
                 $lockedBooking->update([
@@ -1395,7 +1424,7 @@ class AdminController extends Controller
 
                 $lockedBooking->slots()->delete();
                 foreach ($slotItems as $index => $slot) {
-                    $price = (int) (($slotPrices[$index]['price'] ?? 0));
+                    $price = max(0, (int) ($quotedPrices[$index] ?? 0));
                     \App\Models\BookingSlot::create([
                         'booking_id' => $lockedBooking->id,
                         'slot_date' => $newDate,
@@ -1453,16 +1482,26 @@ class AdminController extends Controller
             'admin_note' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        if ($reschedule->status !== 'Menunggu') {
+        $updated = false;
+        DB::transaction(function () use ($reschedule, $request, $data, &$updated) {
+            $locked = BookingRescheduleRequest::whereKey($reschedule->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status !== 'Menunggu') {
+                return;
+            }
+
+            $locked->update([
+                'status' => 'Ditolak',
+                'admin_note' => $data['admin_note'] ?? null,
+                'processed_by_admin_id' => $request->session()->get('admin_user_id'),
+                'processed_at' => now(),
+            ]);
+            $reschedule->forceFill($locked->only(['status', 'admin_note', 'processed_by_admin_id', 'processed_at']));
+            $updated = true;
+        });
+
+        if (! $updated) {
             return back()->with('error', 'Pengajuan reschedule ini sudah diproses.');
         }
-
-        $reschedule->update([
-            'status' => 'Ditolak',
-            'admin_note' => $data['admin_note'] ?? null,
-            'processed_by_admin_id' => $request->session()->get('admin_user_id'),
-            'processed_at' => now(),
-        ]);
 
         try {
             $reschedule->user?->notify(new ArenaUserNotification(
@@ -2669,6 +2708,26 @@ class AdminController extends Controller
         return $payment->booking_extension_id ? 'Perpanjangan' : 'Booking';
     }
 
+    private function exportCell($value): string
+    {
+        $value = (string) ($value ?? '');
+        $value = str_replace(["\r\n", "\r", "\n", "\t"], ' ', $value);
+        $value = preg_replace('/[\x00-\x1F\x7F]/u', '', $value) ?? $value;
+
+        return trim($value);
+    }
+
+    private function csvText($value): string
+    {
+        $value = $this->exportCell($value);
+        if ($value === '' || $value === '-') {
+            return '-';
+        }
+
+        // Prefix apostrophe agar Excel membaca sebagai teks (hindari #### / scientific notation).
+        return "'" . $value;
+    }
+
     public function exportReportsCsv(Request $request)
     {
         $reports = $this->reportQuery($request)->get();
@@ -2688,23 +2747,35 @@ class AdminController extends Controller
 
         return response()->streamDownload(function () use ($reports, $period, $type, $method, $admin, $totalAmount, $paidCount, $pendingCount) {
             $handle = fopen('php://output', 'w');
+            // BOM + separator hint agar Excel (locale Indonesia) langsung memisah kolom dengan benar.
             fprintf($handle, chr(0xEF).chr(0xBB).chr(0xBF));
+            fwrite($handle, "sep=;\n");
 
-            fputcsv($handle, ['LAPORAN TRANSAKSI ARENASPORTS']);
-            fputcsv($handle, ['Periode', $period]);
-            fputcsv($handle, ['Filter Status', $type ?: 'Semua Transaksi']);
-            fputcsv($handle, ['Filter Metode', $method ?: 'Semua Metode']);
-            fputcsv($handle, ['Dicetak Pada', now()->format('d/m/Y H:i')]);
-            fputcsv($handle, ['Dicetak Oleh', ($admin->name ?? 'Admin') . (($admin->email ?? null) ? ' (' . $admin->email . ')' : '')]);
-            fputcsv($handle, []);
-            fputcsv($handle, ['RINGKASAN']);
-            fputcsv($handle, ['Total Data', $reports->count()]);
-            fputcsv($handle, ['Total Nominal', $totalAmount]);
-            fputcsv($handle, ['Transaksi Lunas/Berhasil', $paidCount]);
-            fputcsv($handle, ['Transaksi Menunggu', $pendingCount]);
-            fputcsv($handle, []);
+            $put = function (array $row) use ($handle): void {
+                $sanitized = array_map(function ($value) {
+                    if (is_int($value) || is_float($value)) {
+                        return $value;
+                    }
+                    return $this->exportCell($value);
+                }, $row);
+                fputcsv($handle, $sanitized, ';');
+            };
 
-            fputcsv($handle, [
+            $put(['LAPORAN TRANSAKSI ARENASPORTS']);
+            $put(['Periode', $period]);
+            $put(['Filter Status', $type ?: 'Semua Transaksi']);
+            $put(['Filter Metode', $method ?: 'Semua Metode']);
+            $put(['Dicetak Pada', now()->format('d/m/Y H:i')]);
+            $put(['Dicetak Oleh', ($admin->name ?? 'Admin') . (($admin->email ?? null) ? ' (' . $admin->email . ')' : '')]);
+            $put([]);
+            $put(['RINGKASAN']);
+            $put(['Total Data', $reports->count()]);
+            $put(['Total Nominal (Rp)', $totalAmount]);
+            $put(['Transaksi Lunas/Berhasil', $paidCount]);
+            $put(['Transaksi Menunggu', $pendingCount]);
+            $put([]);
+
+            $put([
                 'No',
                 'ID Transaksi',
                 'Tipe',
@@ -2724,27 +2795,27 @@ class AdminController extends Controller
 
             $no = 1;
             foreach ($reports as $report) {
-                fputcsv($handle, [
+                $put([
                     $no++,
-                    $this->reportTransactionId($report),
-                    $this->reportType($report),
-                    optional($report->created_at)->format('d/m/Y H:i') ?? '-',
-                    optional($report->paid_at)->format('d/m/Y H:i') ?? '-',
-                    $report->user?->name ?? '-',
-                    $report->user?->email ?? '-',
-                    $report->user?->phone ?? '-',
-                    $report->booking?->lapangan?->venue?->name ?? '-',
-                    $report->booking?->lapangan?->nama ?? '-',
-                    optional($report->booking?->booking_date)->format('d/m/Y') ?? '-',
-                    $this->reportBookingTime($report),
-                    $report->method ?? '-',
+                    $this->csvText($this->reportTransactionId($report)),
+                    $this->exportCell($this->reportType($report)),
+                    $this->csvText(optional($report->created_at)->format('d/m/Y H:i') ?? '-'),
+                    $this->csvText(optional($report->paid_at)->format('d/m/Y H:i') ?? '-'),
+                    $this->exportCell($report->user?->name ?? '-'),
+                    $this->exportCell($report->user?->email ?? '-'),
+                    $this->csvText($report->user?->phone ?? '-'),
+                    $this->exportCell($report->booking?->lapangan?->venue?->name ?? '-'),
+                    $this->exportCell($report->booking?->lapangan?->nama ?? '-'),
+                    $this->csvText(optional($report->booking?->booking_date)->format('d/m/Y') ?? '-'),
+                    $this->csvText($this->reportBookingTime($report)),
+                    $this->exportCell($report->method ?? '-'),
                     (int) $report->amount,
-                    $report->status ?? '-',
+                    $this->exportCell($report->status ?? '-'),
                 ]);
             }
 
-            fputcsv($handle, []);
-            fputcsv($handle, ['', '', '', '', '', '', '', '', '', '', '', '', 'TOTAL', $totalAmount, '']);
+            $put([]);
+            $put(['', '', '', '', '', '', '', '', '', '', '', '', 'TOTAL', $totalAmount, '']);
             fclose($handle);
         }, $filename, [
             'Content-Type' => 'text/csv; charset=UTF-8',
@@ -2819,37 +2890,39 @@ class AdminController extends Controller
         $no = 1;
         foreach ($reports as $report) {
             $amount = (int) $report->amount;
-            $status = (string) ($report->status ?? '-');
+            $status = $this->exportCell($report->status ?? '-');
             $statusLower = strtolower($status);
             $statusClass = in_array($statusLower, ['lunas', 'paid', 'settlement', 'capture', 'success', 'selesai'], true)
                 ? 'status-lunas'
                 : (in_array($statusLower, ['menunggu', 'pending', 'menunggu konfirmasi', 'menunggu pembayaran'], true) ? 'status-pending' : 'status-fail');
             $html .= '<tr>';
-            $html .= '<td>' . $no++ . '</td>';
-            $html .= '<td>' . e($this->reportTransactionId($report)) . '</td>';
-            $html .= '<td>' . e($this->reportType($report)) . '</td>';
-            $html .= '<td>' . e(optional($report->created_at)->format('d/m/Y H:i') ?? '-') . '</td>';
-            $html .= '<td>' . e(optional($report->paid_at)->format('d/m/Y H:i') ?? '-') . '</td>';
-            $html .= '<td>' . e($report->user?->name ?? '-') . '</td>';
-            $html .= '<td>' . e($report->user?->email ?? '-') . '</td>';
-            $html .= '<td style="mso-number-format:\'\@\';">' . e($report->user?->phone ?? '-') . '</td>';
-            $html .= '<td>' . e($report->booking?->lapangan?->venue?->name ?? '-') . '</td>';
-            $html .= '<td>' . e($report->booking?->lapangan?->nama ?? '-') . '</td>';
-            $html .= '<td>' . e(optional($report->booking?->booking_date)->format('d/m/Y') ?? '-') . '</td>';
-            $html .= '<td>' . e($this->reportBookingTime($report)) . '</td>';
-            $html .= '<td>' . e($report->method ?? '-') . '</td>';
-            $html .= '<td style="mso-number-format:\'#,##0\';text-align:right">' . $amount . '</td>';
+            $html .= '<td style="mso-number-format:\'0\';text-align:center">' . $no++ . '</td>';
+            $html .= '<td style="mso-number-format:\'\@\';">' . e($this->exportCell($this->reportTransactionId($report))) . '</td>';
+            $html .= '<td>' . e($this->exportCell($this->reportType($report))) . '</td>';
+            $html .= '<td style="mso-number-format:\'\@\';">' . e(optional($report->created_at)->format('d/m/Y H:i') ?? '-') . '</td>';
+            $html .= '<td style="mso-number-format:\'\@\';">' . e(optional($report->paid_at)->format('d/m/Y H:i') ?? '-') . '</td>';
+            $html .= '<td>' . e($this->exportCell($report->user?->name ?? '-')) . '</td>';
+            $html .= '<td>' . e($this->exportCell($report->user?->email ?? '-')) . '</td>';
+            $html .= '<td style="mso-number-format:\'\@\';">' . e($this->exportCell($report->user?->phone ?? '-')) . '</td>';
+            $html .= '<td>' . e($this->exportCell($report->booking?->lapangan?->venue?->name ?? '-')) . '</td>';
+            $html .= '<td>' . e($this->exportCell($report->booking?->lapangan?->nama ?? '-')) . '</td>';
+            $html .= '<td style="mso-number-format:\'\@\';">' . e(optional($report->booking?->booking_date)->format('d/m/Y') ?? '-') . '</td>';
+            $html .= '<td style="mso-number-format:\'\@\';">' . e($this->exportCell($this->reportBookingTime($report))) . '</td>';
+            $html .= '<td>' . e($this->exportCell($report->method ?? '-')) . '</td>';
+            $html .= '<td style="mso-number-format:\'#\,##0\';text-align:right">' . $amount . '</td>';
             $html .= '<td class="' . $statusClass . '">' . e($status) . '</td>';
             $html .= '</tr>';
         }
 
         $html .= '<tr class="total"><td colspan="13" style="text-align:right">TOTAL NOMINAL</td>'
-            . '<td style="mso-number-format:\'#,##0\';text-align:right">' . $totalAmount . '</td><td></td></tr>';
+            . '<td style="mso-number-format:\'#\,##0\';text-align:right">' . $totalAmount . '</td><td></td></tr>';
         $html .= '</tbody></table></body></html>';
 
         return response($html, 200, [
             'Content-Type' => 'application/vnd.ms-excel; charset=UTF-8',
             'Content-Disposition' => 'attachment; filename="' . $filename . '"',
+            'Cache-Control' => 'max-age=0, no-cache, no-store, must-revalidate',
+            'Pragma' => 'public',
         ]);
     }
 

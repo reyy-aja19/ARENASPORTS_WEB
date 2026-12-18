@@ -170,15 +170,31 @@ class BookingController extends BaseApiController
             ]);
         }
 
-        $reschedule = BookingRescheduleRequest::create([
-            'booking_id' => $booking->id,
-            'user_id' => $user->id,
-            'requested_date' => $newDate,
-            'requested_start_time' => $data['requested_start_time'],
-            'requested_end_time' => $data['requested_end_time'],
-            'note' => $data['note'] ?? null,
-            'status' => 'Menunggu',
-        ]);
+        try {
+            $reschedule = \Illuminate\Support\Facades\DB::transaction(function () use ($booking, $user, $newDate, $data) {
+                Booking::whereKey($booking->id)->lockForUpdate()->firstOrFail();
+
+                $hasPending = BookingRescheduleRequest::where('booking_id', $booking->id)
+                    ->where('status', 'Menunggu')
+                    ->lockForUpdate()
+                    ->exists();
+                if ($hasPending) {
+                    throw \RuntimeException('Masih ada pengajuan reschedule yang menunggu persetujuan admin venue.');
+                }
+
+                return BookingRescheduleRequest::create([
+                    'booking_id' => $booking->id,
+                    'user_id' => $user->id,
+                    'requested_date' => $newDate,
+                    'requested_start_time' => $data['requested_start_time'],
+                    'requested_end_time' => $data['requested_end_time'],
+                    'note' => $data['note'] ?? null,
+                    'status' => 'Menunggu',
+                ]);
+            });
+        } catch (\RuntimeException $e) {
+            throw ValidationException::withMessages(['booking' => $e->getMessage()]);
+        }
 
         $venueOwner = $lapangan?->venue?->owner ?? User::find($lapangan?->owner_admin_id ?? 0);
         if ($venueOwner && (int) $venueOwner->id !== (int) $user->id) {
@@ -485,8 +501,8 @@ class BookingController extends BaseApiController
                     ? null
                     : now()->addMinutes(
                         $paymentMethod === 'Cash'
-                            ? (int) config('payments.cash_ttl_minutes', 30)
-                            : (int) config('payments.midtrans_ttl_minutes', 10)
+                            ? (int) config('payments.booking_cash_ttl_minutes', 30)
+                            : (int) config('payments.booking_midtrans_ttl_minutes', 15)
                     ),
                 'paid_at' => $isFreePaid ? now() : null,
                 'transaction_id' => $isFreePaid ? strtoupper($freeMethod === 'Promo' ? 'PROMO-' : 'VOUCHER-').strtoupper(Str::random(8)) : null,
@@ -907,11 +923,8 @@ class BookingController extends BaseApiController
 
             $extensionExpiredAt = null;
             if ($extensionStatus !== 'Lunas') {
-                $extensionExpiredAt = now()->addMinutes(
-                    $paymentMethod === 'Tunai'
-                        ? (int) config('payments.cash_ttl_minutes', 30)
-                        : (int) config('payments.midtrans_ttl_minutes', 10)
-                );
+                // Perpanjangan: 10 menit untuk semua metode pembayaran.
+                $extensionExpiredAt = now()->addMinutes((int) config('payments.extension_ttl_minutes', 10));
             }
 
             $extension = BookingExtension::create([

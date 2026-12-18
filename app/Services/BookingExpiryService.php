@@ -48,9 +48,15 @@ class BookingExpiryService
         }
 
         $method = strtolower((string) $payment->method);
-        $minutes = $method === 'midtrans'
-            ? (int) config('payments.midtrans_ttl_minutes', 10)
-            : (int) config('payments.cash_ttl_minutes', 30);
+        $isExtension = !empty($payment->booking_extension_id);
+
+        if ($isExtension) {
+            $minutes = (int) config('payments.extension_ttl_minutes', 10);
+        } else {
+            $minutes = $method === 'midtrans'
+                ? (int) config('payments.booking_midtrans_ttl_minutes', (int) config('payments.midtrans_ttl_minutes', 15))
+                : (int) config('payments.booking_cash_ttl_minutes', (int) config('payments.cash_ttl_minutes', 30));
+        }
 
         return Carbon::parse($payment->created_at)->addMinutes(max(1, $minutes));
     }
@@ -120,8 +126,9 @@ class BookingExpiryService
                     $q->whereNotNull('expired_at')->where('expired_at', '<=', $now);
                 })->orWhere(function ($q) use ($now): void {
                     $minTtl = min(
-                        (int) config('payments.midtrans_ttl_minutes', 10),
-                        (int) config('payments.cash_ttl_minutes', 30)
+                        (int) config('payments.booking_midtrans_ttl_minutes', (int) config('payments.midtrans_ttl_minutes', 15)),
+                        (int) config('payments.booking_cash_ttl_minutes', (int) config('payments.cash_ttl_minutes', 30)),
+                        (int) config('payments.extension_ttl_minutes', 10)
                     );
                     $q->whereNull('expired_at')
                         ->where('created_at', '<=', $now->copy()->subMinutes(max(1, $minTtl)));

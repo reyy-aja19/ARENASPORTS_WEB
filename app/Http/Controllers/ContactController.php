@@ -41,7 +41,7 @@ class ContactController extends Controller
             return back()->with('contact_success', 'Pesan Anda sudah diterima. Terima kasih.');
         }
 
-        $targetEmail = 'sportsfield@gmail.com';
+        $targetEmail = 'sportsfieldrental@gmail.com';
 
         $subject = '[ArenaSports Kontak] Pesan dari ' . $validated['name'];
         $body = "Pesan kontak baru dari website ArenaSports\n\n"

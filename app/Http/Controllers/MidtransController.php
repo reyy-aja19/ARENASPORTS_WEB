@@ -110,7 +110,7 @@ class MidtransController extends Controller
             ],
             'expiry' => [
                 'unit' => 'minutes',
-                'duration' => (int) config('payments.midtrans_ttl_minutes', 10),
+                'duration' => (int) config('payments.booking_midtrans_ttl_minutes', 15),
             ],
             'item_details' => [[
                 'id' => 'booking-' . $booking->id,
@@ -148,7 +148,7 @@ class MidtransController extends Controller
                 $locked->status = 'Menunggu Pembayaran';
                 $locked->midtrans_order_id = $orderId;
                 $locked->snap_token = $snap->token;
-                $locked->expired_at = now()->addMinutes((int) config('payments.midtrans_ttl_minutes', 10));
+                $locked->expired_at = now()->addMinutes((int) config('payments.booking_midtrans_ttl_minutes', 15));
                 $locked->save();
             }, 3);
 
@@ -285,7 +285,7 @@ class MidtransController extends Controller
             ],
             'expiry' => [
                 'unit' => 'minutes',
-                'duration' => (int) config('payments.midtrans_ttl_minutes', 10),
+                'duration' => (int) config('payments.extension_ttl_minutes', 10),
             ],
             'item_details' => [[
                 'id' => 'extension-' . $extension->id,
@@ -323,7 +323,7 @@ class MidtransController extends Controller
                 $locked->status = 'Menunggu Pembayaran';
                 $locked->midtrans_order_id = $orderId;
                 $locked->snap_token = $snap->token;
-                $locked->expired_at = now()->addMinutes((int) config('payments.midtrans_ttl_minutes', 10));
+                $locked->expired_at = now()->addMinutes((int) config('payments.extension_ttl_minutes', 10));
                 $locked->save();
             }, 3);
 

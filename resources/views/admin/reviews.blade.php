@@ -32,17 +32,11 @@
 @endphp
 
 <div class="review-manager">
-    <section class="rm-hero">
-        <div class="rm-hero-copy">
-            <h2><i class="fa-regular fa-comments"></i> Ulasan & Komentar</h2>
-            <p>Kelola masukan pemain, balas ulasan, dan atur visibilitas komentar.</p>
-        </div>
-        <div class="rm-stats">
-            <span class="rm-stat"><i class="fa-solid fa-comments"></i> {{ $reviewRows->count() }} Ulasan</span>
-            <span class="rm-stat"><i class="fa-solid fa-eye"></i> {{ $visibleReviews }} Ditampilkan</span>
-            <span class="rm-stat"><i class="fa-solid fa-eye-slash"></i> {{ $reviewRows->count() - $visibleReviews }} Disembunyikan</span>
-        </div>
-    </section>
+    <div class="rm-stats" style="justify-content:flex-start;">
+        <span class="rm-stat" style="background:#fff;border:1px solid #e5eee9;color:#173e2d;"><i class="fa-solid fa-comments" style="color:#07834f"></i> {{ $reviewRows->count() }} Ulasan</span>
+        <span class="rm-stat" style="background:#fff;border:1px solid #e5eee9;color:#173e2d;"><i class="fa-solid fa-eye" style="color:#07834f"></i> {{ $visibleReviews }} Ditampilkan</span>
+        <span class="rm-stat" style="background:#fff;border:1px solid #e5eee9;color:#173e2d;"><i class="fa-solid fa-eye-slash" style="color:#b45309"></i> {{ $reviewRows->count() - $visibleReviews }} Disembunyikan</span>
+    </div>
 
     <section class="rm-list">
         @forelse($reviewRows as $review)

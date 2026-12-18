@@ -268,7 +268,6 @@
     <section class="omx-section" id="daftar-open-match">
         <div class="omx-head">
             <div>
-                <span class="omx-k">Daftar Open Match</span>
                 <h2 class="omx-title">Match yang Sedang Mencari Pemain</h2>
                 <p class="omx-sub">Pilih match yang cocok, lihat detailnya, lalu gabung.</p>
             </div>

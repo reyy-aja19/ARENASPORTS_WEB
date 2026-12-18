@@ -11,7 +11,7 @@
         </p>
     </div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;">
-        <a href="{{ route('admin.venues.manage.show', $venue) }}" class="btn-ui btn-green">
+        <a href="{{ route('admin.venues.manage.show', $venue) }}" class="btn-ui btn-blue">
             <i class="fa-solid fa-store"></i> Detail Venue
         </a>
         <a href="{{ route('admin.venues.manage') }}" class="btn-ui btn-gray">
@@ -62,7 +62,7 @@
                         <td><span class="status-badge {{ $court->is_bookable ? 'status-active' : 'status-inactive' }}">{{ $court->operational_status ?: 'Beroperasi' }}</span></td>
                         <td>
                             <div class="btn-row wrap">
-                                <a class="btn-ui btn-green" href="{{ route('admin.courts.edit', ['lapangan' => $court, 'venue_id' => $venue->id, 'return_to' => 'venue_manage_courts']) }}" style="padding:6px 12px;font-size:12px;">
+                                <a class="btn-ui btn-blue" href="{{ route('admin.courts.edit', ['lapangan' => $court, 'venue_id' => $venue->id, 'return_to' => 'venue_manage_courts']) }}" style="padding:6px 12px;font-size:12px;">
                                     <i class="fa-solid fa-pen"></i> Edit
                                 </a>
                                 <form method="POST" action="{{ route('admin.courts.delete', $court) }}" data-confirm="Hapus lapangan ini? Tindakan ini tidak dapat dibatalkan." data-confirm-title="Hapus Lapangan" data-confirm-variant="danger" data-confirm-button="Ya, Hapus">
