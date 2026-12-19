@@ -63,7 +63,16 @@ class CatalogController extends BaseApiController
 
     public function courts(Request $request)
     {
-        $query = Lapangan::with(['venue', 'priceRules'])->bookable();
+        // Tampilkan lapangan yang bisa dibooking + yang sedang perbaikan (jangan disembunyikan di mobile).
+        $query = Lapangan::with(['venue', 'priceRules'])
+            ->where(function ($query) {
+                $query->whereNull('venue_id')
+                    ->orWhereHas('venue', fn ($v) => $v->where('status', 'Aktif'));
+            })
+            ->where(function ($q) {
+                $q->whereNull('operational_status')
+                    ->orWhereIn('operational_status', ['Beroperasi', 'Perbaikan', 'Perawatan', 'Maintenance']);
+            });
 
         if ($request->filled('q')) {
             $term = trim((string) $request->query('q'));
@@ -238,10 +247,12 @@ class CatalogController extends BaseApiController
         while ($cursor < $closingTimestamp) {
             $slotStart = date('H:i', $cursor);
             $slotEnd = date('H:i', $cursor + 3600);
+            $slotEndCmp = $slotEnd === '00:00' ? '24:00' : $slotEnd;
 
             $isBooked = false;
             foreach ($booked as $range) {
-                if ($range['start_time'] < $slotEnd && $range['end_time'] > $slotStart) {
+                $rangeEndCmp = ($range['end_time'] ?? '') === '00:00' ? '24:00' : ($range['end_time'] ?? '');
+                if (($range['start_time'] ?? '') < $slotEndCmp && $rangeEndCmp > $slotStart) {
                     $isBooked = true;
                     break;
                 }

@@ -302,11 +302,12 @@ class BookingController extends BaseApiController
         /** @var Lapangan $lapangan */
         $lapangan = Lapangan::with('venue')->findOrFail($data['lapangan_id']);
 
-        abort_unless(
-            $lapangan->is_bookable,
-            422,
-            'Lapangan tidak tersedia atau venue belum aktif.'
-        );
+        if (! $lapangan->is_bookable) {
+            $reason = $lapangan->isUnderMaintenance()
+                ? 'Lapangan sedang dalam perbaikan dan belum dapat dibooking.'
+                : 'Lapangan tidak tersedia atau venue belum aktif.';
+            return $this->fail($reason, 422);
+        }
 
         if (
             $data['booking_date'] === today()->toDateString()

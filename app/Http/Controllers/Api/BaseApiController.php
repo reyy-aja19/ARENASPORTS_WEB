@@ -260,6 +260,15 @@ class BaseApiController extends Controller
             'distance_km' => $this->distanceKm($lat, $lng, $latitude, $longitude),
         ];
 
+        $availability = app(\App\Services\CourtAvailabilityService::class)->statusForDate(
+            $court,
+            now('Asia/Jakarta')->toDateString()
+        );
+        $payload['availability_status'] = $availability['availability_status'];
+        $payload['is_available'] = (bool) ($availability['is_available'] ?? false);
+        $payload['available_slots_today'] = (int) ($availability['available_slots'] ?? 0);
+        $payload['availability_reason'] = $availability['availability_reason'];
+
         if ($withReviews) {
             $reviews = $court->reviews()
                 ->where('is_visible', true)

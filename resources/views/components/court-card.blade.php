@@ -17,10 +17,18 @@
     $reviewsCount = (int) ($court->reviews_count ?? 0);
     $hasRealRating = $reviewsCount > 0 && $rating !== null;
 
+    $operationalStatus = (string) ($court->operational_status ?? 'Beroperasi');
+    $isMaintenance = in_array(strtolower($operationalStatus), ['perbaikan', 'maintenance', 'perawatan'], true);
+    $isBookableCourt = (bool) ($court->is_bookable ?? true) && ! $isMaintenance;
+
     $isAvailable = (bool) ($court->is_available ?? $court->is_bookable ?? false);
     $statusText = $status
         ?: ($court->availability_status
-        ?: ($court->operational_status ?: ($isAvailable ? 'Tersedia' : 'Tidak Tersedia')));
+        ?: ($operationalStatus ?: ($isAvailable ? 'Tersedia' : 'Tidak Tersedia')));
+
+    if ($isMaintenance) {
+        $statusText = 'Perbaikan';
+    }
 
     $priceValue = $price !== null
         ? (int) $price
@@ -35,6 +43,9 @@
 
     $tones = ['available', 'unavailable', 'warning', 'info'];
     $tone = in_array($statusTone, $tones, true) ? $statusTone : 'available';
+    if ($isMaintenance) {
+        $tone = 'warning';
+    }
 @endphp
 
 @once
@@ -206,9 +217,15 @@
                     <span class="court-card__estimate">Estimasi {{ (int) $duration }} jam: Rp {{ number_format((int) $priceValue, 0, ',', '.') }}</span>
                 @endif
             </div>
-            <a class="court-card__btn" href="{{ $detailUrl }}">
-                Lihat Detail <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
-            </a>
+            @if($isMaintenance)
+                <a class="court-card__btn" href="{{ $detailUrl }}" style="background:#9ca3af;border-color:#9ca3af;">
+                    Sedang Perbaikan <i class="fa-solid fa-wrench" aria-hidden="true"></i>
+                </a>
+            @else
+                <a class="court-card__btn" href="{{ $detailUrl }}">
+                    Lihat Detail <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+                </a>
+            @endif
         </div>
     </div>
 </article>

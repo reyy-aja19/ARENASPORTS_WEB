@@ -322,6 +322,7 @@
             <p class="cdp-section-sub">Pilih tanggal dan slot jam yang tersedia. Ringkasan booking akan diperbarui otomatis sebelum kamu melanjutkan pembayaran.</p>
         </div>
 
+        @if($lapangan->is_bookable)
         <form method="POST" action="{{ route('user.booking.store', $lapangan) }}" class="cdp-form" id="court-booking-form">
             @csrf
 
@@ -458,6 +459,23 @@
                 </button>
             </aside>
         </form>
+        @else
+            <div class="cdp-panel" style="border:1px solid #fecaca;background:#fff7f7">
+                <div class="cdp-warn" style="margin:0;border:none;background:transparent;padding:0;color:#991b1b">
+                    <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+                    <div>
+                        <strong>Booking tidak tersedia.</strong>
+                        <div style="margin-top:4px;font-weight:500;color:#7f1d1d">
+                            @if($isMaintenance)
+                                Lapangan ini sedang dalam perbaikan{{ $lapangan->maintenance_note ? ': '.$lapangan->maintenance_note : '' }}.
+                            @else
+                                Lapangan ini sedang tidak dapat dipesan saat ini.
+                            @endif
+                        </div>
+                    </div>
+                </div>
+            </div>
+        @endif
     </section>
 
     <section class="cdp-reviews" aria-label="Ulasan lapangan">

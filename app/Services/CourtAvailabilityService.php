@@ -140,8 +140,16 @@ class CourtAvailabilityService
 
     public function intervalsOverlap(string $startA, string $endA, string $startB, string $endB): bool
     {
-        return substr($startA, 0, 5) < substr($endB, 0, 5)
-            && substr($endA, 0, 5) > substr($startB, 0, 5);
+        $aStart = substr($startA, 0, 5);
+        $aEnd = substr($endA, 0, 5);
+        $bStart = substr($startB, 0, 5);
+        $bEnd = substr($endB, 0, 5);
+
+        // Perlakukan 00:00 sebagai akhir hari agar slot 23:00-00:00 dihitung benar.
+        $aEnd = $aEnd === '00:00' ? '24:00' : $aEnd;
+        $bEnd = $bEnd === '00:00' ? '24:00' : $bEnd;
+
+        return $aStart < $bEnd && $aEnd > $bStart;
     }
 
     public function isSlotBlocked(string $start, string $end, array $bookedIntervals, Collection $blocks): bool
@@ -196,13 +204,18 @@ class CourtAvailabilityService
     public function buildSlots(Lapangan $lapangan, string $date, array $bookedIntervals, Collection $blocks): array
     {
         [$open, $close] = $this->venueHours($lapangan->venue);
-        $openMin = ((int) substr($open, 0, 2)) * 60 + ((int) substr($open, 3, 2));
-        $closeMin = ((int) substr($close, 0, 2)) * 60 + ((int) substr($close, 3, 2));
+        $cursor = strtotime('today ' . $open);
+        $closingTimestamp = strtotime('today ' . $close);
+
+        // Tangani jam tutup 00:00 (tengah malam) sebagai akhir hari.
+        if ($closingTimestamp <= $cursor) {
+            $closingTimestamp += 24 * 3600;
+        }
 
         $slots = [];
-        for ($m = $openMin; $m + 60 <= $closeMin; $m += 60) {
-            $slotStart = str_pad((string) intdiv($m, 60), 2, '0', STR_PAD_LEFT) . ':' . str_pad((string) ($m % 60), 2, '0', STR_PAD_LEFT);
-            $slotEnd = str_pad((string) intdiv($m + 60, 60), 2, '0', STR_PAD_LEFT) . ':' . str_pad((string) (($m + 60) % 60), 2, '0', STR_PAD_LEFT);
+        while ($cursor < $closingTimestamp) {
+            $slotStart = date('H:i', $cursor);
+            $slotEnd = date('H:i', $cursor + 3600);
 
             $isBooked = false;
             foreach ($bookedIntervals as $interval) {
@@ -234,6 +247,8 @@ class CourtAvailabilityService
                 'blocked' => $isBlocked,
                 'is_past' => $isPast,
             ];
+
+            $cursor += 3600;
         }
 
         return $slots;
@@ -248,11 +263,18 @@ class CourtAvailabilityService
 
         $isBookable = (bool) ($court->is_bookable ?? true);
         if (! $isBookable) {
-            $status = ($court->operational_status === 'Maintenance') ? 'Maintenance' : 'Tidak Beroperasi';
+            $op = (string) ($court->operational_status ?: 'Tidak Beroperasi');
+            $status = match (strtolower($op)) {
+                'perbaikan' => 'Perbaikan',
+                'perawatan' => 'Perawatan',
+                'maintenance' => 'Maintenance',
+                default => 'Tidak Beroperasi',
+            };
+
             return [
                 'availability_status' => $status,
                 'is_available' => false,
-                'availability_reason' => $court->maintenance_note ?: 'Lapangan sedang tidak dapat dipesan.',
+                'availability_reason' => $court->maintenance_note ?: 'Lapangan sedang tidak dapat dipesan saat ini.',
                 'available_slots' => 0,
             ];
         }

@@ -266,7 +266,14 @@ class UserController extends Controller
             ->withAvg(['reviews' => function ($review) {
                 $review->where('is_visible', true);
             }], 'rating')
-            ->bookable();
+            ->where(function ($query) {
+                $query->whereNull('venue_id')
+                    ->orWhereHas('venue', fn ($v) => $v->where('status', 'Aktif'));
+            })
+            ->where(function ($q) {
+                $q->whereNull('operational_status')
+                    ->orWhereIn('operational_status', ['Beroperasi', 'Perbaikan', 'Perawatan', 'Maintenance']);
+            });
 
         // Status ketersediaan card dihitung terpusat via CourtAvailabilityService (booking valid, blok jadwal, jam lewat WIB).
 
@@ -464,11 +471,12 @@ public function courtDetail(
 
         $lapangan->loadMissing('venue');
 
-        abort_unless(
-            $lapangan->is_bookable,
-            422,
-            'Lapangan tidak tersedia atau venue belum aktif.'
-        );
+        if (! $lapangan->is_bookable) {
+            $reason = $lapangan->isUnderMaintenance()
+                ? 'Lapangan sedang dalam perbaikan dan belum dapat dibooking.'
+                : 'Lapangan tidak tersedia atau venue belum aktif.';
+            abort(422, $reason);
+        }
 
         $data = $request->validate([
             'booking_date' => ['required', 'date', 'after_or_equal:today'],
