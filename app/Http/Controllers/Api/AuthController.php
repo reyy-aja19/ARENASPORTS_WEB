@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
@@ -282,6 +283,97 @@ class AuthController extends BaseApiController
         }
 
         return $this->ok(null, 'Password berhasil direset. Silakan login kembali.');
+    }
+
+    public function forgotPin(Request $request)
+    {
+        $data = $request->validate([
+            'email' => ['required', 'email'],
+        ]);
+
+        $email = strtolower(trim((string) $data['email']));
+        $rateKey = 'api-pin-otp-send:' . $email;
+        if (RateLimiter::tooManyAttempts($rateKey, 5)) {
+            return $this->fail('Terlalu banyak permintaan OTP PIN. Coba lagi dalam 10 menit.', 429);
+        }
+        RateLimiter::hit($rateKey, 600);
+
+        $user = User::whereRaw('LOWER(email) = ?', [$email])->where('status', 'Aktif')->first();
+        // Respons generik agar tidak bisa enumerate user.
+        if (! $user) {
+            return $this->ok(['sent' => true], 'Jika email terdaftar, kode OTP reset PIN sudah dikirim.');
+        }
+
+        $otp = (string) random_int(100000, 999999);
+        $token = Str::random(48);
+        Cache::put('api-pin-otp:' . $token, [
+            'user_id' => $user->id,
+            'email' => $email,
+            'hash' => Hash::make($otp),
+        ], now()->addMinutes(10));
+
+        try {
+            Mail::raw(
+                "Kode OTP reset PIN ArenaSports kamu: {$otp}\nKode berlaku 10 menit. Jangan bagikan kode ini kepada siapa pun.",
+                function ($message) use ($email) {
+                    $message->to($email)->subject('Kode OTP Reset PIN ArenaSports');
+                }
+            );
+        } catch (\Throwable $e) {
+            Log::error('Pengiriman OTP reset PIN gagal: ' . $e->getMessage());
+            Cache::forget('api-pin-otp:' . $token);
+            return $this->fail('OTP reset PIN gagal dikirim ke email. Coba lagi nanti.', 500);
+        }
+
+        return $this->ok([
+            'sent' => true,
+            'otp_token' => $token,
+            'expires_in_minutes' => 10,
+        ], 'Kode OTP reset PIN sudah dikirim ke email.');
+    }
+
+    public function resetPin(Request $request)
+    {
+        $data = $request->validate([
+            'otp_token' => ['required', 'string'],
+            'otp' => ['required', 'digits:6'],
+            'pin' => ['required', 'digits:6', 'confirmed'],
+        ], [
+            'pin.confirmed' => 'Konfirmasi PIN tidak sama.',
+            'pin.digits' => 'PIN harus 6 digit angka.',
+        ]);
+
+        $pending = Cache::get('api-pin-otp:' . $data['otp_token']);
+        if (! $pending) {
+            return $this->fail('Sesi OTP tidak ditemukan atau sudah kedaluwarsa. Silakan minta kode baru.', 422);
+        }
+
+        $attemptKey = 'api-pin-otp-verify:' . ($pending['email'] ?? 'unknown');
+        if (RateLimiter::tooManyAttempts($attemptKey, 5)) {
+            Cache::forget('api-pin-otp:' . $data['otp_token']);
+            return $this->fail('Terlalu banyak percobaan OTP. Silakan minta kode baru.', 429);
+        }
+        RateLimiter::hit($attemptKey, 600);
+
+        if (! Hash::check($data['otp'], $pending['hash'])) {
+            return $this->fail('Kode OTP salah atau sudah kedaluwarsa.', 422);
+        }
+
+        $user = User::find($pending['user_id'] ?? 0);
+        if (! $user) {
+            Cache::forget('api-pin-otp:' . $data['otp_token']);
+            return $this->fail('User tidak ditemukan.', 404);
+        }
+
+        $user->forceFill([
+            'pin_hash' => Hash::make($data['pin']),
+        ])->save();
+
+        Cache::forget('api-pin-otp:' . $data['otp_token']);
+        RateLimiter::clear($attemptKey);
+        RateLimiter::clear('api-pin-otp-send:' . ($pending['email'] ?? ''));
+
+        return $this->ok(null, 'PIN baru berhasil disimpan. Silakan gunakan PIN baru.');
     }
 
     /**

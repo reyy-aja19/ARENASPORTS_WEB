@@ -465,6 +465,11 @@ Route::middleware([CekLogin::class, 'role:user'])
             'cancelMatch'
         ])->name('openmatches.cancel');
 
+        Route::put('/open-match/{openMatch}', [
+            UserController::class,
+            'openMatchUpdate'
+        ])->name('openmatches.update');
+
         Route::get('/open-match/{openMatch}/chat', [
             UserController::class,
             'openMatchChat'

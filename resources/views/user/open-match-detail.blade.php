@@ -234,6 +234,59 @@
                         </form>
                         <p style="margin:8px 0 0;font-size:11px;color:#7b8a83;line-height:1.6">Jika sudah membayar langsung ke host, hubungi host untuk membahas pengembalian dana.</p>
                     @endif
+                    @if($canEditMatch ?? false)
+                        <details style="margin-top:12px;border:1px solid #dbe7e1;border-radius:14px;background:#f8fcfa;padding:12px 14px">
+                            <summary style="cursor:pointer;font-weight:800;color:#14532d;list-style:none"><i class="fa-solid fa-pen-to-square"></i> Edit Open Match</summary>
+                            <form method="POST" action="{{ route('user.openmatches.update', $openMatch) }}" style="margin-top:12px;display:grid;gap:10px">
+                                @csrf
+                                @method('PUT')
+                                <div>
+                                    <label style="display:block;font-size:12px;font-weight:700;color:#355244;margin-bottom:4px">Judul Match</label>
+                                    <input name="title" class="omd-join-input" value="{{ old('title', $openMatch->title) }}" required maxlength="255">
+                                </div>
+                                <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+                                    <div>
+                                        <label style="display:block;font-size:12px;font-weight:700;color:#355244;margin-bottom:4px">Jenis Pendaftaran</label>
+                                        <select name="registration_type" class="omd-join-select">
+                                            @foreach(['Individu','Kelompok'] as $rt)
+                                                <option value="{{ $rt }}" @selected(old('registration_type', $openMatch->registration_type) === $rt)>{{ $rt }}</option>
+                                            @endforeach
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label style="display:block;font-size:12px;font-weight:700;color:#355244;margin-bottom:4px">Level</label>
+                                        <input name="level" class="omd-join-input" value="{{ old('level', $openMatch->level) }}" maxlength="50" placeholder="Semua level">
+                                    </div>
+                                </div>
+                                <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+                                    <div>
+                                        <label style="display:block;font-size:12px;font-weight:700;color:#355244;margin-bottom:4px">Target Slot/Pemain</label>
+                                        <input type="number" name="jumlah_pemain" class="omd-join-input" min="2" max="99" value="{{ old('jumlah_pemain', $openMatch->jumlah_pemain) }}" required>
+                                    </div>
+                                    <div>
+                                        <label style="display:block;font-size:12px;font-weight:700;color:#355244;margin-bottom:4px">Biaya</label>
+                                        <select name="biaya_mode" class="omd-join-select">
+                                            <option value="Gratis" @selected(old('biaya_mode', $openMatch->is_free ? 'Gratis' : 'Patungan') === 'Gratis')>Gratis</option>
+                                            <option value="Patungan" @selected(old('biaya_mode', $openMatch->is_free ? 'Gratis' : 'Patungan') === 'Patungan')>Patungan</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div>
+                                    <label style="display:block;font-size:12px;font-weight:700;color:#355244;margin-bottom:4px">Biaya per Slot/Pemain (jika patungan)</label>
+                                    <input type="number" name="biaya_per_pemain" class="omd-join-input" min="0" max="10000000" value="{{ old('biaya_per_pemain', $openMatch->biaya_per_pemain) }}">
+                                </div>
+                                <div>
+                                    <label style="display:block;font-size:12px;font-weight:700;color:#355244;margin-bottom:4px">WhatsApp Host</label>
+                                    <input name="contact_phone" class="omd-join-input" value="{{ old('contact_phone', $openMatch->contact_phone) }}" maxlength="30" placeholder="628...">
+                                </div>
+                                <div>
+                                    <label style="display:block;font-size:12px;font-weight:700;color:#355244;margin-bottom:4px">Deskripsi</label>
+                                    <textarea name="deskripsi" class="omd-join-input" rows="3" maxlength="1500" style="resize:vertical">{{ old('deskripsi', $openMatch->deskripsi) }}</textarea>
+                                </div>
+                                <button type="submit" class="omd-btn primary" style="width:100%"><i class="fa-solid fa-floppy-disk"></i> Simpan Perubahan</button>
+                            </form>
+                        </details>
+                    @endif
                     @if($canCancelMatch ?? false)
                         <form method="POST" action="{{ route('user.openmatches.cancel', $openMatch) }}" style="margin-top:12px" onsubmit="return confirm('Batalkan Open Match ini? Status match akan menjadi Dibatalkan dan peserta tidak bisa bergabung lagi.')">
                             @csrf

@@ -1692,12 +1692,15 @@ public function courtDetail(
             ? Booking::with('lapangan.venue')
                 ->where('user_id', $user->id)
                 ->whereIn('status', ['DP', 'Lunas'])
-                ->whereDate('booking_date', '>=', today())
-                ->whereDoesntHave('openMatch')
+                ->whereDate('booking_date', '>=', now('Asia/Jakarta')->toDateString())
+                ->whereDoesntHave('openMatch', function ($q) {
+                    $q->whereIn('status', [OpenMatch::STATUS_OPEN, OpenMatch::STATUS_PENUH]);
+                })
                 ->orderBy('booking_date')
                 ->get()
                 ->filter(fn (Booking $booking) => Carbon::parse(
-                    $booking->booking_date?->toDateString().' '.substr((string) $booking->start_time, 0, 5)
+                    $booking->booking_date?->toDateString().' '.substr((string) $booking->start_time, 0, 5),
+                    'Asia/Jakarta'
                 )->isFuture())
                 ->values()
             : collect();
@@ -1771,6 +1774,9 @@ public function courtDetail(
         $canCancelMatch = $isHost
             && $openMatch->status !== 'Dibatalkan'
             && ! $openMatch->has_ended;
+        $canEditMatch = $isHost
+            && in_array($openMatch->status, [OpenMatch::STATUS_OPEN, OpenMatch::STATUS_PENUH], true)
+            && ($openMatch->starts_at?->isFuture() ?? false);
 
         return view('user.open-match-detail', compact(
             'user',
@@ -1781,7 +1787,8 @@ public function courtDetail(
             'canJoin',
             'canCancelJoin',
             'isHost',
-            'canCancelMatch'
+            'canCancelMatch',
+            'canEditMatch'
         ));
     }
 
@@ -1983,18 +1990,16 @@ public function courtDetail(
             ->where('id', $data['booking_id'])
             ->where('user_id', $user->id)
             ->whereIn('status', ['DP', 'Lunas'])
-            ->whereDate('booking_date', '>=', today())
+            ->whereDate('booking_date', '>=', now('Asia/Jakarta')->toDateString())
             ->first();
 
-        if (
-            ! $booking ||
-            ! Carbon::parse(
-                $booking->booking_date->toDateString() .
-                ' ' . $booking->start_time
-            )->isFuture()
-        ) {
+        $startsAt = $booking
+            ? Carbon::parse($booking->booking_date->toDateString().' '.substr((string) $booking->start_time, 0, 5), 'Asia/Jakarta')
+            : null;
+
+        if (! $booking || ! $startsAt || ! $startsAt->isFuture()) {
             return back()->withErrors([
-                'booking_id' => 'Open Match hanya dapat dibuat dari booking aktif milik sendiri sebelum jam bermain dimulai.',
+                'booking_id' => 'Open Match hanya dapat dibuat dari booking aktif milik sendiri sebelum jam bermain dimulai (WIB).',
             ])->withInput();
         }
 
@@ -2300,6 +2305,63 @@ public function courtDetail(
         return redirect()
             ->route('user.openmatches')
             ->with('success', 'Open match berhasil dibatalkan.');
+    }
+
+    public function openMatchUpdate(Request $request, OpenMatch $openMatch): RedirectResponse
+    {
+        $user = $this->currentUser($request);
+        abort_unless($user->role === 'user', 403);
+
+        $openMatch->loadMissing('booking.lapangan.venue');
+
+        if ((int) ($openMatch->booking?->user_id ?? 0) !== (int) $user->id) {
+            return back()->withErrors(['match' => 'Hanya pembuat open match yang dapat mengedit match ini.']);
+        }
+
+        if (! in_array($openMatch->status, [OpenMatch::STATUS_OPEN, OpenMatch::STATUS_PENUH], true)) {
+            return back()->withErrors(['match' => 'Open match yang sudah dibatalkan/selesai tidak dapat diedit.']);
+        }
+
+        $startsAt = $openMatch->starts_at;
+        if (! $startsAt || ! $startsAt->isFuture()) {
+            return back()->withErrors(['match' => 'Open match tidak dapat diedit setelah jam main dimulai/lewat.']);
+        }
+
+        $data = $request->validate([
+            'title' => ['required', 'string', 'max:255'],
+            'registration_type' => ['required', 'in:Individu,Kelompok'],
+            'jumlah_pemain' => ['required', 'integer', 'min:2', 'max:99'],
+            'biaya_mode' => ['required', 'in:Gratis,Patungan'],
+            'biaya_per_pemain' => ['nullable', 'integer', 'min:0', 'max:10000000', 'required_if:biaya_mode,Patungan'],
+            'level' => ['nullable', 'string', 'max:50'],
+            'contact_phone' => ['nullable', 'string', 'max:30'],
+            'deskripsi' => ['nullable', 'string', 'max:1500'],
+        ]);
+
+        $biayaPerPemain = $data['biaya_mode'] === 'Patungan'
+            ? (int) ($data['biaya_per_pemain'] ?? 0)
+            : null;
+        if ($data['biaya_mode'] === 'Patungan' && $biayaPerPemain <= 0) {
+            $biayaPerPemain = (int) ceil(((int) ($openMatch->booking?->total_price ?? 0)) / max(1, (int) $data['jumlah_pemain']));
+        }
+
+        $joined = (int) ($openMatch->participants()->count() ?: $openMatch->jumlah_bergabung ?: 1);
+        $joined = max(1, $joined);
+        if ((int) $data['jumlah_pemain'] < $joined) {
+            return back()->withErrors(['jumlah_pemain' => 'Kapasitas slot tidak boleh lebih kecil dari jumlah peserta yang sudah bergabung ('.$joined.').'])->withInput();
+        }
+
+        $openMatch->update([
+            'title' => $data['title'],
+            'registration_type' => $data['registration_type'],
+            'jumlah_pemain' => (int) $data['jumlah_pemain'],
+            'biaya_per_pemain' => $biayaPerPemain,
+            'level' => $data['level'] ?? null,
+            'contact_phone' => $data['contact_phone'] ?? null,
+            'deskripsi' => $data['deskripsi'] ?? null,
+        ]);
+
+        return back()->with('success', 'Open match berhasil diperbarui.');
     }
 
     /**
