@@ -117,7 +117,7 @@ class BaseApiController extends Controller
 
         if ($withCourts) {
             $courts = $venue->lapangans()
-                ->where(function () {
+                ->where(function ($q) {
                 $q->whereNull('operational_status')
                     ->orWhereIn('operational_status', ['Beroperasi', 'Perbaikan', 'Perawatan', 'Maintenance']);
             })
@@ -126,7 +126,7 @@ class BaseApiController extends Controller
         }
 
         $courtStats = $venue->lapangans()
-            ->where(function () {
+            ->where(function ($q) {
                 $q->whereNull('operational_status')
                     ->orWhereIn('operational_status', ['Beroperasi', 'Perbaikan', 'Perawatan', 'Maintenance']);
             })
@@ -134,7 +134,7 @@ class BaseApiController extends Controller
             ->first();
 
         $availableCourtIds = $venue->lapangans()
-            ->where(function () {
+            ->where(function ($q) {
                 $q->whereNull('operational_status')
                     ->orWhereIn('operational_status', ['Beroperasi', 'Perbaikan', 'Perawatan', 'Maintenance']);
             })
