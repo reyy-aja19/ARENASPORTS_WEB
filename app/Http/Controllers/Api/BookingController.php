@@ -524,31 +524,23 @@ class BookingController extends BaseApiController
                 'status' => $status,
             ]);
 
-            // Simpan slot per-jam agar booking multi-slot (termasuk non-berurutan) konsisten dengan web.
-            if (\Illuminate\Support\Facades\Schema::hasTable('booking_slots')) {
-                $slotRows = collect($slotItems)->map(fn ($s) => [
-                    'booking_id' => $booking->id,
+            // Simpan detail slot agar availability/riwayat konsisten (termasuk multi-slot non-berurutan).
+            foreach ($slotItems as $slot) {
+                $booking->slots()->create([
                     'slot_date' => $data['booking_date'],
-                    'start_time' => $s['start_time'],
-                    'end_time' => $s['end_time'],
-                    'price' => (int) $s['price'],
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ])->all();
-                if (!empty($slotRows)) {
-                    \DB::table('booking_slots')->insert($slotRows);
-                }
-                foreach ($bonusSlots as $bonusSlot) {
-                    \DB::table('booking_slots')->insert([
-                        'booking_id' => $booking->id,
-                        'slot_date' => $data['booking_date'],
-                        'start_time' => $bonusSlot['start_time'],
-                        'end_time' => $bonusSlot['end_time'],
-                        'price' => 0,
-                        'created_at' => now(),
-                        'updated_at' => now(),
-                    ]);
-                }
+                    'start_time' => substr((string) $slot['start_time'], 0, 5),
+                    'end_time' => substr((string) $slot['end_time'], 0, 5),
+                    'price' => (int) ($slot['price'] ?? 0),
+                ]);
+            }
+
+            foreach ($bonusSlots as $bonusSlot) {
+                $booking->slots()->create([
+                    'slot_date' => $data['booking_date'],
+                    'start_time' => substr((string) $bonusSlot['start_time'], 0, 5),
+                    'end_time' => substr((string) $bonusSlot['end_time'], 0, 5),
+                    'price' => 0,
+                ]);
             }
 
             $payment = Payment::create([
@@ -567,42 +559,6 @@ class BookingController extends BaseApiController
                 'paid_at' => $isFreePaid ? now() : null,
                 'transaction_id' => $isFreePaid ? strtoupper($freeMethod === 'Promo' ? 'PROMO-' : 'VOUCHER-').strtoupper(Str::random(8)) : null,
             ]);
-
-            // Simpan detail slot agar availability dan pelepasan slot konsisten dengan web.
-            $promoService = app(PromoService::class);
-            $slotStarts = [];
-            $cursor = substr((string) $data['start_time'], 0, 5);
-            for ($i = 0; $i < max(1, (int) $data['hours']); $i++) {
-                $slotStarts[] = $cursor;
-                $cursor = $promoService->addHour($cursor);
-            }
-
-            foreach ($slotStarts as $index => $slotStart) {
-                $slotEnd = $promoService->addHour($slotStart);
-                if (!empty($bonusSlots)) {
-                    foreach ($bonusSlots as $bonusSlot) {
-                        if (substr((string) $bonusSlot['start_time'], 0, 5) === $slotStart) {
-                            continue 2;
-                        }
-                    }
-                }
-                $booking->slots()->create([
-                    'slot_date' => $data['booking_date'],
-                    'start_time' => $slotStart,
-                    'end_time' => $slotEnd,
-                    'price' => (int) (app(\App\Services\CourtPricingService::class)
-                        ->quote($lapangan, $data['booking_date'], $slotStart, 1)['total'] ?? 0),
-                ]);
-            }
-
-            foreach ($bonusSlots as $bonusSlot) {
-                $booking->slots()->create([
-                    'slot_date' => $data['booking_date'],
-                    'start_time' => substr((string) $bonusSlot['start_time'], 0, 5),
-                    'end_time' => substr((string) $bonusSlot['end_time'], 0, 5),
-                    'price' => 0,
-                ]);
-            }
 
             if ($appliedVoucher) {
                 $appliedVoucher->update([
