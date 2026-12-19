@@ -1517,13 +1517,39 @@ SVG;
         }
 
         $slots = [];
-        $openMin = ((int) substr($opening, 0, 2)) * 60 + ((int) substr($opening, 3, 2));
-        $closeMin = ((int) substr($closing, 0, 2)) * 60 + ((int) substr($closing, 3, 2));
-        for ($m = $openMin; $m + 60 <= $closeMin; $m += 60) {
-            $slotStart = str_pad((string) intdiv($m, 60), 2, '0', STR_PAD_LEFT) . ':' . str_pad((string) ($m % 60), 2, '0', STR_PAD_LEFT);
-            $slotEnd = str_pad((string) intdiv($m + 60, 60), 2, '0', STR_PAD_LEFT) . ':' . str_pad((string) (($m + 60) % 60), 2, '0', STR_PAD_LEFT);
-            $booked = collect($bookedIntervals)->contains(fn ($i) => $i['start_time'] < $slotEnd && $i['end_time'] > $slotStart);
-            $blocked = $scheduleBlocks->contains(fn ($b) => substr((string) $b->start_time, 0, 5) < $slotEnd && substr((string) $b->end_time, 0, 5) > $slotStart);
+        $cursor = strtotime('today ' . $opening);
+        $closingTimestamp = strtotime('today ' . $closing);
+
+        // Tangani jam tutup 00:00 (tengah malam) sebagai akhir hari.
+        if ($closingTimestamp <= $cursor) {
+            $closingTimestamp += 24 * 3600;
+        }
+
+        $nowWib = now('Asia/Jakarta');
+        $todayWib = $nowWib->toDateString();
+        $nowMinutesWib = ((int) $nowWib->format('H')) * 60 + (int) $nowWib->format('i');
+
+        while ($cursor < $closingTimestamp) {
+            $slotStart = date('H:i', $cursor);
+            $slotEnd = date('H:i', $cursor + 3600);
+
+            $slotEndCmp = $slotEnd === '00:00' ? '24:00' : $slotEnd;
+
+            $booked = collect($bookedIntervals)->contains(function ($i) use ($slotStart, $slotEndCmp) {
+                $rangeEnd = ($i['end_time'] ?? '') === '00:00' ? '24:00' : ($i['end_time'] ?? '');
+                return ($i['start_time'] ?? '') < $slotEndCmp && $rangeEnd > $slotStart;
+            });
+
+            $blocked = $scheduleBlocks->contains(function ($b) use ($slotStart, $slotEndCmp) {
+                $blockStart = substr((string) $b->start_time, 0, 5);
+                $blockEnd = substr((string) $b->end_time, 0, 5);
+                $blockEnd = $blockEnd === '00:00' ? '24:00' : $blockEnd;
+                return $blockStart < $slotEndCmp && $blockEnd > $slotStart;
+            });
+
+            $slotStartMin = ((int) substr($slotStart, 0, 2)) * 60 + (int) substr($slotStart, 3, 2);
+            $isPast = ($data['date'] === $todayWib) && ($slotStartMin <= $nowMinutesWib);
+
             $price = $pricing->quote($lapangan, $data['date'], $slotStart, 1)['items'][0]['price'] ?? (int) $lapangan->harga;
             $slots[] = [
                 'start_time' => $slotStart,
@@ -1531,7 +1557,11 @@ SVG;
                 'price' => (int) $price,
                 'booked' => $booked || $blocked,
                 'blocked' => $blocked,
+                'is_past' => $isPast,
+                'available' => ! $booked && ! $blocked && ! $isPast,
             ];
+
+            $cursor += 3600;
         }
 
         $withinHours = true;
