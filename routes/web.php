@@ -939,6 +939,9 @@ Route::middleware([CekLogin::class, 'role:superadmin,admin,venue_admin'])
         Route::get('/booking', [AdminController::class, 'bookings'])
             ->name('bookings');
 
+        Route::get('/booking/feed', [AdminController::class, 'bookingsFeed'])
+            ->name('bookings.feed');
+
         Route::post('/booking', [AdminController::class, 'bookingStore'])
             ->name('bookings.store');
 

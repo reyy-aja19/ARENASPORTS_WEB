@@ -167,11 +167,16 @@
 
 
 {{-- TABEL DATA BOOKING --}}
-<div class="data-table mt-16">
+<div class="data-table mt-16" id="adminBookingTableWrap" data-feed-url="{{ route('admin.bookings.feed') }}" data-latest-id="{{ (int) ($bookings->max('id') ?? 0) }}" data-latest-updated="{{ (int) ($bookings->max(fn($b) => optional($b->updated_at)->timestamp ?? 0) ?? 0) }}">
 
-    <div style="padding:16px 18px;">
-        <h3>Daftar Booking Lapangan</h3>
+    <div style="padding:16px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+        <h3 style="margin:0">Daftar Booking Lapangan</h3>
+        <div id="adminBookingLiveStatus" style="font-size:12px;color:#64748b;display:flex;align-items:center;gap:8px">
+            <span id="adminBookingLiveDot" style="width:8px;height:8px;border-radius:999px;background:#22c55e;display:inline-block"></span>
+            <span id="adminBookingLiveText">Live update aktif</span>
+        </div>
     </div>
+    <div id="adminBookingToast" style="display:none;margin:0 18px 14px;padding:12px 14px;border-radius:10px;background:#ecfdf5;border:1px solid #bbf7d0;color:#166534;font-weight:700;font-size:13px"></div>
 
     <table>
         <thead>
@@ -191,7 +196,7 @@
 
             @forelse($bookings as $i => $booking)
 
-                <tr>
+                <tr data-booking-row="{{ $booking->id }}" data-booking-status="{{ $booking->status }}" data-payment-status="{{ strtolower((string) ($booking->payment?->status ?? '')) }}" data-booking-updated="{{ optional($booking->updated_at)->timestamp ?? 0 }}">
                     <td>{{ $i + 1 }}</td>
 
                     <td>
@@ -222,7 +227,7 @@
                         Rp {{ number_format($booking->total_price, 0, ',', '.') }}
                     </td>
 
-                    <td>
+                    <td data-booking-status-cell="{{ $booking->id }}">
                         @if($booking->status === 'Lunas')
                             <span style="color:#15803d;font-weight:700;">Lunas</span>
                         @elseif($booking->status === 'Menunggu')
@@ -646,6 +651,150 @@
             load();
         });
     });
+</script>
+
+<script>
+(() => {
+    const wrap = document.getElementById('adminBookingTableWrap');
+    if (!wrap) return;
+    const feedUrl = wrap.dataset.feedUrl;
+    if (!feedUrl) return;
+
+    let latestId = Number(wrap.dataset.latestId || 0);
+    let latestUpdated = Number(wrap.dataset.latestUpdated || 0);
+    let knownIds = new Set(Array.from(wrap.querySelectorAll('[data-booking-row]')).map(el => Number(el.dataset.bookingRow)));
+    let timer = null;
+    let fetching = false;
+    let reloadPending = false;
+
+    const toast = document.getElementById('adminBookingToast');
+    const liveText = document.getElementById('adminBookingLiveText');
+    const liveDot = document.getElementById('adminBookingLiveDot');
+
+    function setLive(text, color) {
+        if (liveText) liveText.textContent = text;
+        if (liveDot) liveDot.style.background = color || '#22c55e';
+    }
+
+    function showToast(msg) {
+        if (!toast) return;
+        toast.textContent = msg;
+        toast.style.display = 'block';
+    }
+
+    function isUserBusy() {
+        const ae = document.activeElement;
+        if (!ae) return false;
+        const tag = (ae.tagName || '').toLowerCase();
+        if (['input', 'textarea', 'select', 'button'].includes(tag)) return true;
+        if (ae.isContentEditable) return true;
+        if (document.querySelector('[data-as-confirm-overlay]')) return true; // confirm modal
+        return false;
+    }
+
+    function statusHtml(status) {
+        if (status === 'Lunas') return '<span style="color:#15803d;font-weight:700;">Lunas</span>';
+        if (status === 'Menunggu') return '<span style="color:#b45309;font-weight:700;">Menunggu</span>';
+        if (status === 'Dibatalkan') return '<span style="color:#dc2626;font-weight:700;">Dibatalkan</span>';
+        return '<span>' + String(status || '-') + '</span>';
+    }
+
+    function applyUpdates(items) {
+        let changed = false;
+        items.forEach(item => {
+            const row = wrap.querySelector('[data-booking-row="' + item.id + '"]');
+            if (!row) return;
+            const prevStatus = row.dataset.bookingStatus || '';
+            const prevPay = row.dataset.paymentStatus || '';
+            if (prevStatus !== String(item.status || '')) {
+                row.dataset.bookingStatus = String(item.status || '');
+                const cell = row.querySelector('[data-booking-status-cell="' + item.id + '"]');
+                if (cell) cell.innerHTML = statusHtml(String(item.status || ''));
+                changed = true;
+            }
+            if (prevPay !== String(item.payment_status || '')) {
+                row.dataset.paymentStatus = String(item.payment_status || '');
+                changed = true; // payment actions may need refresh for buttons/receipt
+            }
+        });
+        return changed;
+    }
+
+    async function poll() {
+        if (fetching || reloadPending || document.visibilityState !== 'visible') return;
+        fetching = true;
+        setLive('Mengecek update...', '#f59e0b');
+        try {
+            const url = new URL(feedUrl, window.location.origin);
+            url.searchParams.set('after_id', String(latestId));
+            const res = await fetch(url.toString(), {
+                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                credentials: 'same-origin'
+            });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const data = await res.json();
+            const items = Array.isArray(data.items) ? data.items : [];
+            const newItems = items.filter(it => !knownIds.has(Number(it.id)));
+            const hasNew = Number(data.latest_id || 0) > latestId || newItems.length > 0;
+            const statusChanged = applyUpdates(items);
+
+            latestId = Math.max(latestId, Number(data.latest_id || 0));
+            latestUpdated = Math.max(latestUpdated, Number(data.latest_updated_at || 0));
+
+            if (hasNew) {
+                showToast('Ada booking baru masuk! Memuat data terbaru...');
+                setLive('Booking baru terdeteksi', '#16a34a');
+                reloadPending = true;
+                const tryReload = () => {
+                    if (isUserBusy()) {
+                        showToast('Ada booking baru masuk! Halaman akan diperbarui otomatis setelah Anda selesai mengisi form.');
+                        setTimeout(tryReload, 3000);
+                        return;
+                    }
+                    window.location.reload();
+                };
+                setTimeout(tryReload, 1200);
+                return;
+            }
+
+            if (statusChanged) {
+                showToast('Ada perubahan status/pembayaran booking. Memuat data terbaru...');
+                setLive('Perubahan terdeteksi', '#16a34a');
+                reloadPending = true;
+                const tryReload = () => {
+                    if (isUserBusy()) { setTimeout(tryReload, 3000); return; }
+                    window.location.reload();
+                };
+                setTimeout(tryReload, 1200);
+                return;
+            }
+
+            setLive('Live update aktif', '#22c55e');
+        } catch (e) {
+            console.error('Booking feed error:', e);
+            setLive('Gagal cek update (akan coba lagi)', '#ef4444');
+        } finally {
+            fetching = false;
+        }
+    }
+
+    function start() {
+        if (timer) return;
+        timer = window.setInterval(poll, 8000);
+    }
+    function stop() {
+        if (!timer) return;
+        window.clearInterval(timer);
+        timer = null;
+    }
+
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') { poll(); start(); }
+        else { stop(); setLive('Live update dijeda (tab tidak aktif)', '#94a3b8'); }
+    });
+
+    start();
+})();
 </script>
 
 @endsection

@@ -29,7 +29,7 @@
     <header class="om-head">
         <div>
             <h2><i class="fa-solid fa-comments"></i> {{ __('Obrolan Peserta Open Match') }}</h2>
-            <p>{{ $openMatch->title }} - {{ $openMatch->registration_type_label }} - {{ $openMatch->display_status }} - {{ $openMatch->tanggal?->format('d M Y') }} - {{ $openMatch->start_time }}–{{ $openMatch->end_time }}</p>
+            <p>{{ $openMatch->title }} - {{ $openMatch->registration_type_label }} - {{ $openMatch->display_status }} - {{ $openMatch->tanggal?->format('d M Y') }} - {{ $openMatch->start_time }} - {{ $openMatch->end_time }}</p>
         </div>
         <a class="om-back" href="{{ route('user.openmatches') }}">{{ __('Kembali') }}</a>
     </header>
@@ -55,14 +55,15 @@
         @endforelse
     </div>
 
-    <form class="om-form" method="POST" enctype="multipart/form-data" action="{{ route('user.openmatches.chat.send', $openMatch) }}">
+    <form class="om-form" id="omChatForm" method="POST" enctype="multipart/form-data" action="{{ route('user.openmatches.chat.send', $openMatch) }}">
         @csrf
-        <textarea name="message" maxlength="2000" placeholder="{{ __('Tulis pesan untuk pemain...') }}">{{ old('message') }}</textarea>
+        <textarea name="message" id="omMessageInput" maxlength="2000" placeholder="{{ __('Tulis pesan untuk pemain...') }}">{{ old('message') }}</textarea>
         <label class="om-file"><i class="fa-regular fa-image"></i> {{ __('Kirim foto') }}
-            <input type="file" name="attachment" accept="image/jpeg,image/png,image/webp">
+            <input type="file" name="attachment" id="omAttachmentInput" accept="image/jpeg,image/png,image/webp">
         </label>
-        <button type="submit"><i class="fa-solid fa-paper-plane"></i> Kirim</button>
+        <button type="submit" id="omSendBtn"><i class="fa-solid fa-paper-plane"></i> Kirim</button>
         <p class="om-hint">Format JPG, PNG, WEBP - Maksimal 5 MB. Bisa kirim pesan, foto, atau keduanya.</p>
+        <p class="om-hint" id="omFormError" style="color:#c0392b;display:none"></p>
         @error('attachment')<p class="om-hint" style="color:#c0392b">{{ $message }}</p>@enderror
         @error('message')<p class="om-hint" style="color:#c0392b">{{ $message }}</p>@enderror
     </form>
@@ -71,35 +72,136 @@
 <script>
 (() => {
     const box = document.getElementById('omMessages');
+    const form = document.getElementById('omChatForm');
+    const input = document.getElementById('omMessageInput');
+    const fileInput = document.getElementById('omAttachmentInput');
+    const sendBtn = document.getElementById('omSendBtn');
+    const errorEl = document.getElementById('omFormError');
     if (!box) return;
+
+    const currentUserId = Number(@json($user->id));
+    const messagesUrl = @json(route('user.openmatches.chat.messages', $openMatch));
+    const csrf = @json(csrf_token());
     let lastId = Math.max(0, ...Array.from(box.querySelectorAll('[data-id]')).map(el => Number(el.dataset.id)));
+    let polling = null;
+    let fetching = false;
+    let sending = false;
     box.scrollTop = box.scrollHeight;
 
-    async function refresh() {
+    function showError(msg) {
+        if (!errorEl) return;
+        errorEl.textContent = msg || '';
+        errorEl.style.display = msg ? 'block' : 'none';
+    }
+
+    function appendMessage(message, forceScroll) {
+        if (!message || !message.id) return false;
+        if (box.querySelector('[data-id="' + message.id + '"]')) {
+            lastId = Math.max(lastId, Number(message.id));
+            return false;
+        }
+        const nearBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) < 120;
+        const el = document.createElement('div');
+        el.className = 'om-msg' + (Number(message.user_id) === currentUserId ? ' mine' : '');
+        el.dataset.id = message.id;
+        const meta = document.createElement('div'); meta.className = 'om-meta';
+        const name = document.createElement('strong'); name.textContent = message.user_name || 'Pemain';
+        const time = document.createElement('span'); time.textContent = message.created_at || '';
+        meta.append(name, time); el.append(meta);
+        if (message.message) { const body = document.createElement('div'); body.className = 'om-text'; body.textContent = message.message; el.append(body); }
+        if (message.attachment_url) {
+            const link = document.createElement('a'); link.href = message.attachment_url; link.target = '_blank'; link.rel = 'noopener';
+            const photo = document.createElement('img'); photo.className = 'om-attachment'; photo.src = message.attachment_url; photo.alt = 'Foto dari ' + (message.user_name || 'Pemain'); photo.loading = 'lazy';
+            link.append(photo); el.append(link);
+        }
+        document.getElementById('omEmpty')?.remove();
+        box.append(el);
+        lastId = Math.max(lastId, Number(message.id));
+        if (forceScroll || nearBottom) box.scrollTop = box.scrollHeight;
+        return true;
+    }
+
+    async function refresh(forceScroll) {
+        if (fetching || document.visibilityState !== 'visible') return;
+        fetching = true;
         try {
-            const response = await fetch(@json(route('user.openmatches.chat.messages', $openMatch)) + '?after=' + lastId, {headers:{'Accept':'application/json'}});
+            const response = await fetch(messagesUrl + '?after_id=' + encodeURIComponent(lastId), {
+                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                credentials: 'same-origin'
+            });
             if (!response.ok) return;
             const rows = await response.json();
-            rows.forEach(message => {
-                const el = document.createElement('div');
-                el.className = 'om-msg' + (Number(message.user_id) === Number(@json($user->id)) ? ' mine' : '');
-                el.dataset.id = message.id;
-                const meta = document.createElement('div'); meta.className = 'om-meta';
-                const name = document.createElement('strong'); name.textContent = message.user_name;
-                const time = document.createElement('span'); time.textContent = message.created_at;
-                meta.append(name,time); el.append(meta);
-                if (message.message) { const body=document.createElement('div'); body.className='om-text'; body.textContent=message.message; el.append(body); }
-                if (message.attachment_url) {
-                    const link=document.createElement('a'); link.href=message.attachment_url; link.target='_blank'; link.rel='noopener';
-                    const photo=document.createElement('img'); photo.className='om-attachment'; photo.src=message.attachment_url; photo.alt='Foto dari '+message.user_name; link.append(photo); el.append(link);
-                }
-                document.getElementById('omEmpty')?.remove();
-                box.append(el); lastId=Math.max(lastId,Number(message.id));
-            });
-            if(rows.length) box.scrollTop=box.scrollHeight;
-        } catch(error) { console.error('Gagal mengambil pesan:',error); }
+            let added = false;
+            (Array.isArray(rows) ? rows : []).forEach(m => { if (appendMessage(m, false)) added = true; });
+            if (added && forceScroll) box.scrollTop = box.scrollHeight;
+        } catch (error) {
+            console.error('Gagal mengambil pesan:', error);
+        } finally {
+            fetching = false;
+        }
     }
-    window.setInterval(refresh,4000);
+
+    function startPolling() {
+        if (polling) return;
+        polling = window.setInterval(() => refresh(false), 3000);
+    }
+    function stopPolling() {
+        if (!polling) return;
+        window.clearInterval(polling);
+        polling = null;
+    }
+
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+            refresh(false);
+            startPolling();
+        } else {
+            stopPolling();
+        }
+    });
+
+    if (form) {
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (sending) return;
+            const hasText = input && input.value.trim().length > 0;
+            const hasFile = fileInput && fileInput.files && fileInput.files.length > 0;
+            if (!hasText && !hasFile) {
+                showError('Tulis pesan atau pilih foto terlebih dahulu.');
+                return;
+            }
+            sending = true;
+            showError('');
+            if (sendBtn) { sendBtn.disabled = true; sendBtn.style.opacity = '.7'; }
+            try {
+                const fd = new FormData(form);
+                const response = await fetch(form.action, {
+                    method: 'POST',
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': csrf },
+                    body: fd,
+                    credentials: 'same-origin'
+                });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) {
+                    const msg = data?.message || (data?.errors && Object.values(data.errors).flat()[0]) || 'Gagal mengirim pesan.';
+                    showError(msg);
+                    return;
+                }
+                if (data?.message) appendMessage(data.message, true);
+                if (input) input.value = '';
+                if (fileInput) fileInput.value = '';
+                showError('');
+            } catch (error) {
+                console.error('Gagal kirim pesan:', error);
+                showError('Gagal mengirim pesan. Cek koneksi lalu coba lagi.');
+            } finally {
+                sending = false;
+                if (sendBtn) { sendBtn.disabled = false; sendBtn.style.opacity = ''; }
+            }
+        });
+    }
+
+    startPolling();
 })();
 </script>
 @endsection

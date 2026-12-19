@@ -1104,6 +1104,30 @@ class AdminController extends Controller
         return view('admin.bookings', $this->layoutData($request, compact('bookings', 'users', 'courts')));
     }
 
+    public function bookingsFeed(Request $request)
+    {
+        $bookings = Booking::with(['payment:id,booking_id,status,method'])
+            ->whereIn('lapangan_id', $this->ownedCourtsQuery($request)->select('id'))
+            ->latest('updated_at')
+            ->get(['id', 'status', 'updated_at', 'payment_method', 'lapangan_id', 'user_id', 'booking_date']);
+
+        $latestId = (int) ($bookings->max('id') ?? 0);
+        $latestUpdated = (int) ($bookings->max(fn ($b) => optional($b->updated_at)->timestamp ?? 0) ?? 0);
+
+        return response()->json([
+            'latest_id' => $latestId,
+            'latest_updated_at' => $latestUpdated,
+            'count' => $bookings->count(),
+            'items' => $bookings->map(fn ($b) => [
+                'id' => $b->id,
+                'status' => $b->status,
+                'payment_status' => strtolower((string) ($b->payment?->status ?? '')),
+                'payment_method' => strtolower((string) ($b->payment?->method ?? $b->payment_method ?? '')),
+                'updated_at' => optional($b->updated_at)->timestamp ?? 0,
+            ])->values(),
+        ]);
+    }
+
     public function bookingStore(Request $request): RedirectResponse
     {
         $data = $request->validate([

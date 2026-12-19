@@ -274,8 +274,10 @@ class BookingController extends BaseApiController
         $data = $request->validate([
             'lapangan_id' => ['required', 'integer', 'exists:lapangan,id'],
             'booking_date' => ['required', 'date', 'after_or_equal:today'],
-            'start_time' => ['required', 'date_format:H:i'],
-            'hours' => ['required', 'integer', 'min:1', 'max:8'],
+            'selected_slots' => ['required_without:start_time', 'nullable', 'array', 'min:1', 'max:12'],
+            'selected_slots.*' => ['date_format:H:i'],
+            'start_time' => ['required_without:selected_slots', 'nullable', 'date_format:H:i'],
+            'hours' => ['required_without:selected_slots', 'nullable', 'integer', 'min:1', 'max:8'],
             'payment_method' => ['required', Rule::in(['Midtrans', 'Cash'])],
             'discount_voucher_id' => ['nullable', 'integer', 'exists:redemptions,id'],
             'promo_id' => ['nullable'],
@@ -309,23 +311,6 @@ class BookingController extends BaseApiController
             return $this->fail($reason, 422);
         }
 
-        if (
-            $data['booking_date'] === today()->toDateString()
-            && strtotime($data['start_time']) <= strtotime(now()->format('H:i'))
-        ) {
-            throw ValidationException::withMessages([
-                'start_time' => 'Untuk booking hari ini, jam mulai harus masih akan datang.',
-            ]);
-        }
-
-        $endTime = date('H:i', strtotime($data['start_time']) + ((int) $data['hours'] * 3600));
-
-        if ($endTime <= $data['start_time']) {
-            throw ValidationException::withMessages([
-                'hours' => 'Jam selesai melewati tengah malam. Pilih durasi yang lebih pendek.',
-            ]);
-        }
-
         $pricing = app(\App\Services\CourtPricingService::class);
 
         if (!$pricing->isOperatingDay($lapangan->venue, $data['booking_date'])) {
@@ -334,54 +319,99 @@ class BookingController extends BaseApiController
             ]);
         }
 
-        if (!$pricing->withinOperatingHours($lapangan->venue, $data['start_time'], (int) $data['hours'])) {
+        $selectedSlots = collect($data['selected_slots'] ?? [])
+            ->filter()
+            ->map(fn ($s) => substr((string) $s, 0, 5))
+            ->unique()
+            ->sort()
+            ->values();
+
+        if ($selectedSlots->isEmpty() && !empty($data['start_time'])) {
+            $startMin = ((int) substr((string) $data['start_time'], 0, 2)) * 60 + ((int) substr((string) $data['start_time'], 3, 2));
+            $hoursCountInput = max(1, (int) ($data['hours'] ?? 1));
+            for ($i = 0; $i < $hoursCountInput; $i++) {
+                $m = $startMin + ($i * 60);
+                $selectedSlots->push(str_pad((string) intdiv($m, 60), 2, '0', STR_PAD_LEFT) . ':' . str_pad((string) ($m % 60), 2, '0', STR_PAD_LEFT));
+            }
+            $selectedSlots = $selectedSlots->unique()->sort()->values();
+        }
+
+        if ($selectedSlots->isEmpty()) {
             throw ValidationException::withMessages([
-                'start_time' => 'Jam booking di luar jam operasional venue.',
+                'selected_slots' => 'Pilih minimal satu jam booking.',
             ]);
         }
 
-        if ($this->hasOverlap($lapangan->id, $data['booking_date'], $data['start_time'], $endTime)) {
+        $slotItems = [];
+        $nowMinutes = ((int) now('Asia/Jakarta')->format('H')) * 60 + (int) now('Asia/Jakarta')->format('i');
+        $isToday = $data['booking_date'] === now('Asia/Jakarta')->toDateString();
+        foreach ($selectedSlots as $slotStart) {
+            $slotStartMin = ((int) substr($slotStart, 0, 2)) * 60 + ((int) substr($slotStart, 3, 2));
+            $slotEndMin = $slotStartMin + 60;
+            $slotEnd = str_pad((string) intdiv($slotEndMin, 60), 2, '0', STR_PAD_LEFT) . ':' . str_pad((string) ($slotEndMin % 60), 2, '0', STR_PAD_LEFT);
+
+            if ($isToday && $slotStartMin <= $nowMinutes) {
+                throw ValidationException::withMessages([
+                    'selected_slots' => 'Jam ' . $slotStart . ' sudah berlalu. Pilih jam lain.',
+                ]);
+            }
+
+            if (!$pricing->withinOperatingHours($lapangan->venue, $slotStart, 1)) {
+                throw ValidationException::withMessages([
+                    'selected_slots' => 'Jam ' . $slotStart . ' di luar jam operasional venue.',
+                ]);
+            }
+
+            $quote = $pricing->quote($lapangan, $data['booking_date'], $slotStart, 1);
+            $price = (int) ($quote['items'][0]['price'] ?? $lapangan->harga ?? 0);
+            if ($price <= 0) {
+                throw ValidationException::withMessages([
+                    'selected_slots' => 'Harga lapangan belum tersedia untuk jam ' . $slotStart . '.',
+                ]);
+            }
+
+            $slotItems[] = [
+                'start_time' => $slotStart,
+                'end_time' => $slotEnd,
+                'price' => $price,
+            ];
+        }
+
+        $firstStart = $slotItems[0]['start_time'];
+        $lastEnd = collect($slotItems)->pluck('end_time')->sort()->last();
+        $totalPrice = (int) collect($slotItems)->sum('price');
+        $hoursCount = count($slotItems);
+        $endTime = $lastEnd; // compat for downstream code
+
+        $conflict = $this->bookingSlotsConflict((int) $lapangan->id, $data['booking_date'], $slotItems, 0);
+        if ($conflict) {
             throw ValidationException::withMessages([
-                'start_time' => 'Jadwal tersebut sudah dipesan atau sedang menunggu pembayaran.',
+                'selected_slots' => $conflict,
             ]);
         }
 
-        $booking = DB::transaction(function () use ($user, $lapangan, $data, $endTime, $promoId) {
+        $booking = DB::transaction(function () use ($user, $lapangan, $data, $slotItems, $firstStart, $lastEnd, $totalPrice, $hoursCount, $promoId) {
             Lapangan::whereKey($lapangan->id)->lockForUpdate()->firstOrFail();
 
-            if ($this->hasOverlap($lapangan->id, $data['booking_date'], $data['start_time'], $endTime)) {
+            $conflictNow = $this->bookingSlotsConflict((int) $lapangan->id, $data['booking_date'], $slotItems, 0);
+            if ($conflictNow) {
                 throw ValidationException::withMessages([
-                    'start_time' => 'Jadwal tersebut baru saja dipesan pengguna lain. Pilih jam lain.',
+                    'selected_slots' => $conflictNow,
                 ]);
             }
 
-            $quoteResult = app(\App\Services\CourtPricingService::class)
-                ->quote($lapangan, $data['booking_date'], $data['start_time'], (int) $data['hours']);
-            $totalPrice = (int) ($quoteResult['total'] ?? 0);
-            $originalTotal = $totalPrice;
-
-            $hasInvalidPrice = collect($quoteResult['items'] ?? [])->contains(fn ($item) => (int) ($item['price'] ?? 0) <= 0);
-            if ($totalPrice <= 0 || $hasInvalidPrice) {
-                throw ValidationException::withMessages([
-                    'lapangan_id' => 'Harga lapangan belum tersedia. Booking belum dapat diproses.',
-                ]);
-            }
+            $originalTotal = (int) $totalPrice;
             $discountAmount = 0;
             $bonusHours = 0;
             $bonusSlots = [];
-            $effectiveEndTime = $endTime;
+            $effectiveEndTime = $lastEnd;
             $appliedVoucher = null;
             $appliedPromo = null;
             $promoQuote = null;
 
             if ($promoId !== null) {
                 $promoService = app(PromoService::class);
-                $slotStarts = [];
-                $cursor = substr((string) $data['start_time'], 0, 5);
-                for ($i = 0; $i < max(1, (int) $data['hours']); $i++) {
-                    $slotStarts[] = $cursor;
-                    $cursor = $promoService->addHour($cursor);
-                }
+                $slotStarts = collect($slotItems)->pluck('start_time')->all();
 
                 $promoQuote = $promoService->quote(
                     $lapangan,
@@ -481,9 +511,9 @@ class BookingController extends BaseApiController
                 'promo_id' => $appliedPromo?->id,
                 'payment_method' => $paymentMethod,
                 'booking_date' => $data['booking_date'],
-                'start_time' => $data['start_time'],
+                'start_time' => $firstStart,
                 'end_time' => $effectiveEndTime,
-                'hours' => (int) $data['hours'],
+                'hours' => (int) $hoursCount,
                 'bonus_hours' => $bonusHours,
                 'original_price' => $originalTotal,
                 'discount_amount' => $discountAmount,
@@ -493,6 +523,33 @@ class BookingController extends BaseApiController
                 'total_price' => $totalPrice,
                 'status' => $status,
             ]);
+
+            // Simpan slot per-jam agar booking multi-slot (termasuk non-berurutan) konsisten dengan web.
+            if (\Illuminate\Support\Facades\Schema::hasTable('booking_slots')) {
+                $slotRows = collect($slotItems)->map(fn ($s) => [
+                    'booking_id' => $booking->id,
+                    'slot_date' => $data['booking_date'],
+                    'start_time' => $s['start_time'],
+                    'end_time' => $s['end_time'],
+                    'price' => (int) $s['price'],
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ])->all();
+                if (!empty($slotRows)) {
+                    \DB::table('booking_slots')->insert($slotRows);
+                }
+                foreach ($bonusSlots as $bonusSlot) {
+                    \DB::table('booking_slots')->insert([
+                        'booking_id' => $booking->id,
+                        'slot_date' => $data['booking_date'],
+                        'start_time' => $bonusSlot['start_time'],
+                        'end_time' => $bonusSlot['end_time'],
+                        'price' => 0,
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+                }
+            }
 
             $payment = Payment::create([
                 'booking_id' => $booking->id,

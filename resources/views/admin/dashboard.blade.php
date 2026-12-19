@@ -201,5 +201,53 @@ new Chart(document.getElementById('chartStatus'), {
         plugins: { legend: { position: 'bottom' } }
     }
 });
+
+// Live booking update (dashboard) - ringan, tanpa reload manual
+(() => {
+    const feedUrl = @json(route('admin.bookings.feed'));
+    if (!feedUrl) return;
+    let latestId = null;
+    let latestUpdated = null;
+    let timer = null;
+    let fetching = false;
+    let pendingReload = false;
+
+    function showToast(msg) {
+        let el = document.getElementById('adminLiveBookingToast');
+        if (!el) {
+            el = document.createElement('div');
+            el.id = 'adminLiveBookingToast';
+            el.style.cssText = 'position:fixed;right:18px;bottom:18px;z-index:9999;max-width:320px;padding:12px 14px;border-radius:12px;background:#166534;color:#fff;font-weight:700;font-size:13px;box-shadow:0 10px 24px rgba(0,0,0,.18);display:none';
+            document.body.appendChild(el);
+        }
+        el.textContent = msg;
+        el.style.display = 'block';
+    }
+
+    async function poll() {
+        if (fetching || pendingReload || document.visibilityState !== 'visible') return;
+        fetching = true;
+        try {
+            const res = await fetch(feedUrl, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' });
+            if (!res.ok) return;
+            const data = await res.json();
+            const nextId = Number(data.latest_id || 0);
+            const nextUpdated = Number(data.latest_updated_at || 0);
+            if (latestId === null) { latestId = nextId; latestUpdated = nextUpdated; return; }
+            if (nextId > latestId || nextUpdated > latestUpdated) {
+                pendingReload = true;
+                showToast('Ada booking baru/perubahan status. Dashboard diperbarui otomatis...');
+                setTimeout(() => window.location.reload(), 1500);
+            }
+        } catch (e) { console.error('Dashboard booking feed error:', e); }
+        finally { fetching = false; }
+    }
+
+    function start() { if (!timer) timer = window.setInterval(poll, 10000); }
+    function stop() { if (timer) { window.clearInterval(timer); timer = null; } }
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { poll(); start(); } else { stop(); } });
+    poll();
+    start();
+})();
 </script>
 @endpush

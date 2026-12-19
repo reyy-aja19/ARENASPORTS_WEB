@@ -1866,7 +1866,7 @@ public function courtDetail(
 
         $this->ensureOpenMatchChatAccess($openMatch, $user);
 
-        $after = max(0, (int) $request->query('after', 0));
+        $after = max(0, (int) $request->query('after_id', $request->query('after', 0)));
 
         $messages = OpenMatchMessage::with(
             'user:id,name,profile_photo'
@@ -1894,7 +1894,7 @@ public function courtDetail(
         Request $request,
         OpenMatch $openMatch,
         OpenMatchChatNotifier $chatNotifier
-    ): RedirectResponse {
+    ): RedirectResponse|\Illuminate\Http\JsonResponse {
         $user = $this->currentUser($request);
 
         abort_unless(in_array($user->role, ['user', 'venue_admin', 'superadmin'], true), 403);
@@ -1936,6 +1936,21 @@ public function courtDetail(
         ]);
 
         $chatNotifier->notifyOtherParticipants($openMatch, $user, $message);
+
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'ok' => true,
+                'message' => [
+                    'id' => $message->id,
+                    'message' => $message->message,
+                    'user_id' => $message->user_id,
+                    'user_name' => $user->name ?? 'Pemain',
+                    'created_at' => $message->created_at?->format('H:i'),
+                    'attachment_url' => $message->attachment_path ? Media::url($message->attachment_path) : null,
+                    'attachment_name' => $message->attachment_name,
+                ],
+            ]);
+        }
 
         return redirect()
             ->route('user.openmatches.chat', $openMatch)
