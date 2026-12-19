@@ -295,27 +295,18 @@ class AuthController extends BaseApiController
         $authUser = $request->user() ?? $this->currentUser($request);
 
         if ($authUser && strtolower(trim((string) $authUser->email)) !== $email) {
-            return response()->json([
-                'status' => false,
-                'message' => 'Email tidak sesuai dengan akun ini.',
-            ], 422);
+            return $this->fail('Email tidak sesuai dengan akun ini.', 422);
         }
 
         $rateKey = 'api-pin-otp-send:' . $email;
         if (RateLimiter::tooManyAttempts($rateKey, 5)) {
-            return response()->json([
-                'status' => false,
-                'message' => 'Terlalu banyak permintaan OTP PIN. Coba lagi dalam 10 menit.',
-            ], 429);
+            return $this->fail('Terlalu banyak permintaan OTP PIN. Coba lagi dalam 10 menit.', 429);
         }
         RateLimiter::hit($rateKey, 600);
 
         $user = $authUser ?: User::whereRaw('LOWER(email) = ?', [$email])->where('status', 'Aktif')->first();
         if (! $user) {
-            return response()->json([
-                'status' => false,
-                'message' => 'Email tidak sesuai dengan akun ini.',
-            ], 422);
+            return $this->fail('Email tidak sesuai dengan akun ini.', 422);
         }
 
         $otp = (string) random_int(100000, 999999);
@@ -336,23 +327,14 @@ class AuthController extends BaseApiController
         } catch (\Throwable $e) {
             Log::error('Pengiriman OTP reset PIN gagal: ' . $e->getMessage());
             Cache::forget('api-pin-otp:' . $token);
-            return response()->json([
-                'status' => false,
-                'message' => 'OTP reset PIN gagal dikirim ke email. Coba lagi nanti.',
-            ], 500);
+            return $this->fail('OTP reset PIN gagal dikirim ke email. Coba lagi nanti.', 500);
         }
 
-        return response()->json([
-            'status' => true,
-            'message' => 'Kode OTP telah dikirim ke email Anda.',
-            'data' => [
-                'sent' => true,
-                'otp_token' => $token,
-                'expires_in_minutes' => 10,
-            ],
+        return $this->ok([
+            'sent' => true,
             'otp_token' => $token,
             'expires_in_minutes' => 10,
-        ], 200);
+        ], 'Kode OTP telah dikirim ke email Anda.');
     }
 
     public function resetPin(Request $request)
