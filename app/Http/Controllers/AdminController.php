@@ -1672,7 +1672,7 @@ class AdminController extends Controller
 
         $coverSource = $data['cover_image_source'] ?? 'default';
         if ($coverSource === 'upload' && $request->hasFile('cover_image')) {
-            $data['cover_image'] = \App\Services\MediaStorage::store($request->file('cover_image'), 'open-matches/covers');
+            $data['cover_image'] = app(MediaStorage::class)->store($request->file('cover_image'), 'open-matches/covers');
         } else {
             $lapangan = !empty($data['lapangan_id']) ? \App\Models\Lapangan::find($data['lapangan_id']) : null;
             $data['cover_image'] = $lapangan?->foto;
@@ -1735,14 +1735,11 @@ class AdminController extends Controller
             'contact_phone' => ['nullable', 'string', 'max:30'],
             'deskripsi' => ['nullable', 'string'],
             'status' => ['required', 'in:Open,Penuh,Selesai,Dibatalkan'],
-            'cover_image_source' => ['nullable', 'in:default,upload'],
+            'cover_image_source' => ['nullable', 'in:keep,default,upload'],
             'cover_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
         ]);
 
-        $adminId = (int) $request->session()->get('admin_user_id');
-        $openMatch->loadMissing(['booking.lapangan.venue', 'directLapangan.venue']);
-        $ownerId = (int) ($openMatch->booking?->lapangan?->owner_admin_id ?? $openMatch->directLapangan?->owner_admin_id ?? $openMatch->booking?->lapangan?->venue?->owner_admin_id ?? $openMatch->directLapangan?->venue?->owner_admin_id ?? 0);
-        abort_unless($this->isSuperadmin($request) || $ownerId === $adminId, 403);
+        $this->ensureOpenMatchAccess($request, $openMatch);
 
         $wasCancelled = $openMatch->status === 'Dibatalkan';
         if (!empty($data['booking_id'])) {
@@ -1772,7 +1769,7 @@ class AdminController extends Controller
 
         $coverSource = $data['cover_image_source'] ?? 'keep';
         if ($coverSource === 'upload' && $request->hasFile('cover_image')) {
-            $data['cover_image'] = \App\Services\MediaStorage::store($request->file('cover_image'), 'open-matches/covers');
+            $data['cover_image'] = app(MediaStorage::class)->store($request->file('cover_image'), 'open-matches/covers');
         } elseif ($coverSource === 'default') {
             $lapangan = !empty($data['lapangan_id']) ? \App\Models\Lapangan::find($data['lapangan_id']) : null;
             $data['cover_image'] = $lapangan?->foto;
