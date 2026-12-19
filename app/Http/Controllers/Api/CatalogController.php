@@ -295,7 +295,9 @@ class CatalogController extends BaseApiController
 
     private function promoQuotePayload(Request $request, Lapangan $lapangan, string $date): ?array
     {
-        $slotStarts = collect($request->query('selected_slots', []))
+        $rawSlots = $request->query('selected_slots', []);
+        if (!is_array($rawSlots)) $rawSlots = [$rawSlots];
+        $slotStarts = collect($rawSlots)
             ->filter()
             ->map(fn ($slot) => substr((string) $slot, 0, 5))
             ->unique()
