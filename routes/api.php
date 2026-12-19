@@ -48,8 +48,8 @@ Route::prefix('auth')->group(function () {
     Route::post('/google', [AuthController::class, 'google']);
     Route::post('/forgot-password', [AuthController::class, 'forgotPassword']);
     Route::post('/reset-password', [AuthController::class, 'resetPassword']);
-    Route::post('/pin/forgot', [AuthController::class, 'forgotPin'])->middleware('auth:sanctum');
-    Route::post('/pin/reset', [AuthController::class, 'resetPin'])->middleware('auth:sanctum');
+    Route::post('/pin/forgot', [AuthController::class, 'forgotPin'])->middleware('api.token');
+    Route::post('/pin/reset', [AuthController::class, 'resetPin'])->middleware('api.token');
     Route::post('/whatsapp/request', [AuthController::class, 'requestWhatsAppOtp']);
     Route::post('/whatsapp/verify', [AuthController::class, 'verifyWhatsAppOtp']);
 
