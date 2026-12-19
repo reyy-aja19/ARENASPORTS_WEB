@@ -460,6 +460,11 @@ Route::middleware([CekLogin::class, 'role:user'])
             'leaveMatch'
         ])->name('openmatches.leave');
 
+        Route::delete('/open-match/{openMatch}', [
+            UserController::class,
+            'cancelMatch'
+        ])->name('openmatches.cancel');
+
         Route::get('/open-match/{openMatch}/chat', [
             UserController::class,
             'openMatchChat'
@@ -880,6 +885,11 @@ Route::middleware([CekLogin::class, 'role:superadmin,admin,venue_admin'])
             AdminController::class,
             'openMatchToggle'
         ])->name('openmatches.toggle');
+
+        Route::post('/open-match/{openMatch}/cancel', [
+            AdminController::class,
+            'openMatchCancel'
+        ])->name('openmatches.cancel');
 
         Route::delete('/open-match/{openMatch}', [
             AdminController::class,

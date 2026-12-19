@@ -379,6 +379,9 @@
                             <span class="omx-tag"><i class="fa-solid fa-futbol"></i> {{ $match->jenis }}</span>
                             <span class="omx-tag"><i class="fa-solid fa-user-group"></i> {{ $match->registration_type_label }}</span>
                             @if($match->level)<span class="omx-tag"><i class="fa-solid fa-signal"></i> {{ $match->level }}</span>@endif
+                            @if($currentUid > 0 && $hostUid === $currentUid)
+                                <span class="omx-tag" style="background:#ecfdf3;color:#166534;border-color:#bbf7d0"><i class="fa-solid fa-crown"></i> Anda pembuat match</span>
+                            @endif
                         </div>
                         <h3>{{ $match->title }}</h3>
                         <div class="omx-meta">
@@ -416,7 +419,13 @@
                                 <a href="{{ route('user.openmatches.chat', $match) }}" class="omx-btn soft" style="min-width:46px" title="Obrolan"><i class="fa-solid fa-comments"></i></a>
                             @endif
                         </div>
-                        @if($isMatchMember)
+                        @if($currentUid > 0 && $hostUid === $currentUid)
+                            <form method="POST" action="{{ route('user.openmatches.cancel', $match) }}" onsubmit="return confirm('Batalkan Open Match ini? Status akan menjadi Dibatalkan dan peserta tidak bisa bergabung lagi.')" style="margin-top:2px">
+                                @csrf
+                                @method('DELETE')
+                                <button type="submit" class="omx-btn" style="width:100%;background:#fff1f2;border-color:#fecdd3;color:#be123c"><i class="fa-solid fa-ban"></i> Batalkan Open Match</button>
+                            </form>
+                        @elseif($isMatchMember)
                             <div style="font-size:11px;color:#5f7268"><i class="fa-solid fa-circle-check" style="color:#15803D"></i> Kamu sudah bergabung di match ini.</div>
                         @endif
                     </div>

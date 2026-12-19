@@ -249,8 +249,8 @@ class BaseApiController extends Controller
             'description' => $court->deskripsi,
             'image_url' => $court->foto_url,
             'gallery_images' => $court->gallery_urls,
-            'facilities' => $court->fasilitas ?? [],
-            'court_facilities' => $court->court_facilities_list,
+            'facilities' => $this->normalizeFacilityList($court->fasilitas ?? []),
+            'court_facilities' => $this->normalizeFacilityList($court->court_facilities ?? $court->fasilitas ?? []),
             'area_type' => $court->area_type,
             'floor_type' => $court->floor_type,
             'price_rules' => $court->priceRules->map(fn ($rule) => [
@@ -343,6 +343,42 @@ class BaseApiController extends Controller
             'display_status' => $promo->display_status,
             'url' => route('promo.show', $promo->id, false),
         ];
+    }
+
+    protected function normalizeFacilityList($value): array
+    {
+        if (is_string($value)) {
+            $decoded = json_decode($value, true);
+            if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
+                $value = $decoded;
+            } else {
+                $value = preg_split('/\s*[,;\n]\s*/', $value) ?: [];
+            }
+        }
+
+        if (! is_array($value)) {
+            return [];
+        }
+
+        return collect($value)
+            ->flatMap(function ($item) {
+                if (is_array($item)) {
+                    return $item;
+                }
+                if (is_string($item)) {
+                    $decoded = json_decode($item, true);
+                    if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
+                        return $decoded;
+                    }
+                    return preg_split('/\s*[,;\n]\s*/', $item) ?: [];
+                }
+                return [$item];
+            })
+            ->map(fn ($item) => trim((string) $item))
+            ->filter(fn ($item) => $item !== '')
+            ->unique()
+            ->values()
+            ->all();
     }
 
     protected function paymentPayload(?Payment $payment): ?array

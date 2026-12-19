@@ -1729,13 +1729,18 @@ class AdminController extends Controller
             $data['end_time'] = substr((string) $booking->end_time, 0, 5);
             $data['lapangan_id'] = $booking->lapangan_id;
             $data['venue_id'] = $booking->lapangan?->venue_id;
-        } else {
-            $lapangan = $this->ownedCourtsQuery($request)->with('venue')->find($data['lapangan_id'] ?? null);
+        } elseif (!empty($data['lapangan_id'])) {
+            $lapangan = $this->ownedCourtsQuery($request)->with('venue')->find($data['lapangan_id']);
             if (!$lapangan) {
                 return back()->withInput()->withErrors(['lapangan_id' => 'Pilih booking atau pilih lapangan yang Anda kelola agar lokasi open match terdaftar.']);
             }
             $data['lapangan_id'] = $lapangan->id;
             $data['venue_id'] = $lapangan->venue_id ?: ($data['venue_id'] ?? null);
+        } else {
+            // Form admin edit tidak selalu mengirim relasi; pertahankan relasi existing.
+            $data['booking_id'] = $openMatch->booking_id;
+            $data['lapangan_id'] = $openMatch->lapangan_id;
+            $data['venue_id'] = $openMatch->venue_id;
         }
 
         $data['jumlah_bergabung'] = $data['jumlah_bergabung'] ?? 0;
@@ -1817,6 +1822,43 @@ class AdminController extends Controller
         }
 
         return back()->with('success', 'Status open match berhasil diperbarui.');
+    }
+
+    public function openMatchCancel(Request $request, OpenMatch $openMatch): RedirectResponse
+    {
+        $this->ensureOpenMatchAccess($request, $openMatch);
+
+        if ($openMatch->status === 'Dibatalkan') {
+            return back()->with('success', 'Open match sudah dibatalkan.');
+        }
+
+        if ($openMatch->has_ended) {
+            return back()->withErrors(['match' => 'Open match yang sudah selesai tidak dapat dibatalkan.']);
+        }
+
+        $openMatch->update(['status' => 'Dibatalkan']);
+
+        try {
+            $openMatch->loadMissing(['booking.user', 'participants']);
+            $recipients = collect([$openMatch->booking?->user])
+                ->merge($openMatch->participants)
+                ->filter()
+                ->unique('id');
+            foreach ($recipients as $recipient) {
+                $recipient->notify(new ArenaUserNotification(
+                    'Open Match Dibatalkan',
+                    'Open match "' . $openMatch->title . '" telah dibatalkan oleh pengelola.',
+                    route('user.openmatches', [], false),
+                    'open_match',
+                    false,
+                    ['reference_id' => (string) $openMatch->id, 'open_match_id' => (string) $openMatch->id, 'action' => 'open_match_cancelled', 'status' => 'Dibatalkan']
+                ));
+            }
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        return back()->with('success', 'Open match berhasil dibatalkan.');
     }
 
     public function openMatchDelete(Request $request, OpenMatch $openMatch): RedirectResponse

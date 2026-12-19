@@ -1767,6 +1767,10 @@ public function courtDetail(
             && strcasecmp((string) ($userParticipant?->role ?? ''), 'Lawan') === 0
             && in_array($openMatch->status, [OpenMatch::STATUS_OPEN, OpenMatch::STATUS_PENUH], true)
             && $openMatch->starts_at?->isFuture();
+        $isHost = $user?->role === 'user' && $currentUid > 0 && $hostUid === $currentUid;
+        $canCancelMatch = $isHost
+            && $openMatch->status !== 'Dibatalkan'
+            && ! $openMatch->has_ended;
 
         return view('user.open-match-detail', compact(
             'user',
@@ -1775,7 +1779,9 @@ public function courtDetail(
             'isMatchMember',
             'canAccessChat',
             'canJoin',
-            'canCancelJoin'
+            'canCancelJoin',
+            'isHost',
+            'canCancelMatch'
         ));
     }
 
@@ -2253,6 +2259,32 @@ public function courtDetail(
             'success',
             'Keikutsertaan Open Match berhasil dibatalkan. Jika sudah membayar langsung ke host, hubungi host untuk membahas pengembalian dana.'
         );
+    }
+
+    public function cancelMatch(Request $request, OpenMatch $openMatch): RedirectResponse
+    {
+        $user = $this->currentUser($request);
+        abort_unless($user->role === 'user', 403);
+
+        $openMatch->loadMissing('booking.lapangan.venue');
+
+        if ((int) ($openMatch->booking?->user_id ?? 0) !== (int) $user->id) {
+            return back()->withErrors(['match' => 'Hanya pembuat open match yang dapat membatalkan match ini.']);
+        }
+
+        if ($openMatch->status === 'Dibatalkan') {
+            return back()->with('success', 'Open match sudah dibatalkan.');
+        }
+
+        if ($openMatch->has_ended) {
+            return back()->withErrors(['match' => 'Open match yang sudah selesai tidak dapat dibatalkan.']);
+        }
+
+        $openMatch->update(['status' => 'Dibatalkan']);
+
+        return redirect()
+            ->route('user.openmatches')
+            ->with('success', 'Open match berhasil dibatalkan.');
     }
 
     /**

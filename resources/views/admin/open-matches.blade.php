@@ -219,6 +219,9 @@
                 <div class="btn-row wrap openmatch-actions">
                     <a href="{{ route('user.openmatches.chat', $match) }}" class="btn-ui btn-blue" target="_blank" style="text-decoration:none;"><i class="fa-solid fa-comments"></i> Obrolan</a>
                     <form method="POST" action="{{ route('admin.openmatches.toggle', $match) }}">@csrf<button class="btn-ui btn-gray" type="submit">Ubah Status</button></form>
+                    @if($match->status !== 'Dibatalkan' && !$match->has_ended)
+                        <form method="POST" action="{{ route('admin.openmatches.cancel', $match) }}" data-confirm="Batalkan Open Match ini? Status akan menjadi Dibatalkan dan peserta tidak bisa bergabung lagi." data-confirm-title="Batalkan Open Match" data-confirm-variant="danger" data-confirm-button="Ya, Batalkan">@csrf<button class="btn-ui btn-red" type="submit"><i class="fa-solid fa-ban"></i> Batalkan Match</button></form>
+                    @endif
                     <form method="POST" action="{{ route('admin.openmatches.delete', $match) }}" data-confirm="Hapus open match ini? Tindakan ini tidak dapat dibatalkan." data-confirm-title="Hapus Open Match" data-confirm-variant="danger" data-confirm-button="Ya, Hapus">@csrf @method('DELETE')<button class="btn-ui btn-red" type="submit">Hapus</button></form>
                 </div>
             </div>

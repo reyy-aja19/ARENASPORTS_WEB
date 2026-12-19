@@ -183,6 +183,30 @@ class CourtAvailabilityService
         return [$open, $close];
     }
 
+    public function isOutsideOperatingHours(?Venue $venue, ?string $date = null): bool
+    {
+        $date = $date ?: $this->todayWib();
+
+        if (! $this->pricing->isOperatingDay($venue, $date)) {
+            return true;
+        }
+
+        if ($date !== $this->todayWib()) {
+            return false;
+        }
+
+        [$open, $close] = $this->venueHours($venue);
+        $now = $this->nowMinutesWib();
+        $openMin = ((int) substr($open, 0, 2)) * 60 + ((int) substr($open, 3, 2));
+        $closeMin = ((int) substr($close, 0, 2)) * 60 + ((int) substr($close, 3, 2));
+
+        if ($closeMin <= $openMin) {
+            $closeMin += 24 * 60; // 00:00 = tutup tengah malam (akhir hari)
+        }
+
+        return $now < $openMin || $now >= $closeMin;
+    }
+
     /**
      * @return array{0:array<int,array<string,mixed>>,1:array<int,array<string,mixed>>,2:Collection<int,VenueScheduleBlock>,3:array<int,array<string,mixed>>}
      */
@@ -279,11 +303,15 @@ class CourtAvailabilityService
             ];
         }
 
-        if (! $this->pricing->isOperatingDay($court->venue, $date)) {
+        if ($this->isOutsideOperatingHours($court->venue, $date)) {
+            $isToday = $date === $this->todayWib();
+            $reason = ! $this->pricing->isOperatingDay($court->venue, $date)
+                ? 'Venue tidak beroperasi pada hari yang dipilih.'
+                : ($isToday ? 'Venue sedang tutup (di luar jam operasional).' : 'Venue tutup pada tanggal ini.');
             return [
-                'availability_status' => 'Penuh',
+                'availability_status' => 'Tutup',
                 'is_available' => false,
-                'availability_reason' => 'Venue tidak beroperasi pada tanggal dipilih.',
+                'availability_reason' => $reason,
                 'available_slots' => 0,
             ];
         }

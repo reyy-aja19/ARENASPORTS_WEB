@@ -220,15 +220,26 @@
             <section class="omd-card">
                 <h2><i class="fa-solid fa-user-plus"></i> Gabung Match</h2>
                 @if($isMatchMember)
-                    <div class="omd-alert success"><strong><i class="fa-solid fa-check"></i> Anda sudah bergabung</strong>Anda terdaftar di match ini. Gunakan obrolan untuk koordinasi dengan peserta.</div>
+                    @if($isHost ?? false)
+                        <div class="omd-alert success"><strong><i class="fa-solid fa-crown"></i> Anda pembuat match</strong>Anda adalah host/pembuat open match ini. Anda bisa mengelola koordinasi dan membatalkan match jika diperlukan.</div>
+                    @else
+                        <div class="omd-alert success"><strong><i class="fa-solid fa-check"></i> Anda sudah bergabung</strong>Anda terdaftar di match ini. Gunakan obrolan untuk koordinasi dengan peserta.</div>
+                    @endif
                     <a href="{{ route('user.openmatches.chat', $openMatch) }}" class="omd-btn dark"><i class="fa-solid fa-comments"></i> Buka Obrolan</a>
                     @if($canCancelJoin)
                         <form method="POST" action="{{ route('user.openmatches.leave', $openMatch) }}" style="margin-top:12px" onsubmit="return confirm('Batalkan keikutsertaan Anda dari Open Match ini?')">
                             @csrf
                             @method('DELETE')
-                            <button type="submit" class="omd-btn cancel"><i class="fa-solid fa-user-minus"></i> Batalkan Keikutsertaan</button>
+                            <button type="submit" class="omd-btn cancel"><i class="fa-solid fa-user-minus"></i> Batal Ikut Match</button>
                         </form>
                         <p style="margin:8px 0 0;font-size:11px;color:#7b8a83;line-height:1.6">Jika sudah membayar langsung ke host, hubungi host untuk membahas pengembalian dana.</p>
+                    @endif
+                    @if($canCancelMatch ?? false)
+                        <form method="POST" action="{{ route('user.openmatches.cancel', $openMatch) }}" style="margin-top:12px" onsubmit="return confirm('Batalkan Open Match ini? Status match akan menjadi Dibatalkan dan peserta tidak bisa bergabung lagi.')">
+                            @csrf
+                            @method('DELETE')
+                            <button type="submit" class="omd-btn cancel"><i class="fa-solid fa-ban"></i> Batalkan Open Match</button>
+                        </form>
                     @endif
                 @elseif(! $canJoin)
                     <div class="omd-alert warn"><strong><i class="fa-solid fa-lock"></i> Tidak dapat bergabung</strong>Match ini berstatus {{ $statusLabel }} atau slot tidak tersedia.</div>

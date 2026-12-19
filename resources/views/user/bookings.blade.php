@@ -613,7 +613,10 @@
                                         </div>
                                         <div class="rs-info">
                                             <i class="fa-solid fa-circle-info"></i>
-                                            <span>Durasi reschedule harus sama dengan booking awal (<b>{{ max(1, (int) $booking->hours) }} jam</b>). Tidak ada penambahan atau pengembalian uang. Slot baru akan dicek ketersediaannya sebelum diajukan ke admin venue.</span>
+                                            <span>
+                        Ketentuan reschedule: ajukan <b>sebelum jadwal bermain dimulai</b>, durasi harus sama dengan booking awal (<b>{{ max(1, (int) $booking->hours) }} jam</b>), dan slot baru dicek ketersediaannya lebih dulu.
+                        Tidak ada penambahan/pengembalian uang saat reschedule. Jadwal lama tetap berlaku sampai admin venue menyetujui pengajuan.
+                    </span>
                                         </div>
                                         <div class="rs-actions">
                                             <button class="rs-submit" type="submit">
