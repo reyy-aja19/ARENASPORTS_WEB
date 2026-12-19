@@ -20,7 +20,10 @@ class ChatbotController extends BaseApiController
         $lng = (float) $data['longitude'];
 
         $venues = Venue::withCount([
-            'lapangans' => fn ($query) => $query->operational(),
+            'lapangans' => fn ($query) => $query->where(function ($inner) {
+                $inner->whereNull('operational_status')
+                    ->orWhereIn('operational_status', ['Beroperasi', 'Perbaikan', 'Perawatan', 'Maintenance']);
+            }),
         ])
             ->where('status', 'Aktif')
             ->whereNotNull('latitude')

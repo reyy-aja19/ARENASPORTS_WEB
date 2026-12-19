@@ -117,18 +117,27 @@ class BaseApiController extends Controller
 
         if ($withCourts) {
             $courts = $venue->lapangans()
-                ->operational()
+                ->where(function () {
+                $q->whereNull('operational_status')
+                    ->orWhereIn('operational_status', ['Beroperasi', 'Perbaikan', 'Perawatan', 'Maintenance']);
+            })
                 ->latest()
                 ->get();
         }
 
         $courtStats = $venue->lapangans()
-            ->operational()
+            ->where(function () {
+                $q->whereNull('operational_status')
+                    ->orWhereIn('operational_status', ['Beroperasi', 'Perbaikan', 'Perawatan', 'Maintenance']);
+            })
             ->selectRaw('COUNT(*) as total, MIN(CASE WHEN harga > 0 THEN harga END) as min_price, AVG(rating) as rating')
             ->first();
 
         $availableCourtIds = $venue->lapangans()
-            ->operational()
+            ->where(function () {
+                $q->whereNull('operational_status')
+                    ->orWhereIn('operational_status', ['Beroperasi', 'Perbaikan', 'Perawatan', 'Maintenance']);
+            })
             ->select('id');
 
         $reviewStats = \App\Models\Review::whereIn('lapangan_id', $availableCourtIds)
@@ -631,3 +640,4 @@ class BaseApiController extends Controller
             ), 0, 10));
     }
 }
+

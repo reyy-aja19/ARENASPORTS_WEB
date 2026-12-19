@@ -21,7 +21,10 @@ class HomeController extends BaseApiController
         $venueCount = Venue::where('status', 'Aktif')->count();
 
         $venues = Venue::withCount([
-            'lapangans' => fn ($q) => $q->operational(),
+            'lapangans' => fn ($q) => $q->where(function ($inner) {
+                $inner->whereNull('operational_status')
+                    ->orWhereIn('operational_status', ['Beroperasi', 'Perbaikan', 'Perawatan', 'Maintenance']);
+            }),
         ])
             ->where('status', 'Aktif')
             ->latest()
@@ -31,7 +34,10 @@ class HomeController extends BaseApiController
             ->values();
 
         $courts = Lapangan::with('venue')
-            ->operational()
+            ->where(function ($q) {
+                $q->whereNull('operational_status')
+                    ->orWhereIn('operational_status', ['Beroperasi', 'Perbaikan', 'Perawatan', 'Maintenance']);
+            })
             ->where(function ($query) {
                 $query->whereNull('venue_id')
                     ->orWhereHas('venue', fn ($venue) => $venue->where('status', 'Aktif'));

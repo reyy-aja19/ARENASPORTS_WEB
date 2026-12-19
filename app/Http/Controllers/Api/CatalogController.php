@@ -14,7 +14,10 @@ class CatalogController extends BaseApiController
     public function venues(Request $request)
     {
         $query = Venue::withCount([
-            'lapangans' => fn ($q) => $q->operational(),
+            'lapangans' => fn ($q) => $q->where(function ($inner) {
+                $inner->whereNull('operational_status')
+                    ->orWhereIn('operational_status', ['Beroperasi', 'Perbaikan', 'Perawatan', 'Maintenance']);
+            }),
         ])->where('status', 'Aktif');
 
         if ($request->filled('q')) {
