@@ -90,7 +90,7 @@
     $heroDesc = $isPaid
         ? ($isExtension ? __('Pembayaran perpanjangan booking telah dikonfirmasi.') : __('Pembayaran Anda berhasil. Tiket booking sudah tersedia.'))
         : ($isPending
-            ? __('Pembayaran Anda belum terkonfirmasi. Jika sudah membayar (mis. DANA/QRIS), status bisa butuh beberapa saat untuk diperbarui.'))
+            ? __('Pembayaran Anda belum terkonfirmasi. Jika sudah membayar (mis. DANA/QRIS), status bisa butuh beberapa saat untuk diperbarui.')
             : __('Pembayaran belum selesai, dibatalkan, atau kedaluwarsa. Silakan buat pembayaran baru jika masih ingin booking.'));
     $heroBg = $isPaid ? '#16a06a' : ($isPending ? '#d97706' : '#dc2626');
 @endphp
