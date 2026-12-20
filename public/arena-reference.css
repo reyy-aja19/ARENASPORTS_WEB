@@ -1530,11 +1530,35 @@ body.admin-body {
     color: #345545;
 }
 
-.admin-shell .btn-ui,
-.admin-shell .btn-green {
+.admin-shell .btn-ui {
     border-radius: 8px;
-    background: #059669;
     box-shadow: none;
+}
+
+.admin-shell .btn-green {
+    background: #16A34A;
+    color: #fff;
+}
+
+.admin-shell .btn-blue {
+    background: #2563EB;
+    color: #fff;
+}
+
+.admin-shell .btn-red {
+    background: #DC2626;
+    color: #fff;
+}
+
+.admin-shell .btn-amber {
+    background: #F59E0B;
+    color: #fff;
+}
+
+.admin-shell .btn-gray {
+    background: #64748B;
+    color: #fff;
+    border: 1px solid #64748B;
 }
 
 .admin-shell .btn-ui:hover,
@@ -1544,12 +1568,7 @@ body.admin-body {
 }
 
 .admin-shell .btn-green:hover {
-    background: #047857;
-}
-
-.admin-shell .btn-gray {
-    border-radius: 8px;
-    background: #fff;
+    background: #15803D;
 }
 
 .admin-shell .form-group label {
@@ -2600,4 +2619,79 @@ body.as-auth-page {
         padding: 6px 9px;
         font-size: 11px;
     }
+}
+
+/* Canonical action colors used across all admin views.
+   Keep these rules last so page-specific and inline CSS cannot override the palette. */
+.btn-green,
+.btn-teal,
+.btn-indigo,
+.admin-shell .btn-green,
+.admin-shell .btn-teal,
+.admin-shell .btn-indigo {
+    background: #16A34A !important;
+    color: #fff !important;
+    border-color: #16A34A !important;
+}
+
+.btn-blue,
+.admin-shell .btn-blue {
+    background: #2563EB !important;
+    color: #fff !important;
+    border-color: #2563EB !important;
+}
+
+.btn-red,
+.admin-shell .btn-red {
+    background: #DC2626 !important;
+    color: #fff !important;
+    border-color: #DC2626 !important;
+}
+
+.btn-amber,
+.admin-shell .btn-amber {
+    background: #F59E0B !important;
+    color: #fff !important;
+    border-color: #F59E0B !important;
+}
+
+.btn-gray,
+.admin-shell .btn-gray {
+    background: #64748B !important;
+    color: #fff !important;
+    border: 1px solid #64748B !important;
+}
+
+.btn-green:hover,
+.btn-teal:hover,
+.btn-indigo:hover,
+.admin-shell .btn-green:hover,
+.admin-shell .btn-teal:hover,
+.admin-shell .btn-indigo:hover {
+    background: #15803D !important;
+    border-color: #15803D !important;
+}
+
+.btn-blue:hover,
+.admin-shell .btn-blue:hover {
+    background: #1D4ED8 !important;
+    border-color: #1D4ED8 !important;
+}
+
+.btn-red:hover,
+.admin-shell .btn-red:hover {
+    background: #B91C1C !important;
+    border-color: #B91C1C !important;
+}
+
+.btn-amber:hover,
+.admin-shell .btn-amber:hover {
+    background: #D97706 !important;
+    border-color: #D97706 !important;
+}
+
+.btn-gray:hover,
+.admin-shell .btn-gray:hover {
+    background: #475569 !important;
+    border-color: #475569 !important;
 }

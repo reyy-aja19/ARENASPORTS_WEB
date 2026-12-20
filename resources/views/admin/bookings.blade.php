@@ -37,28 +37,34 @@
     .adm-rs-hist-item .tag{display:inline-block;margin-left:6px;padding:2px 7px;border-radius:999px;font-size:9px;font-weight:800;text-transform:uppercase}
     .adm-rs-hist-item .tag.ok{background:#dcfce7;color:#166534}
     .adm-rs-hist-item .tag.no{background:#fee2e2;color:#991b1b}
+    .adm-flash{margin-bottom:16px;border-radius:12px;padding:13px 16px;font-size:13px;font-weight:700;line-height:1.55;display:flex;align-items:flex-start;gap:10px}
+    .adm-flash i{margin-top:2px;flex:0 0 auto}
+    .adm-flash-success{border:1px solid #86efac;background:#f0fdf4;color:#166534}
+    .adm-flash-error{border:1px solid #fecaca;background:#fef2f2;color:#991b1b}
+    .adm-flash ul{margin:6px 0 0;padding-left:18px;font-weight:600}
 </style>
 
 @if(session('success'))
-    <div class="surface" style="padding:14px 18px;margin-bottom:16px;color:#166534;background:#dcfce7;border-radius:10px;">
-        {{ session('success') }}
+    <div class="adm-flash adm-flash-success" role="status">
+        <i class="fa-solid fa-circle-check"></i>
+        <span>{{ session('success') }}</span>
     </div>
-@endif
-
-@if(session('error'))
-    <div class="surface" style="padding:14px 18px;margin-bottom:16px;color:#991b1b;background:#fee2e2;border-radius:10px;">
-        {{ session('error') }}
+@elseif(session('error'))
+    <div class="adm-flash adm-flash-error" role="alert">
+        <i class="fa-solid fa-circle-exclamation"></i>
+        <span>{{ session('error') }}</span>
     </div>
-@endif
-
-@if($errors->any())
-    <div class="surface" style="padding:14px 18px;margin-bottom:16px;color:#991b1b;background:#fee2e2;border-radius:10px;">
-        <strong>Terjadi kesalahan:</strong>
-        <ul style="margin:8px 0 0 18px;">
+@elseif($errors->any())
+    <div class="adm-flash adm-flash-error" role="alert">
+        <i class="fa-solid fa-circle-exclamation"></i>
+        <div>
+            <strong>Terjadi kesalahan</strong>
+            <ul>
             @foreach($errors->all() as $error)
                 <li>{{ $error }}</li>
             @endforeach
-        </ul>
+            </ul>
+        </div>
     </div>
 @endif
 
@@ -252,7 +258,7 @@
                             @if($bookingIsCash && $bookingPayment && !$bookingIsPaid && !in_array($bookingPaymentStatus, ['gagal', 'failed', 'deny', 'cancel', 'expire', 'expired'], true))
                                 <form method="POST" action="{{ route('admin.payments.verify', $bookingPayment) }}" data-confirm="Pastikan uang tunai sudah diterima. Lanjutkan konfirmasi pembayaran ini?" data-confirm-title="Konfirmasi Pembayaran Cash" data-confirm-variant="success" data-confirm-button="Ya, Konfirmasi">
                                     @csrf
-                                    <button class="btn-ui btn-green" type="submit">Konfirmasi Cash</button>
+                                    <button class="btn-ui btn-green" type="submit"><i class="fa-solid fa-money-bill-wave"></i> Konfirmasi Cash</button>
                                 </form>
                             @elseif($bookingPayment && $bookingIsPaid)
                                 <a class="btn-ui btn-blue" href="{{ route('admin.payments.receipt', $bookingPayment) }}" target="_blank" rel="noopener"><i class="fa-solid fa-receipt"></i> Cetak Struk</a>
@@ -432,7 +438,7 @@
                                     <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:15px;">
 
                                         <button type="button"
-                                                class="btn-ui"
+                                                class="btn-ui btn-gray"
                                                 onclick="toggleExtension('extension-{{ $booking->id }}')">
                                             Batal
                                         </button>
@@ -678,6 +684,7 @@
 
     function showToast(msg) {
         if (!toast) return;
+        if (document.querySelector('.adm-flash-success, .adm-flash-error')) return;
         toast.textContent = msg;
         toast.style.display = 'block';
     }
