@@ -653,6 +653,24 @@ class MarketplaceController extends Controller
             ->with('success', 'Venue berhasil dinonaktifkan. Untuk penghapusan permanen, hubungi Super Admin.');
     }
 
+    public function venueActivate(Request $request): RedirectResponse
+    {
+        $user = $this->user($request);
+
+        abort_unless($user->role === 'venue_admin', 403);
+
+        $venue = $this->venue($user, $request->integer('venue_id') ?: null);
+
+        $venue->update([
+            'status' => 'Aktif',
+            'operational_status' => 'Beroperasi',
+        ]);
+
+        return redirect()
+            ->route('admin.venue-profile')
+            ->with('success', 'Venue berhasil diaktifkan kembali.');
+    }
+
     private function deleteVenueImage(?string $path): void
     {
         app(MediaStorage::class)->delete($path);

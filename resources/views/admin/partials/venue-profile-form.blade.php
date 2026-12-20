@@ -1094,27 +1094,61 @@
 </div>
 
 @if(($context ?? 'venue_admin') !== 'superadmin_manage')
-<div class="venue-profile-card" style="margin-top:20px;border:1px solid #fde2c6;">
+@php
+    $isSuperadmin = auth()->check() && auth()->user()->role === 'superadmin';
+    $venueIsInactive = strtolower((string) ($venue->status ?? '')) === 'nonaktif';
+@endphp
+<div class="venue-profile-card" style="margin-top:20px;border:1px solid {{ $venueIsInactive && !$isSuperadmin ? '#bbf7d0' : '#fde2c6' }};">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;">
         <div>
-            <strong style="color:#b45309;"><i class="fa-solid fa-triangle-exclamation"></i> {{ auth()->check() && auth()->user()->role === 'superadmin' ? 'Hapus Venue Permanen' : 'Nonaktifkan Venue' }}</strong>
-            <p style="margin:6px 0 0;color:#718078;font-size:13px;">
-                @if(auth()->check() && auth()->user()->role === 'superadmin')
+            @if($isSuperadmin)
+                <strong style="color:#b45309;"><i class="fa-solid fa-triangle-exclamation"></i> Hapus Venue Permanen</strong>
+                <p style="margin:6px 0 0;color:#718078;font-size:13px;">
                     Venue beserta lapangan dan fotonya akan dihapus permanen. Venue yang sudah memiliki riwayat booking atau penarikan saldo tidak dapat dihapus.
-                @else
+                </p>
+            @elseif($venueIsInactive)
+                <strong style="color:#166534;"><i class="fa-solid fa-circle-check"></i> Aktifkan Venue Kembali</strong>
+                <p style="margin:6px 0 0;color:#718078;font-size:13px;">
+                    Venue ini sedang nonaktif. Aktifkan kembali agar venue dapat menerima booking lagi.
+                </p>
+            @else
+                <strong style="color:#b45309;"><i class="fa-solid fa-triangle-exclamation"></i> Nonaktifkan Venue</strong>
+                <p style="margin:6px 0 0;color:#718078;font-size:13px;">
                     Venue akan dinonaktifkan sehingga tidak menerima booking baru. Data booking/riwayat tetap aman. Untuk penghapusan permanen, hubungi Super Admin.
-                @endif
-            </p>
+                </p>
+            @endif
         </div>
-        <form method="POST" action="{{ $deleteAction ?? route('admin.venue-profile.destroy') }}" data-confirm="{{ auth()->check() && auth()->user()->role === 'superadmin' ? 'Hapus venue ini secara permanen? Lapangan dan foto venue juga akan terhapus.' : 'Nonaktifkan venue ini? Venue tidak akan menerima booking baru.' }}" data-confirm-title="{{ auth()->check() && auth()->user()->role === 'superadmin' ? 'Hapus Venue Permanen' : 'Nonaktifkan Venue' }}" data-confirm-variant="danger" data-confirm-button="{{ auth()->check() && auth()->user()->role === 'superadmin' ? 'Ya, Hapus Permanen' : 'Ya, Nonaktifkan' }}">
-            @csrf
-            @method('DELETE')
-            <input type="hidden" name="venue_id" value="{{ $venue->id }}">
-            <button type="submit" class="btn-ui {{ auth()->check() && auth()->user()->role === 'superadmin' ? 'btn-red' : 'btn-gray' }}" style="{{ auth()->check() && auth()->user()->role === 'superadmin' ? '' : 'background:#fff3e8;color:#b45309;border:1px solid #f2cfab;' }}">
-                <i class="fa-solid {{ auth()->check() && auth()->user()->role === 'superadmin' ? 'fa-trash' : 'fa-ban' }}"></i>
-                {{ auth()->check() && auth()->user()->role === 'superadmin' ? 'Hapus Venue Permanen' : 'Nonaktifkan Venue' }}
-            </button>
-        </form>
+
+        @if($isSuperadmin)
+            <form method="POST" action="{{ $deleteAction ?? route('admin.venue-profile.destroy') }}" data-confirm="Hapus venue ini secara permanen? Lapangan dan foto venue juga akan terhapus." data-confirm-title="Hapus Venue Permanen" data-confirm-variant="danger" data-confirm-button="Ya, Hapus Permanen">
+                @csrf
+                @method('DELETE')
+                <input type="hidden" name="venue_id" value="{{ $venue->id }}">
+                <button type="submit" class="btn-ui btn-red">
+                    <i class="fa-solid fa-trash"></i>
+                    Hapus Venue Permanen
+                </button>
+            </form>
+        @elseif($venueIsInactive)
+            <form method="POST" action="{{ route('admin.venue-profile.activate') }}" data-confirm="Aktifkan kembali venue ini? Venue akan kembali dapat menerima booking." data-confirm-title="Aktifkan Venue Kembali" data-confirm-variant="success" data-confirm-button="Ya, Aktifkan">
+                @csrf
+                <input type="hidden" name="venue_id" value="{{ $venue->id }}">
+                <button type="submit" class="btn-ui btn-green">
+                    <i class="fa-solid fa-rotate-left"></i>
+                    Aktifkan Venue Kembali
+                </button>
+            </form>
+        @else
+            <form method="POST" action="{{ $deleteAction ?? route('admin.venue-profile.destroy') }}" data-confirm="Nonaktifkan venue ini? Venue tidak akan menerima booking baru." data-confirm-title="Nonaktifkan Venue" data-confirm-variant="danger" data-confirm-button="Ya, Nonaktifkan">
+                @csrf
+                @method('DELETE')
+                <input type="hidden" name="venue_id" value="{{ $venue->id }}">
+                <button type="submit" class="btn-ui btn-gray" style="background:#fff3e8;color:#b45309;border:1px solid #f2cfab;">
+                    <i class="fa-solid fa-ban"></i>
+                    Nonaktifkan Venue
+                </button>
+            </form>
+        @endif
     </div>
 </div>
 @endif

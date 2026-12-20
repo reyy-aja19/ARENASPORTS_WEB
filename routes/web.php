@@ -637,6 +637,11 @@ Route::middleware([CekLogin::class, 'role:superadmin,admin,venue_admin'])
                 'venueDestroy'
             ])->name('venue-profile.destroy');
 
+            Route::post('/venue-profile/activate', [
+                MarketplaceController::class,
+                'venueActivate'
+            ])->name('venue-profile.activate');
+
             Route::post('/schedule-blocks', [
                 MarketplaceController::class,
                 'storeScheduleBlock'
