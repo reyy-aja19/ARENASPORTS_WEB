@@ -671,28 +671,6 @@ class MarketplaceController extends Controller
             ->with('success', 'Venue berhasil diaktifkan kembali.');
     }
 
-    public function venueDelete(Request $request): RedirectResponse
-    {
-        $user = $this->user($request);
-
-        abort_unless($user->role === 'venue_admin', 403);
-
-        $venue = $this->venue($user, $request->integer('venue_id') ?: null);
-
-        try {
-            app(\App\Services\VenueDeletionService::class)->delete($venue);
-        } catch (\Illuminate\Validation\ValidationException $e) {
-            return back()->with(
-                'error',
-                collect($e->errors())->flatten()->first() ?: 'Venue tidak dapat dihapus.'
-            );
-        }
-
-        return redirect()
-            ->route('admin.venue-profile')
-            ->with('success', 'Venue berhasil dihapus.');
-    }
-
     private function deleteVenueImage(?string $path): void
     {
         app(MediaStorage::class)->delete($path);

@@ -191,7 +191,7 @@ class VenueApplicationController extends BaseApiController
         User::where('role', 'superadmin')
             ->where('status', 'Aktif')
             ->get()
-            ->each(function (User $superadmin) {
+            ->each(function (User $superadmin) use ($application) {
                 $superadmin->notify(new ArenaUserNotification(
                     'Pengajuan Venue Baru',
                     'Ada pengajuan Admin Venue baru yang perlu diperiksa.',
