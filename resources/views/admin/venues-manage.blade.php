@@ -44,7 +44,7 @@
                                 <a class="btn-ui btn-blue" href="{{ route('admin.venues.manage.show', $venue) }}" style="padding:6px 12px;font-size:12px;">
                                     <i class="fa-solid fa-store"></i> Detail Venue
                                 </a>
-                                <a class="btn-ui btn-gray" href="{{ route('admin.venues.manage.courts', $venue) }}" style="padding:6px 12px;font-size:12px;">
+                                <a class="btn-ui btn-teal" href="{{ route('admin.venues.manage.courts', $venue) }}" style="padding:6px 12px;font-size:12px;">
                                     <i class="fa-solid fa-futbol"></i> Detail Lapangan
                                 </a>
                                 <form method="POST" action="{{ route('admin.venues.manage.delete', $venue) }}" data-confirm="Hapus venue ini secara permanen? Lapangan di dalamnya juga akan dihapus." data-confirm-title="Hapus Venue Permanen" data-confirm-variant="danger" data-confirm-button="Ya, Hapus Permanen">

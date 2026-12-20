@@ -57,6 +57,64 @@ class Venue extends Model
     }
 
     /**
+     * Apakah venue sedang buka saat ini (WIB) berdasarkan status operasional,
+     * hari operasional, dan jam buka-tutup.
+     */
+    public function getIsOpenNowAttribute(): bool
+    {
+        if (!$this->is_operating) {
+            return false;
+        }
+
+        $nowWib = now('Asia/Jakarta');
+        $dayMap = [
+            1 => 'Senin',
+            2 => 'Selasa',
+            3 => 'Rabu',
+            4 => 'Kamis',
+            5 => 'Jumat',
+            6 => 'Sabtu',
+            7 => 'Minggu',
+        ];
+        $todayName = $dayMap[(int) $nowWib->dayOfWeekIso] ?? null;
+        $operatingDays = $this->operating_days_list;
+        if ($todayName && !empty($operatingDays) && !in_array($todayName, $operatingDays, true)) {
+            return false;
+        }
+
+        if (strcasecmp(trim((string) $this->operating_hours), '24 Jam') === 0) {
+            return true;
+        }
+
+        $open = $this->formatTime($this->opening_time);
+        $close = $this->formatTime($this->closing_time);
+        if (!$open || !$close) {
+            return true;
+        }
+
+        if ($open === '00:00' && $close === '00:00') {
+            return true;
+        }
+
+        $nowHm = $nowWib->format('H:i');
+        if ($close <= $open) {
+            // Jam tutup melewati tengah malam (mis. 08:00 - 00:00 atau 10:00 - 02:00)
+            return $nowHm >= $open || $nowHm < $close;
+        }
+
+        return $nowHm >= $open && $nowHm < $close;
+    }
+
+    public function getLiveOperationalLabelAttribute(): string
+    {
+        if (!$this->is_operating) {
+            return $this->operational_status ?: 'Tutup';
+        }
+
+        return $this->is_open_now ? 'Beroperasi' : 'Tutup (Di Luar Jam Operasional)';
+    }
+
+    /**
      * Nama pengelola yang ditampilkan di halaman publik. Perusahaan hanya
      * dipakai jika memang tersedia; jika tidak, gunakan nama pemilik venue.
      */
@@ -98,12 +156,20 @@ class Venue extends Model
 
     public function getOperatingHoursTextAttribute(): string
     {
+        if (strcasecmp(trim((string) $this->operating_hours), '24 Jam') === 0) {
+            return '24 Jam';
+        }
+
         if (!$this->opening_time && !$this->closing_time) {
             return trim((string) $this->operating_hours) ?: 'Belum diinformasikan';
         }
 
         $open = $this->formatTime($this->opening_time);
         $close = $this->formatTime($this->closing_time);
+
+        if ($open === '00:00' && $close === '00:00') {
+            return '24 Jam';
+        }
 
         if ($open && $close) {
             return $open . ' – ' . $close;

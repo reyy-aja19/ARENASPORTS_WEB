@@ -6,6 +6,8 @@
     $availableCount = $courts->filter(fn ($court) => $court->is_bookable)->count();
     $gallery = $venue->photo_gallery_urls;
     $isOperating = $venue->is_operating;
+    $isOpenNow = $venue->is_open_now;
+    $liveOpLabel = $venue->live_operational_label;
     $venueSports = collect($venue->sports ?? [])->filter()->values();
     $venueSportsText = $venueSports->isNotEmpty() ? $venueSports->implode(', ') : 'Belum ditentukan';
     $venueBadge = $venueSports->isNotEmpty() ? $venueSports->implode(' - ') : 'Venue Olahraga';
@@ -21,8 +23,12 @@
     $locationText = collect([$venue->city, $venue->province])->filter()->implode(', ');
 @endphp
 
+@include('user.partials.promo-styles')
+
 <style>
     .vdp{--vd-green:#15803D;--vd-deep:#166534;--vd-ink:#173b2b;--vd-muted:#6b7c72;--vd-line:#e5ece7;--vd-bg:#F8FAFC;max-width:1460px;margin:0 auto;padding:18px 24px 56px;color:var(--vd-ink)}
+    .promo-section-link{display:inline-flex;align-items:center;gap:6px;padding:8px 13px;border:1px solid #d4e8dc;border-radius:999px;background:#f4fbf6;color:var(--vd-green);font-size:12px;font-weight:800;transition:.2s}
+    .promo-section-link:hover{background:#e7f6ec;border-color:#b8dec7}
     .vdp *{box-sizing:border-box}
     .vdp a{text-decoration:none}
     .vdp-crumb{display:flex;align-items:center;gap:9px;color:#7f8d85;font-size:12px;margin:0 0 16px;flex-wrap:wrap}
@@ -247,7 +253,7 @@
         <div class="vdp-stat">
             <span class="vdp-stat-icon"><i class="fa-solid fa-store" aria-hidden="true"></i></span>
             <div>
-                <strong class="vdp-status {{ $isOperating ? '' : 'closed' }}">{{ $venue->operational_status ?: 'Beroperasi' }}</strong>
+                <strong class="vdp-status {{ $isOpenNow ? '' : 'closed' }}">{{ $liveOpLabel }}</strong>
                 <small>Status operasional</small>
             </div>
         </div>
@@ -308,7 +314,7 @@
                             <span class="vdp-info-icon"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></span>
                             <div class="vdp-info-copy">
                                 <small>Status operasional</small>
-                                <span>{{ $venue->operational_status ?: 'Beroperasi' }}</span>
+                                <span>{{ $liveOpLabel }}</span>
                             </div>
                         </div>
                     </div>
@@ -423,10 +429,10 @@
                             $computedStatus = $court->availability_status ?? null;
                             $cardStatus = $isMaintenance
                                 ? ($court->operational_status ?: 'Perawatan')
-                                : ($computedStatus ?: ($canBook ? ($court->operational_status ?: 'Beroperasi') : 'Tidak Tersedia'));
+                                : ($computedStatus ?: ($canBook ? (!$isOpenNow ? 'Tutup (Di Luar Jam)' : ($court->operational_status ?: 'Beroperasi')) : 'Tidak Tersedia'));
                             $cardTone = match($cardStatus) {
                                 'Tersedia', 'Beroperasi' => 'available',
-                                'Penuh' => 'warning',
+                                'Penuh', 'Tutup (Di Luar Jam)' => 'warning',
                                 'Maintenance', 'Perawatan' => 'warning',
                                 default => $canBook ? 'available' : 'unavailable',
                             };
@@ -476,7 +482,7 @@
                         @endif
                         <div class="vdp-summary-item">
                             <span class="vdp-summary-label"><i class="fa-solid fa-store" aria-hidden="true"></i> Status operasional</span>
-                            <span class="vdp-summary-value {{ $isOperating ? 'good' : 'warn' }}">{{ $venue->operational_status ?: 'Beroperasi' }}</span>
+                            <span class="vdp-summary-value {{ $isOpenNow ? 'good' : 'warn' }}">{{ $liveOpLabel }}</span>
                         </div>
                     </div>
 

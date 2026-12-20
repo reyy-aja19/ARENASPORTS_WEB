@@ -160,10 +160,10 @@
                                         <button type="submit" class="btn-ui btn-red"><i class="fa-solid fa-xmark"></i> Tolak</button>
                                     </form>
                                 @elseif($isPaid)
-                                    <button type="button" class="btn-ui btn-blue js-payment-detail" data-detail="@json($detailPayload, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT)"><i class="fa-solid fa-circle-info"></i> Detail</button>
+                                    <button type="button" class="btn-ui btn-blue js-payment-detail" data-detail="{{ json_encode($detailPayload, JSON_UNESCAPED_UNICODE) }}"><i class="fa-solid fa-circle-info"></i> Detail</button>
                                     <a class="btn-ui btn-gray" href="{{ route('admin.payments.receipt', $payment) }}" target="_blank" rel="noopener"><i class="fa-solid fa-print"></i> Struk</a>
                                 @else
-                                    <button type="button" class="btn-ui btn-gray js-payment-detail" data-detail="@json($detailPayload, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT)"><i class="fa-solid fa-circle-info"></i> Detail</button>
+                                    <button type="button" class="btn-ui btn-gray js-payment-detail" data-detail="{{ json_encode($detailPayload, JSON_UNESCAPED_UNICODE) }}"><i class="fa-solid fa-circle-info"></i> Detail</button>
                                     @if($isMidtrans)
                                         <form method="POST" action="{{ route('admin.payments.sync', $payment) }}">
                                             @csrf

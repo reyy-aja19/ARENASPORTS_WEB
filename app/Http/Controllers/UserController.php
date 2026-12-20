@@ -944,6 +944,8 @@ public function courtDetail(
 
         abort_unless((int) $booking->user_id === (int) $user->id, 403);
 
+        $request->session()->flash('reschedule_booking_id', (int) $booking->id);
+
         $booking->loadMissing(['lapangan.venue', 'slots', 'payment']);
 
         if (! $booking->is_paid || strtolower((string) $booking->effective_status) !== 'lunas') {
@@ -974,26 +976,40 @@ public function courtDetail(
         $startTs = strtotime($data['requested_start_time']);
         $endTs = strtotime($data['requested_end_time']);
         if ($endTs <= $startTs) {
-            return back()->withInput()->withErrors(['requested_end_time' => 'Jam selesai harus lebih akhir dari jam mulai.']);
+            return back()->withInput()->withErrors([
+                'requested_end_time' => 'Jam selesai (' . $data['requested_end_time'] . ') harus lebih akhir dari jam mulai (' . $data['requested_start_time'] . '). Pastikan jam selesai tidak melewati tengah malam atau lebih kecil dari jam mulai.',
+            ]);
         }
 
         $expectedSeconds = max(1, (int) $booking->hours) * 3600;
         if (($endTs - $startTs) !== $expectedSeconds) {
-            return back()->withInput()->withErrors(['requested_end_time' => 'Durasi reschedule harus sama dengan durasi booking awal (' . max(1, (int) $booking->hours) . ' jam).']);
+            return back()->withInput()->withErrors([
+                'requested_end_time' => 'Durasi reschedule harus sama persis dengan durasi booking awal (' . max(1, (int) $booking->hours) . ' jam).',
+            ]);
         }
 
         $newDate = $data['requested_date'];
-        if ($newDate === today()->toDateString() && $startTs <= strtotime(now()->format('H:i'))) {
-            return back()->withInput()->withErrors(['requested_start_time' => 'Untuk tanggal hari ini, jam mulai harus masih akan datang.']);
+        $nowWib = now('Asia/Jakarta');
+        if ($newDate === $nowWib->toDateString() && $startTs <= strtotime($nowWib->format('H:i'))) {
+            return back()->withInput()->withErrors([
+                'requested_start_time' => 'Untuk tanggal hari ini, jam mulai (' . $data['requested_start_time'] . ') harus lebih akhir dari waktu sekarang (' . $nowWib->format('H:i') . ' WIB).',
+            ]);
         }
 
         $lapangan = $booking->lapangan;
+        $venue = $lapangan?->venue;
         $pricing = app(\App\Services\CourtPricingService::class);
-        if (! $pricing->isOperatingDay($lapangan?->venue, $newDate)) {
-            return back()->withInput()->withErrors(['requested_date' => 'Venue tidak beroperasi pada tanggal tersebut.']);
+        if (! $pricing->isOperatingDay($venue, $newDate)) {
+            $daysText = $venue?->operating_days_text ?: 'Setiap hari';
+            return back()->withInput()->withErrors([
+                'requested_date' => 'Venue tidak beroperasi pada tanggal yang dipilih. Hari operasional venue: ' . $daysText . '.',
+            ]);
         }
-        if (! $pricing->withinOperatingHours($lapangan?->venue, $data['requested_start_time'], max(1, (int) $booking->hours))) {
-            return back()->withInput()->withErrors(['requested_start_time' => 'Jam reschedule berada di luar jam operasional venue.']);
+        if (! $pricing->withinOperatingHours($venue, $data['requested_start_time'], max(1, (int) $booking->hours))) {
+            $hoursText = $venue?->operating_hours_text ?: 'sesuai jadwal venue';
+            return back()->withInput()->withErrors([
+                'requested_start_time' => 'Jadwal reschedule (' . $data['requested_start_time'] . '–' . $data['requested_end_time'] . ') melewati atau berada di luar jam operasional venue (' . $hoursText . ').',
+            ]);
         }
 
         $slotItems = [];
@@ -1982,8 +1998,12 @@ public function courtDetail(
             'contact_phone' => ['nullable', 'string', 'max:30'],
             'deskripsi' => ['nullable', 'string', 'max:1500'],
             'cover_image_source' => ['nullable', 'in:default,upload'],
-            'cover_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
+            'cover_image' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
             'cover_image_default' => ['nullable', 'string', 'max:500'],
+        ], [
+            'cover_image.file' => 'File gambar Open Match tidak valid.',
+            'cover_image.mimes' => 'Format gambar Open Match harus JPG, JPEG, PNG, atau WEBP.',
+            'cover_image.max' => 'Ukuran gambar Open Match maksimal 5 MB.',
         ]);
 
         $booking = Booking::with(['lapangan.venue'])
@@ -2027,7 +2047,12 @@ public function courtDetail(
         $coverImage = null;
         $coverSource = $data['cover_image_source'] ?? 'default';
         if ($coverSource === 'upload' && $request->hasFile('cover_image')) {
-            $coverImage = app(MediaStorage::class)->store($request->file('cover_image'), 'open-matches/covers');
+            try {
+                $coverImage = app(MediaStorage::class)->store($request->file('cover_image'), 'open-matches/covers');
+            } catch (\Throwable $e) {
+                report($e);
+                $coverImage = $request->file('cover_image')->store('open-matches/covers', 'public');
+            }
         } else {
             $defaultCover = trim((string) ($data['cover_image_default'] ?? ''));
             if ($defaultCover !== '') {
@@ -2336,6 +2361,12 @@ public function courtDetail(
             'level' => ['nullable', 'string', 'max:50'],
             'contact_phone' => ['nullable', 'string', 'max:30'],
             'deskripsi' => ['nullable', 'string', 'max:1500'],
+            'cover_image_source' => ['nullable', 'in:keep,default,upload'],
+            'cover_image' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+        ], [
+            'cover_image.file' => 'File gambar Open Match tidak valid.',
+            'cover_image.mimes' => 'Format gambar Open Match harus JPG, JPEG, PNG, atau WEBP.',
+            'cover_image.max' => 'Ukuran gambar Open Match maksimal 5 MB.',
         ]);
 
         $biayaPerPemain = $data['biaya_mode'] === 'Patungan'
@@ -2351,6 +2382,19 @@ public function courtDetail(
             return back()->withErrors(['jumlah_pemain' => 'Kapasitas slot tidak boleh lebih kecil dari jumlah peserta yang sudah bergabung ('.$joined.').'])->withInput();
         }
 
+        $coverImage = $openMatch->cover_image;
+        $coverSource = $data['cover_image_source'] ?? 'keep';
+        if ($coverSource === 'upload' && $request->hasFile('cover_image')) {
+            try {
+                $coverImage = app(MediaStorage::class)->store($request->file('cover_image'), 'open-matches/covers');
+            } catch (\Throwable $e) {
+                report($e);
+                $coverImage = $request->file('cover_image')->store('open-matches/covers', 'public');
+            }
+        } elseif ($coverSource === 'default') {
+            $coverImage = $openMatch->booking?->lapangan?->foto;
+        }
+
         $openMatch->update([
             'title' => $data['title'],
             'registration_type' => $data['registration_type'],
@@ -2359,6 +2403,7 @@ public function courtDetail(
             'level' => $data['level'] ?? null,
             'contact_phone' => $data['contact_phone'] ?? null,
             'deskripsi' => $data['deskripsi'] ?? null,
+            'cover_image' => $coverImage,
         ]);
 
         return back()->with('success', 'Open match berhasil diperbarui.');

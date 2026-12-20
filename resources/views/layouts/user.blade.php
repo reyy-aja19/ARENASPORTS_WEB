@@ -217,18 +217,20 @@
 {{-- KONTEN UTAMA --}}
 <main class="u-main">
 
-    @if(session('success'))
-        <div class="u-alert success">
-            <i class="fa-solid fa-circle-check"></i>
-            {{ session('success') }}
-        </div>
-    @endif
+    @if(!View::hasSection('suppress_layout_alerts'))
+        @if(session('success'))
+            <div class="u-alert success">
+                <i class="fa-solid fa-circle-check"></i>
+                {{ session('success') }}
+            </div>
+        @endif
 
-    @if(session('error') || $errors->any())
-        <div class="u-alert error">
-            <i class="fa-solid fa-circle-exclamation"></i>
-            {{ session('error') ?? $errors->first() }}
-        </div>
+        @if(session('error') || $errors->any())
+            <div class="u-alert error">
+                <i class="fa-solid fa-circle-exclamation"></i>
+                {{ session('error') ?? $errors->first() }}
+            </div>
+        @endif
     @endif
 
     @yield('content')

@@ -81,11 +81,26 @@
     .omd-form{display:grid;gap:12px}.omd-form label{display:block;font-size:12px;font-weight:700;color:#3d5a4c;margin-bottom:6px}
     .omd-form input{width:100%;box-sizing:border-box;border:1px solid #d7e2da;border-radius:11px;padding:11px 12px;font:inherit}
     .omd-btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:48px;padding:0 18px;border-radius:12px;border:1px solid transparent;font:inherit;font-size:14px;font-weight:800;cursor:pointer;text-decoration:none;width:100%}
-    .omd-btn.green{background:#15803D;color:#fff}.omd-btn.green:hover{background:#166534}
+    .omd-btn.green,.omd-btn.primary{background:#15803D;color:#fff}.omd-btn.green:hover,.omd-btn.primary:hover{background:#166534}
     .omd-btn.dark{background:#14532d;color:#fff}
+    .omd-btn.cancel{background:#fef2f2;color:#b91c1c;border:1px solid #fecaca}.omd-btn.cancel:hover{background:#fee2e2}
     .omd-btn.gray{background:#e5e7eb;color:#6b7280;cursor:not-allowed}
+    .omd-edit-box{margin-top:14px;border:1px solid #d5e6dc;border-radius:16px;background:#f8fcfa;overflow:hidden}
+    .omd-edit-summary{cursor:pointer;font-weight:800;font-size:13.5px;color:#14532d;list-style:none;padding:13px 16px;display:flex;align-items:center;gap:9px;background:linear-gradient(135deg,#f0fdf4,#f7fbf8);user-select:none}
+    .omd-edit-summary::-webkit-details-marker{display:none}
+    .omd-edit-summary::after{content:"\f078";font-family:"Font Awesome 6 Free";font-weight:900;margin-left:auto;font-size:11px;color:#15803D;transition:transform .2s ease}
+    .omd-edit-box[open] .omd-edit-summary{border-bottom:1px solid #dcebe2}
+    .omd-edit-box[open] .omd-edit-summary::after{transform:rotate(180deg)}
+    .omd-edit-form{padding:16px;display:grid;gap:12px}
+    .omd-edit-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .omd-edit-field label{display:block;font-size:11.5px;font-weight:800;color:#2f4f3e;margin-bottom:5px}
+    .omd-join-input,.omd-join-select{width:100%;box-sizing:border-box;border:1px solid #cfe0d6;border-radius:10px;padding:9px 11px;font:inherit;font-size:13px;color:#173b2b;background:#fff;transition:border-color .15s,box-shadow .15s}
+    .omd-join-input:focus,.omd-join-select:focus{outline:none;border-color:#15803D;box-shadow:0 0 0 3px rgba(21,128,61,.12)}
+    .omd-edit-cover{padding:11px;border:1px solid #dcebe2;border-radius:12px;background:#fff;display:grid;gap:8px}
+    .omd-edit-cover label.radio-opt{display:flex;align-items:center;gap:8px;margin:0;font-size:12.5px;font-weight:600;color:#334155;cursor:pointer}
+    .omd-edit-cover input[type="radio"]{width:auto;margin:0;accent-color:#15803D}
     @media(max-width:980px){.omd-grid{grid-template-columns:1fr}.omd-side{position:static}}
-    @media(max-width:720px){.omd-info{grid-template-columns:1fr}.omd-hero{min-height:300px}.omd-hero-content{left:20px;right:20px;bottom:20px}}
+    @media(max-width:720px){.omd-info,.omd-edit-grid{grid-template-columns:1fr}.omd-hero{min-height:300px}.omd-hero-content{left:20px;right:20px;bottom:20px}}
 </style>
 
 <div class="omd">
@@ -235,57 +250,79 @@
                         <p style="margin:8px 0 0;font-size:11px;color:#7b8a83;line-height:1.6">Jika sudah membayar langsung ke host, hubungi host untuk membahas pengembalian dana.</p>
                     @endif
                     @if($canEditMatch ?? false)
-                        <details style="margin-top:12px;border:1px solid #dbe7e1;border-radius:14px;background:#f8fcfa;padding:12px 14px">
-                            <summary style="cursor:pointer;font-weight:800;color:#14532d;list-style:none"><i class="fa-solid fa-pen-to-square"></i> Edit Open Match</summary>
-                            <form method="POST" action="{{ route('user.openmatches.update', $openMatch) }}" style="margin-top:12px;display:grid;gap:10px">
+                        <details class="omd-edit-box" @if($errors->any()) open @endif>
+                            <summary class="omd-edit-summary"><i class="fa-solid fa-pen-to-square"></i> Edit Open Match</summary>
+                            <form method="POST" action="{{ route('user.openmatches.update', $openMatch) }}" enctype="multipart/form-data" class="omd-edit-form">
                                 @csrf
                                 @method('PUT')
-                                <div>
-                                    <label style="display:block;font-size:12px;font-weight:700;color:#355244;margin-bottom:4px">Judul Match</label>
+                                <div class="omd-edit-field">
+                                    <label>Judul Match</label>
                                     <input name="title" class="omd-join-input" value="{{ old('title', $openMatch->title) }}" required maxlength="255">
                                 </div>
-                                <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-                                    <div>
-                                        <label style="display:block;font-size:12px;font-weight:700;color:#355244;margin-bottom:4px">Jenis Pendaftaran</label>
+                                <div class="omd-edit-grid">
+                                    <div class="omd-edit-field">
+                                        <label>Jenis Pendaftaran</label>
                                         <select name="registration_type" class="omd-join-select">
                                             @foreach(['Individu','Kelompok'] as $rt)
                                                 <option value="{{ $rt }}" @selected(old('registration_type', $openMatch->registration_type) === $rt)>{{ $rt }}</option>
                                             @endforeach
                                         </select>
                                     </div>
-                                    <div>
-                                        <label style="display:block;font-size:12px;font-weight:700;color:#355244;margin-bottom:4px">Level</label>
+                                    <div class="omd-edit-field">
+                                        <label>Level</label>
                                         <input name="level" class="omd-join-input" value="{{ old('level', $openMatch->level) }}" maxlength="50" placeholder="Semua level">
                                     </div>
                                 </div>
-                                <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-                                    <div>
-                                        <label style="display:block;font-size:12px;font-weight:700;color:#355244;margin-bottom:4px">Target Slot/Pemain</label>
+                                <div class="omd-edit-grid">
+                                    <div class="omd-edit-field">
+                                        <label>Target Slot/Pemain</label>
                                         <input type="number" name="jumlah_pemain" class="omd-join-input" min="2" max="99" value="{{ old('jumlah_pemain', $openMatch->jumlah_pemain) }}" required>
                                     </div>
-                                    <div>
-                                        <label style="display:block;font-size:12px;font-weight:700;color:#355244;margin-bottom:4px">Biaya</label>
+                                    <div class="omd-edit-field">
+                                        <label>Biaya</label>
                                         <select name="biaya_mode" class="omd-join-select">
                                             <option value="Gratis" @selected(old('biaya_mode', $openMatch->is_free ? 'Gratis' : 'Patungan') === 'Gratis')>Gratis</option>
                                             <option value="Patungan" @selected(old('biaya_mode', $openMatch->is_free ? 'Gratis' : 'Patungan') === 'Patungan')>Patungan</option>
                                         </select>
                                     </div>
                                 </div>
-                                <div>
-                                    <label style="display:block;font-size:12px;font-weight:700;color:#355244;margin-bottom:4px">Biaya per Slot/Pemain (jika patungan)</label>
+                                <div class="omd-edit-field">
+                                    <label>Biaya per Slot/Pemain (jika patungan)</label>
                                     <input type="number" name="biaya_per_pemain" class="omd-join-input" min="0" max="10000000" value="{{ old('biaya_per_pemain', $openMatch->biaya_per_pemain) }}">
                                 </div>
-                                <div>
-                                    <label style="display:block;font-size:12px;font-weight:700;color:#355244;margin-bottom:4px">WhatsApp Host</label>
+                                <div class="omd-edit-field">
+                                    <label>WhatsApp Host</label>
                                     <input name="contact_phone" class="omd-join-input" value="{{ old('contact_phone', $openMatch->contact_phone) }}" maxlength="30" placeholder="628...">
                                 </div>
-                                <div>
-                                    <label style="display:block;font-size:12px;font-weight:700;color:#355244;margin-bottom:4px">Deskripsi</label>
+                                <div class="omd-edit-field">
+                                    <label>Foto Card Open Match</label>
+                                    <div class="omd-edit-cover">
+                                        <label class="radio-opt"><input type="radio" name="cover_image_source" value="keep" checked> Pertahankan foto saat ini</label>
+                                        <label class="radio-opt"><input type="radio" name="cover_image_source" value="default"> Gunakan foto default lapangan</label>
+                                        <label class="radio-opt"><input type="radio" name="cover_image_source" value="upload"> Upload foto baru</label>
+                                        <input type="file" name="cover_image" id="omdEditCoverInput" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" style="display:none;font-size:12px">
+                                    </div>
+                                </div>
+                                <div class="omd-edit-field">
+                                    <label>Deskripsi</label>
                                     <textarea name="deskripsi" class="omd-join-input" rows="3" maxlength="1500" style="resize:vertical">{{ old('deskripsi', $openMatch->deskripsi) }}</textarea>
                                 </div>
-                                <button type="submit" class="omd-btn primary" style="width:100%"><i class="fa-solid fa-floppy-disk"></i> Simpan Perubahan</button>
+                                <button type="submit" class="omd-btn primary"><i class="fa-solid fa-floppy-disk"></i> Simpan Perubahan</button>
                             </form>
                         </details>
+                        <script>
+                        document.addEventListener('DOMContentLoaded', function () {
+                            const radios = document.querySelectorAll('input[name="cover_image_source"]');
+                            const fileInput = document.getElementById('omdEditCoverInput');
+                            if (!radios.length || !fileInput) return;
+                            const sync = () => {
+                                const checked = document.querySelector('input[name="cover_image_source"]:checked');
+                                fileInput.style.display = checked && checked.value === 'upload' ? 'block' : 'none';
+                            };
+                            radios.forEach(r => r.addEventListener('change', sync));
+                            sync();
+                        });
+                        </script>
                     @endif
                     @if($canCancelMatch ?? false)
                         <form method="POST" action="{{ route('user.openmatches.cancel', $openMatch) }}" style="margin-top:12px" onsubmit="return confirm('Batalkan Open Match ini? Status match akan menjadi Dibatalkan dan peserta tidak bisa bergabung lagi.')">

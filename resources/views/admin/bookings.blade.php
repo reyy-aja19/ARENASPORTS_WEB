@@ -255,7 +255,7 @@
                                     <button class="btn-ui btn-green" type="submit">Konfirmasi Cash</button>
                                 </form>
                             @elseif($bookingPayment && $bookingIsPaid)
-                                <a class="btn-ui btn-blue" href="{{ route('admin.payments.receipt', $bookingPayment) }}" target="_blank" rel="noopener">Cetak Struk</a>
+                                <a class="btn-ui btn-blue" href="{{ route('admin.payments.receipt', $bookingPayment) }}" target="_blank" rel="noopener"><i class="fa-solid fa-receipt"></i> Cetak Struk</a>
                             @endif
 
                             {{-- HAPUS BOOKING --}}
@@ -267,17 +267,17 @@
                                 @method('DELETE')
 
                                 <button class="btn-ui btn-red" type="submit">
-                                    Hapus
+                                    <i class="fa-solid fa-trash"></i> Hapus
                                 </button>
                             </form>
 
                             {{-- PERPANJANG BOOKING --}}
                             @if($booking->status === 'Lunas')
 
-                                <button class="btn-ui btn-green"
+                                <button class="btn-ui btn-amber"
                                         type="button"
                                         onclick="toggleExtension('extension-{{ $booking->id }}')">
-                                    Perpanjang
+                                    <i class="fa-regular fa-clock"></i> Perpanjang
                                 </button>
 
                             @endif

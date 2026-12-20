@@ -49,6 +49,9 @@
 .vc-ph{width:100%;height:100%;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;color:#6a9a7d;background:linear-gradient(135deg,#edf7f1,#d7e8dd)}
 .vc-ph i{font-size:34px}.vc-ph span{font-size:11px;font-weight:700;letter-spacing:.03em}
 .vc-promo{position:absolute;left:12px;bottom:12px;display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;background:linear-gradient(135deg,#f59e0b,#ef4444);color:#fff;font-size:10px;font-weight:900;letter-spacing:.03em;box-shadow:0 6px 14px rgba(239,68,68,.35);max-width:calc(100% - 24px)}
+.vc-op-badge{position:absolute;top:12px;right:12px;display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:999px;font-size:10px;font-weight:800;backdrop-filter:blur(4px);box-shadow:0 4px 10px rgba(0,0,0,.15)}
+.vc-op-badge.open{background:rgba(21,128,61,.92);color:#fff}
+.vc-op-badge.closed{background:rgba(180,83,9,.94);color:#fff}
 .vc-promo span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vc-price-old{text-decoration:line-through;color:#98a39c;font-size:12px;margin-right:4px}
 .vc-price-promo{color:#b42318;font-weight:900}
@@ -102,6 +105,16 @@
         @if($promoBadge)
             <span class="vc-promo" title="Promo aktif: {{ $promoBadge }}"><i class="fa-solid fa-tags"></i><span>PROMO - {{ $promoBadge }}</span></span>
         @endif
+        @php
+            $vcIsOpen = (bool) ($venue->is_open_now ?? true);
+            $vcOpLabel = !$venue->is_operating
+                ? ($venue->operational_status ?: 'Tutup')
+                : ($vcIsOpen ? 'Buka Sekarang' : 'Tutup (Di Luar Jam)');
+        @endphp
+        <span class="vc-op-badge {{ $vcIsOpen ? 'open' : 'closed' }}">
+            <i class="fa-solid {{ $vcIsOpen ? 'fa-circle-check' : 'fa-clock' }}"></i>
+            <span>{{ $vcOpLabel }}</span>
+        </span>
     </a>
 
     <div class="vc-body">

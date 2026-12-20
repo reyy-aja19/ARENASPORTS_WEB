@@ -612,7 +612,11 @@ class MarketplaceController extends Controller
         unset($data['gallery_files'], $data['remove_gallery'], $data['cover_photo'], $data['photo_file']);
         $data['gallery'] = array_values(array_unique($gallery));
 
-        if (!empty($data['opening_time']) && !empty($data['closing_time'])) {
+        if ($request->boolean('is_24_hours')) {
+            $data['opening_time'] = '00:00';
+            $data['closing_time'] = '00:00';
+            $data['operating_hours'] = '24 Jam';
+        } elseif (!empty($data['opening_time']) && !empty($data['closing_time'])) {
             $data['operating_hours'] = $data['opening_time'] . ' – ' . $data['closing_time'];
         }
 
@@ -815,10 +819,18 @@ class MarketplaceController extends Controller
                 'contact_phone' => $draftData['contact_phone'] ?? $application->contact_phone, 'description' => $draftData['description'] ?? $application->description,
                 'sports' => $draftData['sports'] ?? $application->sports, 'ownership_type' => $draftData['ownership_type'] ?? $application->ownership_type,
                 'google_maps_url' => $draftData['google_maps_url'] ?? $application->google_maps_url,
-                'opening_time' => $draftData['opening_time'] ?? $application->opening_time, 'closing_time' => $draftData['closing_time'] ?? $application->closing_time,
+                'opening_time' => $request->boolean('is_24_hours')
+                    ? '00:00'
+                    : ($draftData['opening_time'] ?? $application->opening_time),
+                'closing_time' => $request->boolean('is_24_hours')
+                    ? '00:00'
+                    : ($draftData['closing_time'] ?? $application->closing_time),
                 'operating_days' => !empty($draftData['operating_days']) ? array_values(array_unique($draftData['operating_days'])) : $application->operating_days,
-                'operating_hours' => ($draftData['opening_time'] ?? $application->opening_time) && ($draftData['closing_time'] ?? $application->closing_time)
-                    ? ($draftData['opening_time'] ?? $application->opening_time) . ' – ' . ($draftData['closing_time'] ?? $application->closing_time) : $application->operating_hours,
+                'operating_hours' => $request->boolean('is_24_hours')
+                    ? '24 Jam'
+                    : (($draftData['opening_time'] ?? $application->opening_time) && ($draftData['closing_time'] ?? $application->closing_time)
+                        ? ($draftData['opening_time'] ?? $application->opening_time) . ' – ' . ($draftData['closing_time'] ?? $application->closing_time)
+                        : $application->operating_hours),
                 'latitude' => $draftData['latitude'] ?? $application->latitude, 'longitude' => $draftData['longitude'] ?? $application->longitude,
                 'facilities' => !empty($draftData['facilities']) ? array_values(array_unique($draftData['facilities'])) : $application->facilities,
                 'status' => 'draft',
@@ -1074,14 +1086,16 @@ class MarketplaceController extends Controller
                 'sports' => $data['sports'],
                 'ownership_type' => $data['ownership_type'],
                 'google_maps_url' => $data['google_maps_url'] ?? null,
-                'opening_time' => $data['opening_time'] ?? null,
-                'closing_time' => $data['closing_time'] ?? null,
+                'opening_time' => $request->boolean('is_24_hours') ? '00:00' : ($data['opening_time'] ?? null),
+                'closing_time' => $request->boolean('is_24_hours') ? '00:00' : ($data['closing_time'] ?? null),
                 'operating_days' => !empty($data['operating_days'])
                     ? array_values(array_unique($data['operating_days']))
                     : null,
-                'operating_hours' => ($data['opening_time'] ?? null) && ($data['closing_time'] ?? null)
-                    ? $data['opening_time'] . ' – ' . $data['closing_time']
-                    : null,
+                'operating_hours' => $request->boolean('is_24_hours')
+                    ? '24 Jam'
+                    : (($data['opening_time'] ?? null) && ($data['closing_time'] ?? null)
+                        ? $data['opening_time'] . ' – ' . $data['closing_time']
+                        : null),
                 'latitude' => $data['latitude'] ?? null,
                 'longitude' => $data['longitude'] ?? null,
                 'facilities' => array_values(

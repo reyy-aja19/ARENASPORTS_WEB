@@ -12,7 +12,7 @@
 
 @if($venue)
 <div style="margin-top:20px;display:flex;gap:10px;flex-wrap:wrap">
-    <a href="{{ route('user.venues.show', $venue) }}" target="_blank" style="display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border-radius:10px;border:1px solid #d1e7db;background:#f3fbf7;color:#166534;font-weight:700;text-decoration:none">
+    <a href="{{ route('user.venues.show', $venue) }}" target="_blank" class="btn-ui btn-indigo">
         <i class="fa-solid fa-eye"></i> Preview Halaman Venue (Publik)
     </a>
 </div>
@@ -52,7 +52,7 @@
             <input type="text" name="reason" maxlength="255" placeholder="Contoh: Maintenance lapangan / acara internal" style="width:100%;padding:10px 12px;border:1px solid #d1d5db;border-radius:10px">
         </div>
         <div>
-            <button type="submit" style="padding:11px 16px;border:0;border-radius:10px;background:#166534;color:#fff;font-weight:700;cursor:pointer">Blokir Jadwal</button>
+            <button type="submit" class="btn-ui btn-amber"><i class="fa-solid fa-ban"></i> Blokir Jadwal</button>
         </div>
     </form>
 
@@ -78,7 +78,7 @@
                             <form method="POST" action="{{ route('admin.schedule-blocks.destroy', $block) }}" data-confirm="Hapus blokir jadwal ini? Slot akan kembali tersedia untuk dibooking." data-confirm-title="Hapus Blokir Jadwal" data-confirm-variant="danger" data-confirm-button="Ya, Hapus">
                                 @csrf
                                 @method('DELETE')
-                                <button type="submit" style="padding:8px 12px;border:1px solid #fecaca;background:#fff;color:#dc2626;border-radius:8px;cursor:pointer">Hapus</button>
+                                <button type="submit" class="btn-ui btn-red" style="padding:6px 12px;font-size:12px;"><i class="fa-solid fa-trash"></i> Hapus</button>
                             </form>
                         </td>
                     </tr>

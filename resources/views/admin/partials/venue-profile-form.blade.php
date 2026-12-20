@@ -604,6 +604,7 @@
 
     $openingTime = old('opening_time', $venue->opening_time ? substr((string) $venue->opening_time, 0, 5) : '');
     $closingTime = old('closing_time', $venue->closing_time ? substr((string) $venue->closing_time, 0, 5) : '');
+    $is24Hours = (bool) old('is_24_hours', (strcasecmp(trim((string) $venue->operating_hours), '24 Jam') === 0) || ($openingTime === '00:00' && $closingTime === '00:00'));
     $selectedEntity = old('entity_type', $venue->entity_type ?: ($venue->company_name ? 'Badan Usaha' : 'Perorangan'));
     $selectedStatus = old('operational_status', $venue->operational_status ?: 'Beroperasi');
 @endphp
@@ -865,15 +866,39 @@
             @enderror
         </div>
 
-        <div class="venue-form-group">
-            <label for="opening_time">Jam Buka</label>
-            <input type="time" id="opening_time" name="opening_time" value="{{ $openingTime }}">
+        <div class="venue-form-group full-width">
+            <label class="venue-sport-option" style="display:inline-flex;width:auto;padding:10px 14px;background:#f0fdf4;border-color:#bbf7d0;color:#166534;cursor:pointer;gap:8px;align-items:center;border-radius:10px;border:1px solid #bbf7d0;font-weight:700;font-size:13px;">
+                <input type="checkbox" name="is_24_hours" id="vpIs24Hours" value="1" @checked($is24Hours) style="width:auto;margin:0;accent-color:#15803d;">
+                <span><i class="fa-regular fa-clock"></i> Venue Buka 24 Jam</span>
+            </label>
         </div>
 
-        <div class="venue-form-group">
-            <label for="closing_time">Jam Tutup</label>
-            <input type="time" id="closing_time" name="closing_time" value="{{ $closingTime }}">
+        <div class="venue-form-group" id="vpOpeningTimeWrap">
+            <label for="opening_time">Jam Buka</label>
+            <input type="time" id="opening_time" name="opening_time" value="{{ $openingTime }}" @disabled($is24Hours)>
         </div>
+
+        <div class="venue-form-group" id="vpClosingTimeWrap">
+            <label for="closing_time">Jam Tutup</label>
+            <input type="time" id="closing_time" name="closing_time" value="{{ $closingTime }}" @disabled($is24Hours)>
+        </div>
+        <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const cb = document.getElementById('vpIs24Hours');
+            const openEl = document.getElementById('opening_time');
+            const closeEl = document.getElementById('closing_time');
+            if (!cb || !openEl || !closeEl) return;
+            const sync = () => {
+                const on = cb.checked;
+                openEl.disabled = on;
+                closeEl.disabled = on;
+                openEl.style.opacity = on ? '0.55' : '1';
+                closeEl.style.opacity = on ? '0.55' : '1';
+            };
+            cb.addEventListener('change', sync);
+            sync();
+        });
+        </script>
 
         <div class="venue-form-group full-width">
             <label>Hari Operasional</label>
@@ -1143,7 +1168,7 @@
                 @csrf
                 @method('DELETE')
                 <input type="hidden" name="venue_id" value="{{ $venue->id }}">
-                <button type="submit" class="btn-ui btn-gray" style="background:#fff3e8;color:#b45309;border:1px solid #f2cfab;">
+                <button type="submit" class="btn-ui btn-amber">
                     <i class="fa-solid fa-ban"></i>
                     Nonaktifkan Venue
                 </button>
@@ -1355,13 +1380,13 @@ document.addEventListener('DOMContentLoaded', function () {
         return score;
     }
     const venueGeocodeEndpoint = @json(route('venue-geocoding.search'));
-    async function fetchNominatimDirect(raw, area) {
+    async function fetchNominatimDirect(raw, area, signal) {
         const q = [raw, area?.city, area?.province, 'Indonesia'].filter(Boolean).join(', ');
         const url = 'https://nominatim.openstreetmap.org/search?' + new URLSearchParams({
             format: 'jsonv2', addressdetails: '1', limit: '8',
             'accept-language': 'id', countrycodes: 'id', q
         }).toString();
-        const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+        const res = await fetch(url, { headers: { 'Accept': 'application/json' }, signal });
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const rows = await res.json();
         if (!Array.isArray(rows)) throw new Error('Format hasil pencarian tidak valid.');
@@ -1372,7 +1397,7 @@ document.addEventListener('DOMContentLoaded', function () {
             source: 'OpenStreetMap', address: r.address || {}
         })).filter(r => Number.isFinite(r.lat) && Number.isFinite(r.lon));
     }
-    async function geocodeSearch(query, area) {
+    async function geocodeSearch(query, area, signal) {
         const raw = (query || '').trim();
         const expanded = raw
             .replace(/\bJl\.?\s*/gi, 'Jalan ')
@@ -1387,42 +1412,34 @@ document.addEventListener('DOMContentLoaded', function () {
             response = await fetch(`${venueGeocodeEndpoint}?${params.toString()}`, {
                 method: 'GET',
                 credentials: 'same-origin',
+                signal,
                 headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
             });
         } catch (networkError) {
-            const direct = await fetchNominatimDirect(expanded || raw, area);
+            if (networkError && networkError.name === 'AbortError') throw networkError;
+            const direct = await fetchNominatimDirect(expanded || raw, area, signal);
             if (direct.length) return direct;
             throw networkError;
         }
         const payload = await response.json().catch(() => ({}));
-        const directFallback = async () => {
-            try {
-                const direct = await fetchNominatimDirect(expanded || raw, area);
-                return direct.length ? direct : null;
-            } catch (_) { return null; }
-        };
         if (!response.ok) {
-            const direct = await directFallback();
-            if (direct) return direct;
             throw new Error(payload.message || `HTTP ${response.status}`);
         }
-        if (!Array.isArray(payload.results)) throw new Error('Format hasil pencarian tidak valid.');
-        if (payload.results.length === 0) {
-            const direct = await directFallback();
-            if (direct) return direct;
-        }
-        return payload.results;
+        const list = Array.isArray(payload.results) ? payload.results : (Array.isArray(payload.data?.results) ? payload.data.results : null);
+        if (!Array.isArray(list)) throw new Error('Format hasil pencarian tidak valid.');
+        return list;
     }
     function renderLocationResults(results, area) {
         if (!resultsBox) return;
         resultsBox.innerHTML = '';
         if (!results.length) { resultsBox.style.display = 'none'; setStatus('Tidak ada hasil yang cocok. Coba nama desa/kecamatan atau pilih titik langsung pada peta.', true); return; }
-        results.slice(0, 6).forEach((r) => {
+        results.slice(0, 8).forEach((r) => {
             const item = document.createElement('button'); item.type = 'button';
             item.style.cssText = 'display:block;width:100%;padding:11px 13px;text-align:left;border:0;border-bottom:1px solid #edf2ee;background:#fff;cursor:pointer;color:#244235';
-            const name = document.createElement('strong'); name.textContent = r.display_name || 'Lokasi ditemukan'; name.style.display = 'block';
+            const title = document.createElement('strong'); title.textContent = r.name || (r.display_name ? r.display_name.split(',')[0] : 'Lokasi ditemukan'); title.style.cssText = 'display:block;color:#14532d;margin-bottom:2px';
+            const address = document.createElement('div'); address.textContent = r.display_name || 'Lokasi ditemukan'; address.style.cssText = 'font-size:12px;color:#334155;line-height:1.4';
             const coords = document.createElement('small'); coords.textContent = `Lat ${Number(r.lat).toFixed(6)} - Long ${Number(r.lon).toFixed(6)} - ${r.source || 'OpenStreetMap'}`; coords.style.color = '#718078';
-            item.append(name, coords);
+            item.append(title, address, coords);
             item.addEventListener('click', () => {
                 const lat = Number(r.lat), lng = Number(r.lon);
                 if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
@@ -1441,12 +1458,16 @@ document.addEventListener('DOMContentLoaded', function () {
         const q = (searchInput?.value || '').trim(); const area = getArea();
         if (q.length < 3) { setStatus('Masukkan minimal 3 karakter untuk mencari lokasi.', true); return; }
         if (activeSearchController) activeSearchController.abort();
+        activeSearchController = new AbortController();
+        const currentController = activeSearchController;
         setStatus('Mencari lokasi…', false); if (searchBtn) searchBtn.disabled = true;
         try {
-            const results = await geocodeSearch(q, area);
+            const results = await geocodeSearch(q, area, currentController.signal);
+            if (currentController.signal.aborted) return;
             renderLocationResults(results, area);
         } catch (e) {
-            setStatus('Pencarian melewati batas waktu atau layanan tidak tersedia. Coba kata kunci lebih singkat, atau tentukan titik pada peta.', true);
+            if (e && e.name === 'AbortError') return;
+            setStatus(e?.message || 'Pencarian melewati batas waktu atau layanan tidak tersedia. Coba kata kunci lebih singkat, atau tentukan titik pada peta.', true);
         } finally { if (searchBtn) searchBtn.disabled = false; }
     }
 

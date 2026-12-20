@@ -71,12 +71,9 @@ class AuthenticateApiToken
         if ($user->role !== 'user') {
             $record->delete();
 
-            if ($optional) {
-                return $next($request);
-            }
-
             return response()->json([
                 'success' => false,
+                'code' => 'ROLE_RESTRICTED',
                 'message' => 'Akun ini merupakan akun pengelola dan hanya dapat digunakan melalui website ARENASPORTS.',
             ], 403);
         }

@@ -189,6 +189,8 @@ class BaseApiController extends Controller
             'facilities' => $venue->facilities ?? [],
             'status' => $venue->status,
             'operational_status' => $venue->operational_status,
+            'is_open_now' => $venue->is_open_now,
+            'live_operational_label' => $venue->live_operational_label,
             'managed_by' => $venue->managed_by,
             'entity_type' => $venue->entity_type,
             'company' => $venue->company_information_available ? [

@@ -685,15 +685,16 @@ document.addEventListener('DOMContentLoaded', function () {
         coverImageInput.addEventListener('change', function () {
             const file = this.files && this.files[0];
             if (!file) { if (coverUploadPreview) { coverUploadPreview.style.display='none'; coverUploadPreview.src=''; } return; }
-            const okTypes = ['image/jpeg','image/png','image/webp'];
-            if (!okTypes.includes(file.type)) {
+            const okTypes = ['image/jpeg','image/jpg','image/png','image/webp'];
+            const extOk = /\.(jpe?g|png|webp)$/i.test(file.name || '');
+            if ((file.type && !okTypes.includes(file.type)) && !extOk) {
                 alert('Format foto harus JPG, JPEG, PNG, atau WEBP.');
                 this.value = '';
                 if (coverUploadPreview) { coverUploadPreview.style.display='none'; coverUploadPreview.src=''; }
                 return;
             }
-            if (file.size > 3 * 1024 * 1024) {
-                alert('Ukuran foto maksimal 3MB.');
+            if (file.size > 5 * 1024 * 1024) {
+                alert('Ukuran foto maksimal 5MB.');
                 this.value = '';
                 if (coverUploadPreview) { coverUploadPreview.style.display='none'; coverUploadPreview.src=''; }
                 return;
@@ -727,8 +728,9 @@ document.addEventListener('DOMContentLoaded', function () {
             if (coverSource === 'upload') {
                 const f = coverImageInput?.files?.[0];
                 if (f) {
-                    const okTypes = ['image/jpeg','image/png','image/webp'];
-                    if (!okTypes.includes(f.type) || f.size > 3 * 1024 * 1024) { e.preventDefault(); alert('Foto upload harus JPG/JPEG/PNG/WEBP dan maksimal 3MB.'); return; }
+                    const okTypes = ['image/jpeg','image/jpg','image/png','image/webp'];
+                    const extOk = /\.(jpe?g|png|webp)$/i.test(f.name || '');
+                    if (((f.type && !okTypes.includes(f.type)) && !extOk) || f.size > 5 * 1024 * 1024) { e.preventDefault(); alert('Foto upload harus JPG/JPEG/PNG/WEBP dan maksimal 5MB.'); return; }
                 }
             }
             if (submitBtn) { submitBtn.disabled = true; submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Menyimpan...'; }

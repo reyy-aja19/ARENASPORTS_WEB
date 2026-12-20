@@ -193,7 +193,9 @@
     @forelse($courts as $court)
         @php
             $isAvailable = (bool) ($court->is_available ?? $court->is_bookable);
-            $availability = $court->availability_status ?? ($isAvailable ? 'Tersedia' : 'Tidak Tersedia');
+            $venueClosedNow = $court->venue && !$court->venue->is_open_now;
+            $availability = $court->availability_status ?? ($isAvailable ? ($venueClosedNow ? 'Tutup (Di Luar Jam)' : 'Tersedia') : 'Tidak Tersedia');
+            $statusTone = (!$isAvailable) ? 'unavailable' : ($venueClosedNow ? 'warning' : 'available');
             $price = (int) ($court->effective_price ?? $court->min_price ?? $court->harga ?? 0);
             $isSlotSearch = !empty($date) && !empty($startTime);
         @endphp
@@ -202,7 +204,7 @@
             :show-venue="true"
             :show-address="true"
             :status="$availability"
-            :status-tone="$isAvailable ? 'available' : 'unavailable'"
+            :status-tone="$statusTone"
             :price="$price"
             :is-slot-search="$isSlotSearch"
             :duration="$duration"

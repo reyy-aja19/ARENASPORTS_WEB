@@ -125,34 +125,38 @@ class BookingController extends BaseApiController
         $endTs = strtotime($data['requested_end_time']);
         if ($endTs <= $startTs) {
             throw ValidationException::withMessages([
-                'requested_end_time' => 'Jam selesai harus lebih akhir dari jam mulai.',
+                'requested_end_time' => 'Jam selesai ('.$data['requested_end_time'].') harus lebih akhir dari jam mulai ('.$data['requested_start_time'].').',
             ]);
         }
 
         $expectedSeconds = max(1, (int) $booking->hours) * 3600;
         if (($endTs - $startTs) !== $expectedSeconds) {
             throw ValidationException::withMessages([
-                'requested_end_time' => 'Durasi reschedule harus sama dengan durasi booking awal ('.max(1, (int) $booking->hours).' jam).',
+                'requested_end_time' => 'Durasi reschedule harus sama persis dengan durasi booking awal ('.max(1, (int) $booking->hours).' jam).',
             ]);
         }
 
         $newDate = $data['requested_date'];
-        if ($newDate === today()->toDateString() && $startTs <= strtotime(now()->format('H:i'))) {
+        $nowWib = now('Asia/Jakarta');
+        if ($newDate === $nowWib->toDateString() && $startTs <= strtotime($nowWib->format('H:i'))) {
             throw ValidationException::withMessages([
-                'requested_start_time' => 'Untuk tanggal hari ini, jam mulai harus masih akan datang.',
+                'requested_start_time' => 'Untuk tanggal hari ini, jam mulai ('.$data['requested_start_time'].') harus lebih akhir dari waktu sekarang ('.$nowWib->format('H:i').' WIB).',
             ]);
         }
 
         $lapangan = $booking->lapangan;
+        $venue = $lapangan?->venue;
         $pricing = app(\App\Services\CourtPricingService::class);
-        if (! $pricing->isOperatingDay($lapangan?->venue, $newDate)) {
+        if (! $pricing->isOperatingDay($venue, $newDate)) {
+            $daysText = $venue?->operating_days_text ?: 'Setiap hari';
             throw ValidationException::withMessages([
-                'requested_date' => 'Venue tidak beroperasi pada tanggal tersebut.',
+                'requested_date' => 'Venue tidak beroperasi pada tanggal yang dipilih. Hari operasional venue: '.$daysText.'.',
             ]);
         }
-        if (! $pricing->withinOperatingHours($lapangan?->venue, $data['requested_start_time'], max(1, (int) $booking->hours))) {
+        if (! $pricing->withinOperatingHours($venue, $data['requested_start_time'], max(1, (int) $booking->hours))) {
+            $hoursText = $venue?->operating_hours_text ?: 'sesuai jadwal venue';
             throw ValidationException::withMessages([
-                'requested_start_time' => 'Jam reschedule berada di luar jam operasional venue.',
+                'requested_start_time' => 'Jadwal reschedule ('.$data['requested_start_time'].'–'.$data['requested_end_time'].') melewati atau berada di luar jam operasional venue ('.$hoursText.').',
             ]);
         }
 

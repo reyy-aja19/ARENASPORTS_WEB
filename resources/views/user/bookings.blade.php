@@ -1,5 +1,7 @@
 @extends('layouts.user')
 
+@section('suppress_layout_alerts', '1')
+
 @section('content')
 <style>
     .ticket-page{max-width:1100px;margin:0 auto;padding-bottom:35px}
@@ -117,6 +119,17 @@
     .rs-field .input-ui:focus{border-color:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.14)}
     .rs-info{display:flex;gap:9px;align-items:flex-start;margin-top:13px;padding:11px 13px;border-radius:11px;background:#f0fdf4;border:1px solid #d5efe0;font-size:11.5px;line-height:1.65;color:#3f5c4c}
     .rs-info i{color:#15803d;margin-top:2px}
+    .rs-alert{display:flex;gap:12px;align-items:flex-start;margin-top:14px;padding:13px 15px;border-radius:12px;font-size:12.5px;line-height:1.6;animation:rsFadeIn .22s ease}
+    .rs-alert-icon{width:34px;height:34px;display:grid;place-items:center;border-radius:10px;font-size:15px;flex:0 0 auto;margin-top:1px}
+    .rs-alert.error{background:linear-gradient(135deg,#fff5f5,#fef2f2);border:1px solid #fecaca;color:#991b1b;box-shadow:0 4px 12px rgba(220,38,38,.08)}
+    .rs-alert.error .rs-alert-icon{background:#fee2e2;color:#dc2626}
+    .rs-alert.success{background:linear-gradient(135deg,#ecfdf5,#f0fdf4);border:1px solid #bbf7d0;color:#14532d;box-shadow:0 4px 12px rgba(21,128,61,.08)}
+    .rs-alert.success .rs-alert-icon{background:#dcfce7;color:#15803d}
+    .rs-alert strong{display:block;font-size:13px;font-weight:800;margin-bottom:3px}
+    .rs-alert ul{margin:4px 0 0;padding-left:18px}
+    .rs-alert li+li{margin-top:2px}
+    .rs-field .input-ui.is-invalid{border-color:#ef4444;background:#fffafa;box-shadow:0 0 0 3px rgba(239,68,68,.12)}
+    @keyframes rsFadeIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
     .rs-actions{display:flex;justify-content:flex-end;margin-top:14px}
     .rs-submit{display:inline-flex;align-items:center;gap:8px;padding:11px 18px;border:0;border-radius:11px;background:linear-gradient(135deg,#15803d,#16a34a);color:#fff;font-size:13px;font-weight:800;cursor:pointer;box-shadow:0 8px 18px rgba(21,128,61,.22);transition:transform .15s ease,box-shadow .15s ease}
     .rs-submit:hover{transform:translateY(-1px);box-shadow:0 11px 22px rgba(21,128,61,.28)}
@@ -187,23 +200,25 @@
         </a>
     </div>
 
-    @if(session('success'))
-        <div class="alert alert-success no-print">{{ session('success') }}</div>
-    @endif
+    @if(!session('reschedule_booking_id'))
+        @if(session('success'))
+            <div class="alert alert-success no-print">{{ session('success') }}</div>
+        @endif
 
-    @if(session('error'))
-        <div class="alert alert-danger no-print">{{ session('error') }}</div>
-    @endif
+        @if(session('error'))
+            <div class="alert alert-danger no-print">{{ session('error') }}</div>
+        @endif
 
-    @if($errors->any())
-        <div class="alert alert-danger no-print">
-            <strong>Pengajuan belum berhasil:</strong>
-            <ul style="margin:6px 0 0;padding-left:20px">
-                @foreach($errors->all() as $error)
-                    <li>{{ $error }}</li>
-                @endforeach
-            </ul>
-        </div>
+        @if($errors->any())
+            <div class="alert alert-danger no-print">
+                <strong>Pengajuan belum berhasil:</strong>
+                <ul style="margin:6px 0 0;padding-left:20px">
+                    @foreach($errors->all() as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
     @endif
 
     <div class="ticket-summary">
@@ -565,7 +580,10 @@
 
                     {{-- RESCHEDULE BOOKING --}}
                     @if($category === 'lunas' && $canExtendByTime)
-                        <section class="reschedule-panel no-print">
+                        @php
+                            $isThisRescheduleTarget = (int) session('reschedule_booking_id') === (int) $booking->id;
+                        @endphp
+                        <section class="reschedule-panel no-print" id="reschedule-panel-{{ $booking->id }}">
                             <div class="rs-head">
                                 <span class="rs-head-icon"><i class="fa-solid fa-calendar-rotate"></i></span>
                                 <div>
@@ -580,6 +598,9 @@
                                     <span>Jadwal saat ini:</span>
                                     <strong>{{ $booking->booking_date?->translatedFormat('d M Y') }}, {{ substr((string) $booking->start_time, 0, 5) }}-{{ substr((string) $booking->end_time, 0, 5) }}</strong>
                                     <span class="rs-tag">{{ max(1, (int) $booking->hours) }} jam</span>
+                                    @if($booking->lapangan?->venue)
+                                        <span class="rs-tag" style="background:#eef4ff;color:#1d4ed8">Operasional Venue: {{ $booking->lapangan->venue->operating_hours_text }} ({{ $booking->lapangan->venue->operating_days_text }})</span>
+                                    @endif
                                 </div>
 
                                 @if($pendingReschedule)
@@ -591,32 +612,25 @@
                                         </div>
                                     </div>
                                 @else
-                                    <form method="POST" action="{{ route('user.bookings.reschedule', $booking) }}" class="js-reschedule-form" data-confirm="Ajukan reschedule ke jadwal baru ini? Admin venue akan meninjau pengajuanmu." data-confirm-title="Ajukan Reschedule" data-confirm-variant="success" data-confirm-button="Ya, Ajukan">
+                                    <form method="POST" action="{{ route('user.bookings.reschedule', $booking) }}" class="js-reschedule-form" data-hours="{{ max(1, (int) $booking->hours) }}" data-confirm="Ajukan reschedule ke jadwal baru ini? Admin venue akan meninjau pengajuanmu." data-confirm-title="Ajukan Reschedule" data-confirm-variant="success" data-confirm-button="Ya, Ajukan">
                                         @csrf
                                         <div class="rs-grid">
                                             <div class="rs-field">
                                                 <label for="rs-date-{{ $booking->id }}">Tanggal Baru</label>
-                                                <input class="input-ui" id="rs-date-{{ $booking->id }}" type="date" name="requested_date" min="{{ now()->toDateString() }}" value="{{ old('requested_date', now()->toDateString()) }}" required>
+                                                <input class="input-ui {{ ($isThisRescheduleTarget && $errors->has('requested_date')) ? 'is-invalid' : '' }}" id="rs-date-{{ $booking->id }}" type="date" name="requested_date" min="{{ now()->toDateString() }}" value="{{ $isThisRescheduleTarget ? old('requested_date', now()->toDateString()) : now()->toDateString() }}" required>
                                             </div>
                                             <div class="rs-field">
                                                 <label for="rs-start-{{ $booking->id }}">Jam Mulai</label>
-                                                <input class="input-ui" id="rs-start-{{ $booking->id }}" type="time" name="requested_start_time" value="{{ old('requested_start_time', substr((string) $booking->start_time, 0, 5)) }}" required>
+                                                <input class="input-ui js-rs-start {{ ($isThisRescheduleTarget && $errors->has('requested_start_time')) ? 'is-invalid' : '' }}" id="rs-start-{{ $booking->id }}" type="time" name="requested_start_time" value="{{ $isThisRescheduleTarget ? old('requested_start_time', substr((string) $booking->start_time, 0, 5)) : substr((string) $booking->start_time, 0, 5) }}" required>
                                             </div>
                                             <div class="rs-field">
-                                                <label for="rs-end-{{ $booking->id }}">Jam Selesai</label>
-                                                <input class="input-ui" id="rs-end-{{ $booking->id }}" type="time" name="requested_end_time" value="{{ old('requested_end_time', substr((string) $booking->end_time, 0, 5)) }}" required>
+                                                <label for="rs-end-{{ $booking->id }}">Jam Selesai (Otomatis {{ max(1, (int) $booking->hours) }} jam)</label>
+                                                <input class="input-ui js-rs-end {{ ($isThisRescheduleTarget && $errors->has('requested_end_time')) ? 'is-invalid' : '' }}" id="rs-end-{{ $booking->id }}" type="time" name="requested_end_time" value="{{ $isThisRescheduleTarget ? old('requested_end_time', substr((string) $booking->end_time, 0, 5)) : substr((string) $booking->end_time, 0, 5) }}" required>
                                             </div>
                                             <div class="rs-field">
                                                 <label for="rs-note-{{ $booking->id }}">Catatan (Opsional)</label>
-                                                <input class="input-ui" id="rs-note-{{ $booking->id }}" type="text" name="note" maxlength="1000" value="{{ old('note') }}" placeholder="Contoh: ada keperluan mendadak">
+                                                <input class="input-ui" id="rs-note-{{ $booking->id }}" type="text" name="note" maxlength="1000" value="{{ $isThisRescheduleTarget ? old('note') : '' }}" placeholder="Contoh: ada keperluan mendadak">
                                             </div>
-                                        </div>
-                                        <div class="rs-info">
-                                            <i class="fa-solid fa-circle-info"></i>
-                                            <span>
-                        Ketentuan reschedule: ajukan <b>sebelum jadwal bermain dimulai</b>, durasi harus sama dengan booking awal (<b>{{ max(1, (int) $booking->hours) }} jam</b>), dan slot baru dicek ketersediaannya lebih dulu.
-                        Tidak ada penambahan/pengembalian uang saat reschedule. Jadwal lama tetap berlaku sampai admin venue menyetujui pengajuan.
-                    </span>
                                         </div>
                                         <div class="rs-actions">
                                             <button class="rs-submit" type="submit">
@@ -624,7 +638,50 @@
                                                 Ajukan Reschedule
                                             </button>
                                         </div>
+                                        @if($isThisRescheduleTarget && (session('error') || $errors->any()))
+                                            <div class="rs-alert error" role="alert">
+                                                <span class="rs-alert-icon"><i class="fa-solid fa-triangle-exclamation"></i></span>
+                                                <div>
+                                                    <strong>Pengajuan Reschedule Belum Berhasil</strong>
+                                                    @if(session('error'))
+                                                        <div>{{ session('error') }}</div>
+                                                    @endif
+                                                    @if($errors->any())
+                                                        <ul>
+                                                            @foreach($errors->all() as $error)
+                                                                <li>{{ $error }}</li>
+                                                            @endforeach
+                                                        </ul>
+                                                    @endif
+                                                </div>
+                                            </div>
+                                        @endif
+                                        <div class="rs-info">
+                                            <i class="fa-solid fa-circle-info"></i>
+                                            <span>
+                        Ketentuan reschedule: ajukan <b>sebelum jadwal bermain dimulai</b>, durasi harus sama dengan booking awal (<b>{{ max(1, (int) $booking->hours) }} jam</b>), dan slot baru dicek ketersediaannya lebih dulu.
+                        Tidak ada penambahan/pengembalian uang saat reschedule. Jadwal lama tetap berlaku sampai admin venue menyetujui pengajuan.
+                    </span>
+                                        </div>
                                     </form>
+                                @endif
+                                @if($isThisRescheduleTarget && session('success'))
+                                    <div class="rs-alert success" role="status">
+                                        <span class="rs-alert-icon"><i class="fa-solid fa-circle-check"></i></span>
+                                        <div>
+                                            <strong>Pengajuan Reschedule Terkirim</strong>
+                                            <div>{{ session('success') }}</div>
+                                        </div>
+                                    </div>
+                                @endif
+                                @if($isThisRescheduleTarget && $pendingReschedule && (session('error') || $errors->any()))
+                                    <div class="rs-alert error" role="alert">
+                                        <span class="rs-alert-icon"><i class="fa-solid fa-triangle-exclamation"></i></span>
+                                        <div>
+                                            <strong>Pengajuan Reschedule Belum Berhasil</strong>
+                                            <div>{{ session('error') ?? $errors->first() }}</div>
+                                        </div>
+                                    </div>
                                 @endif
 
                                 @if($reschedules->isNotEmpty())
@@ -638,12 +695,19 @@
                                                     default => 'pending',
                                                 };
                                             @endphp
-                                            <div class="rs-history-item">
+                                            <div class="rs-history-item" style="{{ $reqClass === 'rejected' ? 'border-color:#fecaca;background:#fff8f8;' : '' }}">
                                                 <div>
                                                     <strong>{{ $req->requested_date?->translatedFormat('d M Y') }}, {{ substr((string) $req->requested_start_time, 0, 5) }}-{{ substr((string) $req->requested_end_time, 0, 5) }}</strong>
                                                     <small>Diajukan {{ $req->created_at?->format('d M Y, H:i') ?? '-' }}</small>
-                                                    @if($req->note)<small>Catatan: {{ $req->note }}</small>@endif
-                                                    @if($req->admin_note)<small>Balasan admin: {{ $req->admin_note }}</small>@endif
+                                                    @if($req->note)<small>Catatan kamu: {{ $req->note }}</small>@endif
+                                                    @if($req->admin_note)
+                                                        <small style="{{ $reqClass === 'rejected' ? 'color:#b91c1c;font-weight:700;' : 'color:#166534;font-weight:700;' }}">
+                                                            <i class="fa-solid {{ $reqClass === 'rejected' ? 'fa-circle-xmark' : 'fa-circle-check' }}"></i>
+                                                            Alasan {{ $reqClass === 'rejected' ? 'Penolakan' : 'Admin' }}: {{ $req->admin_note }}
+                                                        </small>
+                                                    @elseif($reqClass === 'rejected')
+                                                        <small style="color:#b91c1c;font-weight:600;"><i class="fa-solid fa-circle-xmark"></i> Ditolak oleh admin venue (jadwal di luar operasional atau slot tidak tersedia).</small>
+                                                    @endif
                                                 </div>
                                                 <span class="rs-status {{ $reqClass }}">{{ strtoupper($req->status) }}</span>
                                             </div>
@@ -1055,4 +1119,40 @@ document.addEventListener('DOMContentLoaded', function () {
     setInterval(tick, 1000);
 });
 </script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('.js-reschedule-form').forEach(function (form) {
+        const hours = Math.max(1, parseInt(form.dataset.hours || '1', 10) || 1);
+        const startInput = form.querySelector('.js-rs-start');
+        const endInput = form.querySelector('.js-rs-end');
+        if (!startInput || !endInput) return;
+
+        startInput.addEventListener('change', function () {
+            const parts = (this.value || '').split(':');
+            if (parts.length < 2) return;
+            const h = parseInt(parts[0], 10);
+            const m = parseInt(parts[1], 10);
+            if (!Number.isFinite(h) || !Number.isFinite(m)) return;
+            const totalMin = (h * 60) + m + (hours * 60);
+            if (totalMin <= 24 * 60) {
+                const eh = String(Math.floor(totalMin / 60) % 24).padStart(2, '0');
+                const em = String(totalMin % 60).padStart(2, '0');
+                endInput.value = eh + ':' + em;
+            }
+        });
+    });
+});
+</script>
+
+@if(session('reschedule_booking_id'))
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const panel = document.getElementById('reschedule-panel-{{ (int) session('reschedule_booking_id') }}');
+    if (panel) {
+        panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+});
+</script>
+@endif
+
 @endsection

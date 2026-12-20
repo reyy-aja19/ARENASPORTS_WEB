@@ -26,6 +26,9 @@
     $statusLabel = $lapangan->operational_status ?: 'Beroperasi';
     $isBookable = (bool) $lapangan->is_bookable;
     $isMaintenance = (bool) $lapangan->is_under_maintenance;
+    $venueClosedNow = $courtVenue && !$courtVenue->is_open_now;
+    $displayStatusLabel = (!$isBookable) ? $statusLabel : ($venueClosedNow ? 'Tutup (Di Luar Jam Operasional)' : $statusLabel);
+    $statusBadgeOk = $isBookable && !$venueClosedNow;
     $facilityIcon = function (string $name): string {
         $n = strtolower($name);
         return match (true) {
@@ -200,9 +203,9 @@
             <div class="cdp-main-photo {{ $courtPhotos->isEmpty() ? 'empty' : '' }}" id="cdp-main-photo">
                 @if($courtPhotos->isNotEmpty())
                     <img id="cdp-main-image" src="{{ $courtPhotos[0] }}" alt="{{ $lapangan->nama }}" loading="eager">
-                    <span class="cdp-main-badge {{ $isBookable ? '' : 'warn' }}">
-                        <i class="fa-solid {{ $isBookable ? 'fa-circle-check' : 'fa-circle-exclamation' }}" aria-hidden="true"></i>
-                        {{ $statusLabel }}
+                    <span class="cdp-main-badge {{ $statusBadgeOk ? '' : 'warn' }}">
+                        <i class="fa-solid {{ $statusBadgeOk ? 'fa-circle-check' : 'fa-circle-exclamation' }}" aria-hidden="true"></i>
+                        {{ $displayStatusLabel }}
                     </span>
                     @if($courtPhotos->count() > 1)
                         <button type="button" class="cdp-photo-nav prev" id="cdp-photo-prev" aria-label="Foto sebelumnya"><i class="fa-solid fa-chevron-left"></i></button>
@@ -233,8 +236,8 @@
                 @if($lapangan->area_type)
                     <span class="cdp-tag">{{ $lapangan->area_type }}</span>
                 @endif
-                <span class="cdp-tag {{ $isBookable ? 'status-ok' : 'status-warn' }}">
-                    <i class="fa-solid {{ $isBookable ? 'fa-circle-check' : 'fa-clock' }}" aria-hidden="true"></i> {{ $statusLabel }}
+                <span class="cdp-tag {{ $statusBadgeOk ? 'status-ok' : 'status-warn' }}">
+                    <i class="fa-solid {{ $statusBadgeOk ? 'fa-circle-check' : 'fa-clock' }}" aria-hidden="true"></i> {{ $displayStatusLabel }}
                 </span>
             </div>
 
