@@ -1151,6 +1151,28 @@
         @endif
     </div>
 </div>
+
+@if(!$isSuperadmin)
+<div class="venue-profile-card" style="margin-top:14px;border:1px solid #fecaca;background:#fffafa;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;">
+        <div>
+            <strong style="color:#b91c1c;"><i class="fa-solid fa-trash"></i> Hapus Venue</strong>
+            <p style="margin:6px 0 0;color:#718078;font-size:13px;">
+                Hapus venue ini secara permanen. Venue yang sudah memiliki riwayat booking/penarikan atau data terkait tidak dapat dihapus.
+            </p>
+        </div>
+        <form method="POST" action="{{ route('admin.venue-profile.delete') }}" data-confirm="Hapus venue ini secara permanen? Tindakan ini tidak dapat dibatalkan." data-confirm-title="Hapus Venue" data-confirm-variant="danger" data-confirm-button="Ya, Hapus Venue">
+            @csrf
+            @method('DELETE')
+            <input type="hidden" name="venue_id" value="{{ $venue->id }}">
+            <button type="submit" class="btn-ui btn-red">
+                <i class="fa-solid fa-trash"></i>
+                Hapus Venue
+            </button>
+        </form>
+    </div>
+</div>
+@endif
 @endif
 
 </div>
