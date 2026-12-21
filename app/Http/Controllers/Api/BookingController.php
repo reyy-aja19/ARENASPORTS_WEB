@@ -195,10 +195,22 @@ class BookingController extends BaseApiController
                     'requested_start_time' => 'Jadwal yang kamu pilih berada di luar jam operasional venue. Jam mulai ('.$data['requested_start_time'].' WIB) lebih awal dari jam buka. Silakan pilih jadwal antara pukul '.$hoursText.'.',
                 ]);
             }
-            if ($closeMinutes !== null && $closeMinutes > ($openMinutes ?? 0) && ($endMinutes > $closeMinutes || $endMinutes < $startMinutes)) {
-                throw ValidationException::withMessages([
-                    'requested_end_time' => 'Jadwal booking tidak sesuai dengan jam operasional venue. Waktu selesai booking ('.$endStr.' WIB) melewati batas operasional. Silakan pilih jam lain dalam rentang '.$hoursText.'.',
-                ]);
+            if ($openMinutes !== null && $closeMinutes !== null) {
+                $closeAdj = $closeMinutes;
+                if ($closeAdj <= $openMinutes) {
+                    $closeAdj += 24 * 60; // 00:00 = 24:00 / tutup lintas hari
+                }
+                $endAdj = $endMinutes;
+                if ($endAdj <= $startMinutes) {
+                    $endAdj += 24 * 60;
+                }
+                if ($endAdj > $closeAdj) {
+                    $maxStart = $closeAdj - (max(1, (int) $booking->hours) * 60);
+                    $maxStartLabel = sprintf('%02d:%02d', intdiv((($maxStart % 1440) + 1440) % 1440, 60), (($maxStart % 1440) + 1440) % 60);
+                    throw ValidationException::withMessages([
+                        'requested_end_time' => 'Jadwal reschedule melebihi jam tutup venue. Untuk durasi '.max(1, (int) $booking->hours).' jam, jam mulai maksimal adalah '.$maxStartLabel.' WIB (jam operasional '.$hoursText.').',
+                    ]);
+                }
             }
             throw ValidationException::withMessages([
                 'requested_start_time' => 'Jadwal yang kamu pilih berada di luar jam operasional venue. Silakan pilih jadwal antara pukul '.$hoursText.'.',

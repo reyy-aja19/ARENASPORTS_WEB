@@ -122,6 +122,7 @@
     .rs-info{display:flex;gap:9px;align-items:flex-start;margin-top:13px;padding:11px 13px;border-radius:11px;background:#f0fdf4;border:1px solid #d5efe0;font-size:11.5px;line-height:1.65;color:#3f5c4c}
     .rs-info i{color:#15803d;margin-top:2px}
     .rs-inline-warning{display:flex;gap:8px;align-items:flex-start;margin-top:12px;padding:10px 12px;border-radius:10px;background:#fffbeb;border:1px solid #fde68a;font-size:11.5px;line-height:1.6;color:#92400e}
+.rs-inline-warning[hidden]{display:none !important;}
     .rs-inline-warning i{color:#b45309;margin-top:2px}
     .rs-alert{display:flex;gap:12px;align-items:flex-start;margin-top:14px;padding:13px 15px;border-radius:12px;font-size:12.5px;line-height:1.6;animation:rsFadeIn .22s ease}
     .rs-alert-icon{width:34px;height:34px;display:grid;place-items:center;border-radius:10px;font-size:15px;flex:0 0 auto;margin-top:1px}
@@ -641,7 +642,7 @@
                                                 <input class="input-ui" id="rs-note-{{ $booking->id }}" type="text" name="note" maxlength="1000" value="{{ $isThisRescheduleTarget ? old('note') : '' }}" placeholder="Contoh: ada keperluan mendadak">
                                             </div>
                                         </div>
-                                        <div class="rs-inline-warning" hidden role="status">
+                                        <div class="rs-inline-warning" hidden role="status" style="display:none;">
                                             <i class="fa-solid fa-triangle-exclamation"></i>
                                             <span></span>
                                         </div>

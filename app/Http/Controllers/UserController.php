@@ -1053,12 +1053,11 @@ public function courtDetail(
 
         if (! $pricing->withinOperatingHours($venue, $data['requested_start_time'], max(1, (int) $booking->hours))) {
             $endStr = $data['requested_end_time'];
-            $closeStr = $close ?: null;
             // Bedakan pesan: jam mulai di luar jam buka, atau jam selesai melewati jam tutup.
             $startMinutes = ((int) substr($data['requested_start_time'], 0, 2) * 60) + (int) substr($data['requested_start_time'], 3, 2);
             $endMinutes = ((int) substr($endStr, 0, 2) * 60) + (int) substr($endStr, 3, 2);
             $openMinutes = $open ? (((int) substr($open, 0, 2) * 60) + (int) substr($open, 3, 2)) : null;
-            $closeMinutes = $closeStr ? (((int) substr($closeStr, 0, 2) * 60) + (int) substr($closeStr, 3, 2)) : null;
+            $closeMinutes = $close ? (((int) substr($close, 0, 2) * 60) + (int) substr($close, 3, 2)) : null;
 
             if ($openMinutes !== null && $startMinutes < $openMinutes) {
                 return back()->withInput()->withErrors([
@@ -1066,10 +1065,22 @@ public function courtDetail(
                 ]);
             }
 
-            if ($closeMinutes !== null && $closeMinutes > ($openMinutes ?? 0) && ($endMinutes > $closeMinutes || $endMinutes < $startMinutes)) {
-                return back()->withInput()->withErrors([
-                    'requested_end_time' => 'Jadwal booking tidak sesuai dengan jam operasional venue. Waktu selesai booking (' . $endStr . ' WIB) melewati batas operasional. Silakan pilih jam lain dalam rentang ' . $hoursText . '.',
-                ]);
+            if ($openMinutes !== null && $closeMinutes !== null) {
+                $closeAdj = $closeMinutes;
+                if ($closeAdj <= $openMinutes) {
+                    $closeAdj += 24 * 60; // 00:00 = 24:00 / tutup lintas hari
+                }
+                $endAdj = $endMinutes;
+                if ($endAdj <= $startMinutes) {
+                    $endAdj += 24 * 60;
+                }
+                if ($endAdj > $closeAdj) {
+                    $maxStart = $closeAdj - (max(1, (int) $booking->hours) * 60);
+                    $maxStartLabel = sprintf('%02d:%02d', intdiv((($maxStart % 1440) + 1440) % 1440, 60), (($maxStart % 1440) + 1440) % 60);
+                    return back()->withInput()->withErrors([
+                        'requested_end_time' => 'Jadwal reschedule melebihi jam tutup venue. Untuk durasi ' . max(1, (int) $booking->hours) . ' jam, jam mulai maksimal adalah ' . $maxStartLabel . ' WIB (jam operasional ' . $hoursText . ').',
+                    ]);
+                }
             }
 
             return back()->withInput()->withErrors([
