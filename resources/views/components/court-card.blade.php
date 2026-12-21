@@ -27,7 +27,7 @@
         ?: ($operationalStatus ?: ($isAvailable ? 'Tersedia' : 'Tidak Tersedia')));
 
     if ($isMaintenance) {
-        $statusText = 'Perbaikan';
+        $statusText = 'Perawatan';
     }
 
     $priceValue = $price !== null
@@ -191,7 +191,7 @@
 
         @if(count($facilities))
             <div class="court-card__facilities" aria-label="Fasilitas lapangan">
-                @foreach(array_slice($facilities, 0, 4) as $facility)
+                @foreach($facilities as $facility)
                     <span class="court-card__facility">{{ $facility }}</span>
                 @endforeach
             </div>
@@ -218,8 +218,8 @@
                 @endif
             </div>
             @if($isMaintenance)
-                <a class="court-card__btn" href="{{ $detailUrl }}" style="background:#9ca3af;border-color:#9ca3af;">
-                    Sedang Perbaikan <i class="fa-solid fa-wrench" aria-hidden="true"></i>
+                <a class="court-card__btn" href="{{ $detailUrl }}" style="background:#f59e0b;border-color:#f59e0b;">
+                    Lihat Detail (Perawatan) <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
                 </a>
             @else
                 <a class="court-card__btn" href="{{ $detailUrl }}">
