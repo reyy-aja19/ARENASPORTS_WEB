@@ -428,12 +428,12 @@
                             $canBook = $court->is_bookable && $isOperating;
                             $computedStatus = $court->availability_status ?? null;
                             $cardStatus = $isMaintenance
-                                ? ($court->operational_status ?: 'Perawatan')
+                                ? ($court->operational_status ?: 'Perbaikan')
                                 : ($computedStatus ?: ($canBook ? (!$isOpenNow ? 'Tutup (Di Luar Jam)' : ($court->operational_status ?: 'Beroperasi')) : 'Tidak Tersedia'));
                             $cardTone = match($cardStatus) {
                                 'Tersedia', 'Beroperasi' => 'available',
                                 'Penuh', 'Tutup (Di Luar Jam)' => 'warning',
-                                'Maintenance', 'Perawatan' => 'warning',
+                                'Maintenance', 'Perawatan', 'Perbaikan' => 'warning',
                                 default => $canBook ? 'available' : 'unavailable',
                             };
                             $availabilityReason = $court->availability_reason

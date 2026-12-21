@@ -44,7 +44,7 @@
                 <div class="muted" style="margin-top:8px;">Rp {{ number_format($court->min_price,0,',','.') }}/jam</div>
                 @if($court->is_under_maintenance)
                     <div style="margin-top:9px;padding:10px 12px;border-radius:10px;background:#fff7e6;border:1px solid #f4d9a6;color:#875b13;font-size:13px;">
-                        <strong><i class="fa-solid fa-screwdriver-wrench"></i> Sedang {{ strtolower($court->operational_status) }}</strong>
+                        <strong><i class="fa-solid fa-screwdriver-wrench"></i> Sedang {{ strtolower((string)($court->operational_status ?: 'perbaikan')) }}</strong>
                         <div style="margin-top:4px;">{{ $court->maintenance_note ?: 'Belum ada keterangan perbaikan dari admin.' }}</div>
                     </div>
                 @endif

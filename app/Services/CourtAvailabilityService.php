@@ -289,8 +289,8 @@ class CourtAvailabilityService
         if (! $isBookable) {
             $op = (string) ($court->operational_status ?: 'Tidak Beroperasi');
             $status = match (strtolower($op)) {
-                'perbaikan' => 'Perbaikan',
                 'perawatan' => 'Perawatan',
+                'perbaikan' => 'Perbaikan',
                 'maintenance' => 'Maintenance',
                 default => 'Tidak Beroperasi',
             };

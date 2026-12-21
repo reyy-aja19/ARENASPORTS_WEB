@@ -153,8 +153,8 @@
     </div>
 </div>
 
-<div class="form-group" id="maintenance-note-wrap" style="{{ in_array($selectedStatus, ['Perawatan','Perbaikan'], true) ? '' : 'display:none' }}">
-    <label>Informasi Perawatan / Kerusakan</label>
+<div class="form-group" id="maintenance-note-wrap" style="{{ in_array($selectedStatus, ['Perawatan','Perbaikan','Maintenance'], true) ? '' : 'display:none' }}">
+    <label>Informasi Perawatan / Perbaikan</label>
     <textarea class="textarea-ui" name="maintenance_note" rows="3" placeholder="Contoh: Rumput sintetis sedang diperbaiki.">{{ old('maintenance_note', $isEdit ? $court->maintenance_note : '') }}</textarea>
 </div>
 
@@ -307,7 +307,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function toggleMaintenance() {
         if (!status || !noteWrap) return;
-        noteWrap.style.display = ['Perawatan', 'Perbaikan'].includes(status.value) ? '' : 'none';
+        noteWrap.style.display = ['Perawatan', 'Perbaikan', 'Maintenance'].includes(status.value) ? '' : 'none';
     }
 
     if (status) {

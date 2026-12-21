@@ -470,7 +470,7 @@
                         <strong>Booking tidak tersedia.</strong>
                         <div style="margin-top:4px;font-weight:500;color:#7f1d1d">
                             @if($isMaintenance)
-                                Lapangan ini sedang dalam perawatan{{ $lapangan->maintenance_note ? ': '.$lapangan->maintenance_note : '' }}.
+                                Lapangan ini sedang dalam {{ strtolower((string) ($statusLabel ?: 'perbaikan')) }}{{ $lapangan->maintenance_note ? ': '.$lapangan->maintenance_note : '' }}.
                             @else
                                 Lapangan ini sedang tidak dapat dipesan saat ini.
                             @endif

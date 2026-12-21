@@ -27,7 +27,11 @@
         ?: ($operationalStatus ?: ($isAvailable ? 'Tersedia' : 'Tidak Tersedia')));
 
     if ($isMaintenance) {
-        $statusText = 'Perawatan';
+        $statusText = match (strtolower($operationalStatus)) {
+            'perawatan' => 'Perawatan',
+            'perbaikan' => 'Perbaikan',
+            default => (trim($operationalStatus) !== '' ? $operationalStatus : 'Perbaikan'),
+        };
     }
 
     $priceValue = $price !== null
@@ -219,7 +223,7 @@
             </div>
             @if($isMaintenance)
                 <a class="court-card__btn" href="{{ $detailUrl }}" style="background:#f59e0b;border-color:#f59e0b;">
-                    Lihat Detail (Perawatan) <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+                    Lihat Detail ({{ $statusText }}) <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
                 </a>
             @else
                 <a class="court-card__btn" href="{{ $detailUrl }}">
