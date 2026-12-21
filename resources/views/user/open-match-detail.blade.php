@@ -106,13 +106,6 @@
 <div class="omd">
     <a href="{{ route('user.openmatches') }}" class="omd-back"><i class="fa-solid fa-arrow-left"></i> Kembali ke Open Match</a>
 
-    @if(session('success'))
-        <div class="omd-alert success" style="margin-bottom:16px"><strong><i class="fa-solid fa-circle-check"></i> Berhasil</strong>{{ session('success') }}</div>
-    @endif
-    @if($errors->any())
-        <div class="omd-alert danger" style="margin-bottom:16px"><strong><i class="fa-solid fa-triangle-exclamation"></i> Gagal</strong>{{ $errors->first() }}</div>
-    @endif
-
     <section class="omd-hero">
         @if($banner)
             <img src="{{ \App\Support\Media::url($banner) }}" alt="{{ $openMatch->title }}">

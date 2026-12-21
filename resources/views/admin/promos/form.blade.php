@@ -21,15 +21,6 @@
         <p>Promo dihitung otomatis oleh sistem saat booking. Frontend hanya menampilkan hasil perhitungan.</p>
     </section>
 
-    @if($errors->any())
-        <div class="flash flash-error">
-            <strong>Periksa kembali data promo:</strong>
-            <ul style="margin:8px 0 0 18px;">
-                @foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach
-            </ul>
-        </div>
-    @endif
-
     <form class="promo-form-card" method="POST" action="{{ $action }}" enctype="multipart/form-data">
         @csrf
         @if(($method ?? 'POST') !== 'POST')

@@ -54,10 +54,6 @@
         </div>
     </div>
 
-    @if(session('success'))
-        <div class="notif-feedback" role="status"><i class="fa-solid fa-circle-check"></i> {{ session('success') }}</div>
-    @endif
-
     <div class="notif-history-list">
         @forelse($notifications as $notification)
             <article class="notif-history-card {{ $notification->read_at ? '' : 'unread' }}">

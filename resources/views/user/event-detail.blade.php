@@ -1,5 +1,7 @@
 @extends('layouts.user')
 
+@section('suppress_layout_alerts', '1')
+
 @section('content')
 @php
     $venueName = $event->venue?->name ?? $event->creator?->venue?->name ?? ($event->creator?->name ?? 'Penyelenggara');
@@ -95,13 +97,16 @@
         </div>
     @endif
     @if(session('success') && !session('event_registration_success'))
-        <div class="evd-alert success" style="margin-bottom:16px">
+        <div class="evd-alert success" style="margin-bottom:16px" data-as-flash data-as-flash-type="success">
             <strong><i class="fa-solid fa-circle-check"></i> Berhasil</strong>
             {{ session('success') }}
         </div>
     @endif
+    @if(session('error'))
+        <div class="evd-alert danger" style="margin-bottom:16px" role="alert" data-as-flash data-as-flash-type="error"><strong><i class="fa-solid fa-triangle-exclamation"></i> Gagal</strong>{{ session('error') }}</div>
+    @endif
     @if($errors->any())
-        <div class="evd-alert danger" style="margin-bottom:16px"><strong><i class="fa-solid fa-triangle-exclamation"></i> Periksa kembali data pendaftaran</strong>{{ $errors->first() }}</div>
+        <div class="evd-alert danger" style="margin-bottom:16px" role="alert" data-as-flash data-as-flash-type="error"><strong><i class="fa-solid fa-triangle-exclamation"></i> Periksa kembali data pendaftaran</strong>{{ $errors->first() }}</div>
     @endif
 
     <section class="evd-hero">

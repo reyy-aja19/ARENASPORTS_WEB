@@ -1,5 +1,7 @@
 @extends('layouts.user')
 
+@section('suppress_layout_alerts', '1')
+
 @section('content')
 <style>
 .success-shell{max-width:760px;margin:0 auto;padding-bottom:40px}
@@ -100,21 +102,9 @@
         <div class="success-icon" style="background:{{ $heroBg }};box-shadow:0 10px 24px rgba(0,0,0,.12)">{{ $heroIcon }}</div>
         <h2>{{ $heroTitle }}</h2>
         <p>{{ $heroDesc }}</p>
-        @if(session('warning'))
-            <div style="margin:14px auto 0;max-width:560px;padding:12px 14px;border-radius:10px;background:#fff8e8;border:1px solid #f2dfb3;color:#805a12;font-size:13px;line-height:1.6;text-align:left;">
-                {{ session('warning') }}
-            </div>
-        @endif
-        @if(session('error'))
-            <div style="margin:14px auto 0;max-width:560px;padding:12px 14px;border-radius:10px;background:#fff1f2;border:1px solid #fecdd3;color:#9f1239;font-size:13px;line-height:1.6;text-align:left;">
-                {{ session('error') }}
-            </div>
-        @endif
-        @if(session('success'))
-            <div style="margin:14px auto 0;max-width:560px;padding:12px 14px;border-radius:10px;background:#ecfdf5;border:1px solid #bbf7d0;color:#166534;font-size:13px;line-height:1.6;text-align:left;">
-                {{ session('success') }}
-            </div>
-        @endif
+        <div style="margin:14px auto 0;max-width:560px;text-align:left;">
+            <x-flash-alerts />
+        </div>
     </div>
 </div>
 

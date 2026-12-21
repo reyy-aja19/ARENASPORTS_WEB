@@ -40,10 +40,6 @@
     <p>Semua transaksi booking, metode pembayaran, nominal, waktu pembayaran, dan status konfirmasi.</p>
   </div>
 
-  @if(session('success'))
-    <div style="padding:13px 15px;border-radius:12px;background:#eaf8f0;color:#176b45;margin-bottom:16px">{{ session('success') }}</div>
-  @endif
-
   <div class="payment-list">
     @forelse($payments as $payment)
       @php

@@ -293,10 +293,6 @@
         </div>
     </div>
 
-    @if ($errors->any())
-        <div class="venue-alert venue-alert-error">{{ $errors->first() }}</div>
-    @endif
-
     <div class="wd-summary">
         <div class="wd-summary-item available"><span>SALDO TERSEDIA</span><strong>Rp {{ number_format($balance,0,',','.') }}</strong></div>
         <div class="wd-summary-item"><span>DALAM PROSES</span><strong>Rp {{ number_format($pendingWithdrawals,0,',','.') }}</strong></div>

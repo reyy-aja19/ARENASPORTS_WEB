@@ -8,14 +8,15 @@
         <p style="margin:0 0 22px;color:#6b7a73;line-height:1.75;font-size:14px;">Punya pertanyaan, saran, atau kendala? Isi form di bawah ini dan tim ArenaSports akan membantu Anda.</p>
 
         @if(session('contact_success'))
-            <div style="margin:0 0 16px;padding:12px 14px;border-radius:12px;background:#ecfdf3;color:#166534;border:1px solid #bbf7d0;font-size:14px;">{{ session('contact_success') }}</div>
+            <div class="as-flash as-flash-success" role="status" data-as-flash data-as-flash-type="success" style="margin-bottom:16px;">
+                <i class="fa-solid fa-circle-check as-flash-icon" aria-hidden="true"></i>
+                <div class="as-flash-body"><div class="as-flash-message">{{ session('contact_success') }}</div></div>
+            </div>
         @endif
         @if(session('contact_error'))
-            <div style="margin:0 0 16px;padding:12px 14px;border-radius:12px;background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;font-size:14px;">{{ session('contact_error') }}</div>
-        @endif
-        @if($errors->any())
-            <div style="margin:0 0 16px;padding:12px 14px;border-radius:12px;background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;font-size:14px;">
-                {{ $errors->first() }}
+            <div class="as-flash as-flash-error" role="alert" data-as-flash data-as-flash-type="error" style="margin-bottom:16px;">
+                <i class="fa-solid fa-circle-exclamation as-flash-icon" aria-hidden="true"></i>
+                <div class="as-flash-body"><div class="as-flash-message">{{ session('contact_error') }}</div></div>
             </div>
         @endif
 

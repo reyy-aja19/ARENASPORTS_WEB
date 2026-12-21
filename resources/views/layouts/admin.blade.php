@@ -51,7 +51,7 @@
         .btn-soft-sky:hover{background-color:#e0f2fe;border-color:#7dd3fc;color:#075985;}
     </style>
     @yield('head')
-    <link rel="stylesheet" href="{{ asset('arena-reference.css') }}">
+    <link rel="stylesheet" href="{{ asset('arena-reference.css') }}?v={{ @filemtime(public_path('arena-reference.css')) }}">
 </head>
 <body class="admin-body">
 @php
@@ -344,16 +344,8 @@
                 </div>
             </div>
 
-            @if(session('success'))
-                <div class="flash flash-success">{{ session('success') }}</div>
-            @endif
-
-            @if(session('error'))
-                <div class="flash flash-error">{{ session('error') }}</div>
-            @endif
-
-            @if($errors->any())
-                <div class="flash flash-error">{{ $errors->first() }}</div>
+            @if(!View::hasSection('suppress_layout_alerts'))
+                <x-flash-alerts />
             @endif
 
             @yield('content')

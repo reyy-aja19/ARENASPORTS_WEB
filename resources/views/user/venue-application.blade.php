@@ -154,15 +154,6 @@
         <p>Daftarkan venue olahraga Anda di ArenaSports. Nikmati keuntungan program mitra baru: gratis pendaftaran, jangkauan pelanggan lebih luas, manajemen booking otomatis, dan pembayaran yang aman.</p>
     </div>
 
-    @if(session('success')) <div class="va-alert">{{ session('success') }}</div> @endif
-    @if(session('error')) <div class="va-error">{{ session('error') }}</div> @endif
-    @if($errors->any())
-        <div class="va-error" style="margin-bottom:18px">
-            <strong>Periksa kembali input Anda:</strong>
-            <ul style="margin:8px 0 0;padding-left:18px">@foreach($errors->all() as $err)<li>{{ $err }}</li>@endforeach</ul>
-        </div>
-    @endif
-
     {{-- STATUS CARDS --}}
     @if($hasPendingApplication)
         <div class="va-card" style="border-color:#fde68a;background:#fffbeb">

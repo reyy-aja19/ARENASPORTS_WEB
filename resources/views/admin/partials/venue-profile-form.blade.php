@@ -1,11 +1,4 @@
 
-@extends('layouts.admin', [
-    'title' => 'Profil Venue',
-    'heading' => 'Profil Venue'
-])
-
-@section('content')
-
 <style>
     .venue-profile-wrapper {
         width: 100%;
@@ -534,29 +527,6 @@
 <div class="venue-profile-wrapper">
 
     <p style="margin:0 0 20px;color:#718078;font-size:14px;">Kelola informasi dan identitas venue olahraga Anda.</p>
-
-    @if(session('success'))
-        <div class="venue-alert venue-alert-success">
-            ✓ {{ session('success') }}
-        </div>
-    @endif
-
-    @if(session('error'))
-        <div class="venue-alert venue-alert-error">
-            {{ session('error') }}
-        </div>
-    @endif
-
-    @if($errors->any())
-        <div class="venue-alert venue-alert-error">
-            <strong>Periksa kembali data berikut:</strong>
-            <ul style="margin:8px 0 0 18px;padding:0;">
-                @foreach($errors->all() as $error)
-                    <li>{{ $error }}</li>
-                @endforeach
-            </ul>
-        </div>
-    @endif
 
     @if(($context ?? 'venue_admin') !== 'superadmin_manage' && isset($venues) && $venues->count() > 1)
         <form method="GET" action="{{ route('admin.venue-profile') }}" style="margin:0 0 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
@@ -1601,7 +1571,6 @@ document.addEventListener('DOMContentLoaded', function () {
         <a href="{{ route('admin.venue-register') }}" class="venue-save-button" style="display:inline-block;">Daftarkan Venue Baru</a>
     </div>
 @endif
-@endsection
 <script>
 (function () {
     function ready(fn) {

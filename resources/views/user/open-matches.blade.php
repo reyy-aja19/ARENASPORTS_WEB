@@ -95,13 +95,6 @@
        
     </section>
 
-    @if(session('success'))
-        <div class="omx-panel" style="margin-top:16px;border-color:#cfe7d8;background:#f3fbf6;color:#166534"><strong><i class="fa-solid fa-circle-check"></i> Berhasil.</strong> {{ session('success') }}</div>
-    @endif
-    @if($errors->any())
-        <div class="omx-panel" style="margin-top:16px;border-color:#f3d2d2;background:#fff8f8;color:#a12626"><strong><i class="fa-solid fa-triangle-exclamation"></i> Periksa input.</strong> {{ $errors->first() }}</div>
-    @endif
-
     <div class="omx-create" id="createOpenMatch">
         <button type="button" id="toggleOpenMatch" class="omx-create-toggle" aria-expanded="false" aria-controls="formOpenMatch">
             <span style="display:flex;align-items:center;gap:14px">

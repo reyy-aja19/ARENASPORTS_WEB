@@ -10,16 +10,6 @@
 
 @section('content')
 <div class="reward-edit-wrap"><div class="reward-edit-hero"><h2><i class="fa-solid fa-pen-to-square"></i> Perbarui Detail Reward</h2><p>Perbarui jenis reward, poin, stok, masa berlaku, dan syarat penggunaan.</p></div>
-@if($errors->any())
-    <div class="flash flash-error" style="margin-bottom:14px;">
-        <strong>Gagal memperbarui reward:</strong>
-        <ul style="margin:8px 0 0 18px;">
-            @foreach($errors->all() as $error)
-                <li>{{ $error }}</li>
-            @endforeach
-        </ul>
-    </div>
-@endif
 
 <form class="reward-edit-form" action="{{ route('admin.rewards.update', $reward) }}" method="POST" enctype="multipart/form-data">
     @csrf

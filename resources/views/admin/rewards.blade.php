@@ -25,17 +25,6 @@
     $canManageReward = fn ($reward) => ($isSuperadmin ?? false) || (int) $reward->owner_admin_id === $adminId;
 @endphp
 
-@if($errors->any())
-    <div class="flash flash-error" style="margin-bottom:14px;">
-        <strong>Gagal menyimpan reward:</strong>
-        <ul style="margin:8px 0 0 18px;">
-            @foreach($errors->all() as $error)
-                <li>{{ $error }}</li>
-            @endforeach
-        </ul>
-    </div>
-@endif
-
 <section class="reward-section"><div class="reward-section-title"><div><h3><i class="fa-solid fa-plus-circle" style="color:#07834f"></i> Tambah Reward Baru</h3></div></div><form class="compact-form reward-create" action="{{ route('admin.rewards.store') }}" method="POST" enctype="multipart/form-data">
     @csrf
     <div class="grid-4">

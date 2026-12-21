@@ -89,36 +89,7 @@
     .adm-rs-hist-item .tag{display:inline-block;margin-left:6px;padding:2px 7px;border-radius:999px;font-size:9px;font-weight:800;text-transform:uppercase}
     .adm-rs-hist-item .tag.ok{background:#dcfce7;color:#166534}
     .adm-rs-hist-item .tag.no{background:#fee2e2;color:#991b1b}
-    .adm-flash{margin-bottom:16px;border-radius:12px;padding:13px 16px;font-size:13px;font-weight:700;line-height:1.55;display:flex;align-items:flex-start;gap:10px}
-    .adm-flash i{margin-top:2px;flex:0 0 auto}
-    .adm-flash-success{border:1px solid #86efac;background:#f0fdf4;color:#166534}
-    .adm-flash-error{border:1px solid #fecaca;background:#fef2f2;color:#991b1b}
-    .adm-flash ul{margin:6px 0 0;padding-left:18px;font-weight:600}
 </style>
-
-@if(session('success'))
-    <div class="adm-flash adm-flash-success" role="status">
-        <i class="fa-solid fa-circle-check"></i>
-        <span>{{ session('success') }}</span>
-    </div>
-@elseif(session('error'))
-    <div class="adm-flash adm-flash-error" role="alert">
-        <i class="fa-solid fa-circle-exclamation"></i>
-        <span>{{ session('error') }}</span>
-    </div>
-@elseif($errors->any())
-    <div class="adm-flash adm-flash-error" role="alert">
-        <i class="fa-solid fa-circle-exclamation"></i>
-        <div>
-            <strong>Terjadi kesalahan</strong>
-            <ul>
-            @foreach($errors->all() as $error)
-                <li>{{ $error }}</li>
-            @endforeach
-            </ul>
-        </div>
-    </div>
-@endif
 
 {{-- FORM TAMBAH BOOKING --}}
 <form class="surface compact-form"
@@ -974,7 +945,7 @@
 
     function showToast(msg) {
         if (!toast) return;
-        if (document.querySelector('.adm-flash-success, .adm-flash-error')) return;
+        if (document.querySelector('[data-as-flash]')) return;
         toast.textContent = msg;
         toast.style.display = 'block';
     }

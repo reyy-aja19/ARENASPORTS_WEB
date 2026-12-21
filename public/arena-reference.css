@@ -2695,3 +2695,117 @@ body.as-auth-page {
     background: #475569 !important;
     border-color: #475569 !important;
 }
+
+/* ==========================================================================
+   Unified Flash Alerts (USER, ADMIN, SUPERADMIN)
+   ========================================================================== */
+.as-flash-stack {
+    display: grid;
+    gap: 10px;
+    margin: 0 0 16px;
+}
+
+.as-flash {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1px solid transparent;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.5;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    overflow-wrap: anywhere;
+    animation: asFlashIn 0.22s ease both;
+}
+
+.as-flash-icon {
+    flex: 0 0 auto;
+    margin-top: 2px;
+    font-size: 15px;
+    line-height: 1;
+}
+
+.as-flash-body {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.as-flash-message {
+    font-weight: 700;
+}
+
+.as-flash-list {
+    margin: 6px 0 0;
+    padding-left: 18px;
+    font-weight: 500;
+}
+
+.as-flash-list li + li {
+    margin-top: 2px;
+}
+
+.as-flash-close {
+    flex: 0 0 auto;
+    border: 0;
+    background: transparent;
+    color: currentColor;
+    opacity: 0.6;
+    font-size: 18px;
+    line-height: 1;
+    padding: 0 2px;
+    margin: -1px -2px 0 0;
+    cursor: pointer;
+    border-radius: 6px;
+    transition: opacity 0.15s ease, background-color 0.15s ease;
+}
+
+.as-flash-close:hover {
+    opacity: 1;
+    background: rgba(0, 0, 0, 0.05);
+}
+
+.as-flash-success {
+    background: #f0fdf4;
+    border-color: #bbf7d0;
+    color: #166534;
+}
+
+.as-flash-error {
+    background: #fef2f2;
+    border-color: #fecaca;
+    color: #991b1b;
+}
+
+.as-flash-warning {
+    background: #fffbeb;
+    border-color: #fde68a;
+    color: #92400e;
+}
+
+.as-flash-info {
+    background: #f0f9ff;
+    border-color: #bae6fd;
+    color: #075985;
+}
+
+@keyframes asFlashIn {
+    from {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@media (max-width: 640px) {
+    .as-flash {
+        padding: 11px 12px;
+        font-size: 12.5px;
+        border-radius: 10px;
+    }
+}
+
