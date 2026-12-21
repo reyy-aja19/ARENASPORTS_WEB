@@ -66,7 +66,7 @@
     .court-card__media .u-gallery-arrow:hover{background:#fff;color:#0f7a45;box-shadow:0 4px 12px rgba(20,50,35,.14)}
     .court-card__media .u-gallery-arrow.prev{left:10px}
     .court-card__media .u-gallery-arrow.next{right:10px}
-     .court-card__media .u-gallery-count{position:absolute;right:10px;bottom:10px;z-index:20;padding:5px 9px;border-radius:20px;background:rgba(255,255,255,.92);border:1px solid rgba(20,50,35,.08);color:#14532d;font-size:11px;font-weight:800;box-shadow:0 2px 8px rgba(20,50,35,.08)}
+     .court-card__media .u-gallery-count{position:absolute;right:10px;bottom:10px;top:auto;left:auto;height:auto;z-index:20;padding:5px 9px;border-radius:20px;background:rgba(255,255,255,.92);border:1px solid rgba(20,50,35,.08);color:#14532d;font-size:11px;font-weight:800;line-height:1.2;white-space:nowrap;pointer-events:none;box-shadow:0 2px 8px rgba(20,50,35,.08)}
     .court-card__empty{display:grid;place-items:center;width:100%;height:100%;color:#5f9578;text-align:center;font-size:12px;font-weight:700}
     .court-card__empty i{display:block;margin-bottom:8px;font-size:32px}
     .court-card__status{position:absolute;top:12px;left:12px;z-index:20;display:inline-flex;align-items:center;gap:6px;padding:7px 11px;border-radius:9px;font-size:10px;font-weight:800;letter-spacing:.01em;box-shadow:0 2px 8px rgba(20,50,35,.07)}
