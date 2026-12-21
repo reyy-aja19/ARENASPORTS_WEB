@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\BookingExtension;
+use App\Models\BookingRescheduleRequest;
 use App\Models\Payment;
 use App\Models\User;
 use App\Notifications\ArenaUserNotification;
@@ -97,6 +98,13 @@ Artisan::command('app:audit-utf8', function () {
     }
 })->purpose('Audit charset/collation database untuk notifikasi dan teks Indonesia');
 
+Artisan::command('reschedules:expire-pending', function () {
+    $expired = BookingRescheduleRequest::expireOverduePending();
+
+    $this->info("Expired reschedule requests: {$expired}");
+})->purpose('Tandai permintaan reschedule pending yang jadwal booking awalnya sudah dimulai/terlewat sebagai Kedaluwarsa');
+
 Schedule::command('payments:expire-pending')->everyMinute()->withoutOverlapping();
 Schedule::command('extensions:expire-pending')->everyFiveMinutes()->withoutOverlapping();
+Schedule::command('reschedules:expire-pending')->everyFiveMinutes()->withoutOverlapping();
 Schedule::command('bookings:send-reminders')->everyFiveMinutes()->withoutOverlapping();

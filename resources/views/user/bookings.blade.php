@@ -119,6 +119,8 @@
     .rs-field .input-ui:focus{border-color:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.14)}
     .rs-info{display:flex;gap:9px;align-items:flex-start;margin-top:13px;padding:11px 13px;border-radius:11px;background:#f0fdf4;border:1px solid #d5efe0;font-size:11.5px;line-height:1.65;color:#3f5c4c}
     .rs-info i{color:#15803d;margin-top:2px}
+    .rs-inline-warning{display:flex;gap:8px;align-items:flex-start;margin-top:12px;padding:10px 12px;border-radius:10px;background:#fffbeb;border:1px solid #fde68a;font-size:11.5px;line-height:1.6;color:#92400e}
+    .rs-inline-warning i{color:#b45309;margin-top:2px}
     .rs-alert{display:flex;gap:12px;align-items:flex-start;margin-top:14px;padding:13px 15px;border-radius:12px;font-size:12.5px;line-height:1.6;animation:rsFadeIn .22s ease}
     .rs-alert-icon{width:34px;height:34px;display:grid;place-items:center;border-radius:10px;font-size:15px;flex:0 0 auto;margin-top:1px}
     .rs-alert.error{background:linear-gradient(135deg,#fff5f5,#fef2f2);border:1px solid #fecaca;color:#991b1b;box-shadow:0 4px 12px rgba(220,38,38,.08)}
@@ -146,6 +148,7 @@
     .rs-status.pending{background:#fef3c7;color:#92400e}
     .rs-status.approved{background:#dcfce7;color:#166534}
     .rs-status.rejected{background:#fee2e2;color:#991b1b}
+    .rs-status.expired{background:#fef3c7;color:#92400e}
 
     @media(max-width:760px){
         .ticket-heading{align-items:flex-start;flex-direction:column}
@@ -612,7 +615,7 @@
                                         </div>
                                     </div>
                                 @else
-                                    <form method="POST" action="{{ route('user.bookings.reschedule', $booking) }}" class="js-reschedule-form" data-hours="{{ max(1, (int) $booking->hours) }}" data-confirm="Ajukan reschedule ke jadwal baru ini? Admin venue akan meninjau pengajuanmu." data-confirm-title="Ajukan Reschedule" data-confirm-variant="success" data-confirm-button="Ya, Ajukan">
+                                    <form method="POST" action="{{ route('user.bookings.reschedule', $booking) }}" class="js-reschedule-form" data-hours="{{ max(1, (int) $booking->hours) }}" data-open="{{ substr((string) ($booking->lapangan?->venue?->opening_time ?? ''), 0, 5) }}" data-close="{{ substr((string) ($booking->lapangan?->venue?->closing_time ?? ''), 0, 5) }}" data-confirm="Ajukan reschedule ke jadwal baru ini? Admin venue akan meninjau pengajuanmu." data-confirm-title="Ajukan Reschedule" data-confirm-variant="success" data-confirm-button="Ya, Ajukan">
                                         @csrf
                                         <div class="rs-grid">
                                             <div class="rs-field">
@@ -632,6 +635,10 @@
                                                 <input class="input-ui" id="rs-note-{{ $booking->id }}" type="text" name="note" maxlength="1000" value="{{ $isThisRescheduleTarget ? old('note') : '' }}" placeholder="Contoh: ada keperluan mendadak">
                                             </div>
                                         </div>
+                                        <div class="rs-inline-warning" hidden role="status">
+                                            <i class="fa-solid fa-triangle-exclamation"></i>
+                                            <span></span>
+                                        </div>
                                         <div class="rs-actions">
                                             <button class="rs-submit" type="submit">
                                                 <i class="fa-solid fa-paper-plane"></i>
@@ -645,13 +652,10 @@
                                                     <strong>Pengajuan Reschedule Belum Berhasil</strong>
                                                     @if(session('error'))
                                                         <div>{{ session('error') }}</div>
-                                                    @endif
-                                                    @if($errors->any())
-                                                        <ul>
-                                                            @foreach($errors->all() as $error)
-                                                                <li>{{ $error }}</li>
-                                                            @endforeach
-                                                        </ul>
+                                                    @else
+                                                        @foreach($errors->all() as $error)
+                                                            <div>{{ $error }}</div>
+                                                        @endforeach
                                                     @endif
                                                 </div>
                                             </div>
@@ -674,16 +678,6 @@
                                         </div>
                                     </div>
                                 @endif
-                                @if($isThisRescheduleTarget && $pendingReschedule && (session('error') || $errors->any()))
-                                    <div class="rs-alert error" role="alert">
-                                        <span class="rs-alert-icon"><i class="fa-solid fa-triangle-exclamation"></i></span>
-                                        <div>
-                                            <strong>Pengajuan Reschedule Belum Berhasil</strong>
-                                            <div>{{ session('error') ?? $errors->first() }}</div>
-                                        </div>
-                                    </div>
-                                @endif
-
                                 @if($reschedules->isNotEmpty())
                                     <div class="rs-history">
                                         <h5><i class="fa-solid fa-clock-rotate-left"></i> Riwayat Reschedule</h5>
@@ -692,21 +686,45 @@
                                                 $reqClass = match($req->status) {
                                                     'Disetujui' => 'approved',
                                                     'Ditolak' => 'rejected',
+                                                    'Kedaluwarsa' => 'expired',
                                                     default => 'pending',
                                                 };
+                                                $reqStyle = match($reqClass) {
+                                                    'rejected' => 'border-color:#fecaca;background:#fff8f8;',
+                                                    'expired' => 'border-color:#fde68a;background:#fffbeb;',
+                                                    default => '',
+                                                };
+                                                $reqNoteColor = match($reqClass) {
+                                                    'rejected' => '#b91c1c',
+                                                    'expired' => '#92400e',
+                                                    default => '#166534',
+                                                };
+                                                $reqNoteIcon = match($reqClass) {
+                                                    'rejected' => 'fa-circle-xmark',
+                                                    'expired' => 'fa-clock',
+                                                    default => 'fa-circle-check',
+                                                };
+                                                $reqNoteLabel = match($reqClass) {
+                                                    'rejected' => 'Penolakan',
+                                                    'expired' => 'Kedaluwarsa',
+                                                    default => 'Admin',
+                                                };
                                             @endphp
-                                            <div class="rs-history-item" style="{{ $reqClass === 'rejected' ? 'border-color:#fecaca;background:#fff8f8;' : '' }}">
+                                            <div class="rs-history-item" style="{{ $reqStyle }}">
                                                 <div>
                                                     <strong>{{ $req->requested_date?->translatedFormat('d M Y') }}, {{ substr((string) $req->requested_start_time, 0, 5) }}-{{ substr((string) $req->requested_end_time, 0, 5) }}</strong>
                                                     <small>Diajukan {{ $req->created_at?->format('d M Y, H:i') ?? '-' }}</small>
                                                     @if($req->note)<small>Catatan kamu: {{ $req->note }}</small>@endif
                                                     @if($req->admin_note)
-                                                        <small style="{{ $reqClass === 'rejected' ? 'color:#b91c1c;font-weight:700;' : 'color:#166534;font-weight:700;' }}">
-                                                            <i class="fa-solid {{ $reqClass === 'rejected' ? 'fa-circle-xmark' : 'fa-circle-check' }}"></i>
-                                                            Alasan {{ $reqClass === 'rejected' ? 'Penolakan' : 'Admin' }}: {{ $req->admin_note }}
+                                                        <small style="color:{{ $reqNoteColor }};font-weight:700;">
+                                                            <i class="fa-solid {{ $reqNoteIcon }}"></i>
+                                                            Alasan {{ $reqNoteLabel }}: {{ $req->admin_note }}
                                                         </small>
-                                                    @elseif($reqClass === 'rejected')
-                                                        <small style="color:#b91c1c;font-weight:600;"><i class="fa-solid fa-circle-xmark"></i> Ditolak oleh admin venue (jadwal di luar operasional atau slot tidak tersedia).</small>
+                                                    @elseif($reqClass === 'rejected' || $reqClass === 'expired')
+                                                        <small style="color:{{ $reqNoteColor }};font-weight:600;">
+                                                            <i class="fa-solid {{ $reqNoteIcon }}"></i>
+                                                            {{ $reqClass === 'expired' ? 'Permintaan kedaluwarsa karena jadwal booking awal sudah dimulai atau terlewat.' : 'Ditolak oleh admin venue (jadwal di luar operasional atau slot tidak tersedia).' }}
+                                                        </small>
                                                     @endif
                                                 </div>
                                                 <span class="rs-status {{ $reqClass }}">{{ strtoupper($req->status) }}</span>
@@ -1125,21 +1143,79 @@ document.addEventListener('DOMContentLoaded', function () {
         const hours = Math.max(1, parseInt(form.dataset.hours || '1', 10) || 1);
         const startInput = form.querySelector('.js-rs-start');
         const endInput = form.querySelector('.js-rs-end');
+        const dateInput = form.querySelector('input[type="date"]');
+        const warning = form.querySelector('.rs-inline-warning');
         if (!startInput || !endInput) return;
 
-        startInput.addEventListener('change', function () {
-            const parts = (this.value || '').split(':');
-            if (parts.length < 2) return;
+        const toMinutes = function (value) {
+            const parts = (value || '').split(':');
+            if (parts.length < 2) return null;
             const h = parseInt(parts[0], 10);
             const m = parseInt(parts[1], 10);
-            if (!Number.isFinite(h) || !Number.isFinite(m)) return;
-            const totalMin = (h * 60) + m + (hours * 60);
-            if (totalMin <= 24 * 60) {
-                const eh = String(Math.floor(totalMin / 60) % 24).padStart(2, '0');
-                const em = String(totalMin % 60).padStart(2, '0');
-                endInput.value = eh + ':' + em;
+            if (!Number.isFinite(h) || !Number.isFinite(m)) return null;
+            return (h * 60) + m;
+        };
+        const showWarning = function (message) {
+            if (!warning) return;
+            if (!message) {
+                warning.hidden = true;
+                warning.querySelector('span').textContent = '';
+                return;
             }
+            warning.querySelector('span').textContent = message;
+            warning.hidden = false;
+        };
+        const validateOperationalHours = function () {
+            if (!warning) return;
+            const open = toMinutes(form.dataset.open);
+            const close = toMinutes(form.dataset.close);
+            if (open === null || close === null || close <= open) return;
+
+            const hoursText = form.dataset.open + ' s.d. ' + form.dataset.close + ' WIB';
+            const start = toMinutes(startInput.value);
+            const endRaw = toMinutes(endInput.value);
+            if (start === null || endRaw === null) {
+                showWarning('');
+                return;
+            }
+            const end = endRaw <= start ? endRaw + 24 * 60 : endRaw;
+
+            if (dateInput && dateInput.value) {
+                const today = new Date();
+                const todayStr = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, '0'), String(today.getDate()).padStart(2, '0')].join('-');
+                if (dateInput.value === todayStr && today.getHours() * 60 + today.getMinutes() >= close) {
+                    showWarning('Reschedule tidak dapat dilakukan karena sudah melewati jam operasional venue (' + hoursText + '). Silakan pilih tanggal lain.');
+                    return;
+                }
+            }
+            if (start < open) {
+                showWarning('Jadwal yang kamu pilih berada di luar jam operasional venue. Jam mulai (' + startInput.value + ' WIB) lebih awal dari jam buka. Silakan pilih jadwal antara pukul ' + hoursText + '.');
+                return;
+            }
+            if (end > close) {
+                showWarning('Jadwal booking tidak sesuai dengan jam operasional venue. Waktu selesai booking (' + endInput.value + ' WIB) melewati batas operasional. Silakan pilih jam lain dalam rentang ' + hoursText + '.');
+                return;
+            }
+            showWarning('');
+        };
+
+        const syncEndTime = function () {
+            const start = toMinutes(startInput.value);
+            if (start === null) return;
+            const totalMin = start + hours * 60;
+            if (totalMin > 24 * 60) return;
+            const eh = String(Math.floor(totalMin / 60) % 24).padStart(2, '0');
+            const em = String(totalMin % 60).padStart(2, '0');
+            endInput.value = eh + ':' + em;
+        };
+
+        startInput.addEventListener('change', function () {
+            syncEndTime();
+            validateOperationalHours();
         });
+        endInput.addEventListener('change', validateOperationalHours);
+        if (dateInput) dateInput.addEventListener('change', validateOperationalHours);
+        validateOperationalHours();
     });
 });
 </script>

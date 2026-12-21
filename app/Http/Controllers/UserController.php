@@ -958,14 +958,18 @@ public function courtDetail(
 
         $booking->loadMissing(['lapangan.venue', 'slots', 'payment']);
 
+        $bookingStart = Carbon::parse($booking->booking_date?->toDateString() . ' ' . substr((string) $booking->start_time, 0, 5), 'Asia/Jakarta');
+        $nowWib = Carbon::now('Asia/Jakarta');
+        if ($nowWib->greaterThanOrEqualTo($bookingStart)) {
+            return back()->withInput()->with('error', 'Reschedule tidak dapat dilakukan karena jadwal booking kamu sudah dimulai atau terlewat.');
+        }
+
         if (! $booking->is_paid || strtolower((string) $booking->effective_status) !== 'lunas') {
             return back()->withInput()->with('error', 'Reschedule hanya bisa diajukan untuk booking yang sudah Lunas.');
         }
 
-        $bookingStart = Carbon::parse($booking->booking_date?->toDateString() . ' ' . substr((string) $booking->start_time, 0, 5), 'Asia/Jakarta');
-        if (Carbon::now('Asia/Jakarta')->greaterThanOrEqualTo($bookingStart)) {
-            return back()->withInput()->with('error', 'Tidak dapat mengajukan reschedule karena jadwal bermain Anda sudah dimulai atau telah lewat.');
-        }
+        // Bersihkan pengajuan pending yang sudah kedaluwarsa agar tidak memblokir/menyesatkan.
+        BookingRescheduleRequest::expireOverduePending([$booking->id]);
 
         $hasPending = BookingRescheduleRequest::where('booking_id', $booking->id)
             ->where('status', 'Menunggu')
@@ -980,15 +984,27 @@ public function courtDetail(
             'requested_end_time' => ['required', 'date_format:H:i'],
             'note' => ['nullable', 'string', 'max:1000'],
         ], [
-            'requested_date.after_or_equal' => 'Tanggal dan jam tujuan reschedule sudah lewat. Silakan pilih waktu yang akan datang.',
+            'requested_date.after_or_equal' => 'Tanggal booking yang dipilih sudah berlalu. Silakan pilih tanggal lain.',
         ]);
+
+        $newDate = $data['requested_date'];
+        $nowWib = Carbon::now('Asia/Jakarta');
+        if ($newDate < $nowWib->toDateString()) {
+            return back()->withInput()->withErrors([
+                'requested_date' => 'Tanggal booking yang dipilih sudah berlalu. Silakan pilih tanggal lain.',
+            ]);
+        }
 
         $startTs = strtotime($data['requested_start_time']);
         $endTs = strtotime($data['requested_end_time']);
-        if ($endTs <= $startTs) {
+        if ($endTs === false || $startTs === false) {
             return back()->withInput()->withErrors([
-                'requested_end_time' => 'Jam selesai (' . $data['requested_end_time'] . ') harus lebih akhir dari jam mulai (' . $data['requested_start_time'] . '). Pastikan jam selesai tidak melewati tengah malam atau lebih kecil dari jam mulai.',
+                'requested_start_time' => 'Format jam reschedule tidak valid. Silakan pilih jam yang tersedia.',
             ]);
+        }
+        if ($endTs <= $startTs) {
+            // Booking lintas tengah malam (mis. 22:00-00:00) tetap didukung.
+            $endTs += 24 * 3600;
         }
 
         $expectedSeconds = max(1, (int) $booking->hours) * 3600;
@@ -998,32 +1014,66 @@ public function courtDetail(
             ]);
         }
 
-        $newDate = $data['requested_date'];
-        $nowWib = Carbon::now('Asia/Jakarta');
-        if ($newDate < $nowWib->toDateString() || ($newDate === $nowWib->toDateString() && $startTs <= strtotime($nowWib->format('H:i')))) {
+        if ($newDate === $nowWib->toDateString() && $startTs <= strtotime($nowWib->format('H:i'))) {
             return back()->withInput()->withErrors([
-                'requested_start_time' => 'Tanggal dan jam tujuan reschedule sudah lewat. Silakan pilih waktu yang akan datang.',
+                'requested_start_time' => 'Reschedule tidak dapat dilakukan karena jadwal yang kamu pilih sudah lewat. Silakan pilih waktu yang akan datang.',
             ]);
         }
 
         $lapangan = $booking->lapangan;
         $venue = $lapangan?->venue;
         $pricing = app(\App\Services\CourtPricingService::class);
-        $venueHoursText = (($venue?->opening_time && $venue?->closing_time)
-            ? substr((string) $venue->opening_time, 0, 5) . ' - ' . substr((string) $venue->closing_time, 0, 5)
-            : (((string) ($venue?->operating_hours_text ?? '')) ?: 'jam operasional venue'));
+        $open = $venue?->opening_time ? substr((string) $venue->opening_time, 0, 5) : null;
+        $close = $venue?->closing_time ? substr((string) $venue->closing_time, 0, 5) : null;
+        $hoursText = ($open && $close)
+            ? $open . ' s.d. ' . $close . ' WIB'
+            : (((string) ($venue?->operating_hours_text ?? '')) ?: 'jam operasional venue');
+
+        // Jika user mengajukan untuk hari ini setelah jam operasional venue berakhir.
+        if ($open && $close && $newDate === $nowWib->toDateString()) {
+            $closeMinutes = ((int) substr($close, 0, 2) * 60) + (int) substr($close, 3, 2);
+            $openMinutes = ((int) substr($open, 0, 2) * 60) + (int) substr($open, 3, 2);
+            // Hanya berlaku untuk venue non-lintas tengah malam.
+            if ($closeMinutes > $openMinutes) {
+                $nowMinutes = ((int) $nowWib->format('H')) * 60 + (int) $nowWib->format('i');
+                if ($nowMinutes >= $closeMinutes) {
+                    return back()->withInput()->withErrors([
+                        'requested_start_time' => 'Reschedule tidak dapat dilakukan karena sudah melewati jam operasional venue (' . $hoursText . '). Silakan pilih tanggal lain atau jadwal pada jam operasional.',
+                    ]);
+                }
+            }
+        }
+
         if (! $pricing->isOperatingDay($venue, $newDate)) {
             $daysText = $venue?->operating_days_text ?: 'Setiap hari';
             return back()->withInput()->withErrors([
-                'requested_date' => 'Tidak bisa reschedule karena venue tutup pada tanggal yang dipilih. Hari operasional venue: ' . $daysText . '.',
+                'requested_date' => 'Tidak bisa reschedule karena venue tutup pada tanggal yang dipilih. Hari operasional venue: ' . $daysText . '. Silakan pilih tanggal lain.',
             ]);
         }
+
         if (! $pricing->withinOperatingHours($venue, $data['requested_start_time'], max(1, (int) $booking->hours))) {
-            $hoursText = (($venue?->opening_time && $venue?->closing_time)
-                ? substr((string) $venue->opening_time, 0, 5) . ' - ' . substr((string) $venue->closing_time, 0, 5) . ' WIB'
-                : (((string) ($venue?->operating_hours_text ?? '')) ?: 'jam operasional venue'));
+            $endStr = $data['requested_end_time'];
+            $closeStr = $close ?: null;
+            // Bedakan pesan: jam mulai di luar jam buka, atau jam selesai melewati jam tutup.
+            $startMinutes = ((int) substr($data['requested_start_time'], 0, 2) * 60) + (int) substr($data['requested_start_time'], 3, 2);
+            $endMinutes = ((int) substr($endStr, 0, 2) * 60) + (int) substr($endStr, 3, 2);
+            $openMinutes = $open ? (((int) substr($open, 0, 2) * 60) + (int) substr($open, 3, 2)) : null;
+            $closeMinutes = $closeStr ? (((int) substr($closeStr, 0, 2) * 60) + (int) substr($closeStr, 3, 2)) : null;
+
+            if ($openMinutes !== null && $startMinutes < $openMinutes) {
+                return back()->withInput()->withErrors([
+                    'requested_start_time' => 'Jadwal yang kamu pilih berada di luar jam operasional venue. Jam mulai (' . $data['requested_start_time'] . ' WIB) lebih awal dari jam buka. Silakan pilih jadwal antara pukul ' . $hoursText . '.',
+                ]);
+            }
+
+            if ($closeMinutes !== null && $closeMinutes > ($openMinutes ?? 0) && ($endMinutes > $closeMinutes || $endMinutes < $startMinutes)) {
+                return back()->withInput()->withErrors([
+                    'requested_end_time' => 'Jadwal booking tidak sesuai dengan jam operasional venue. Waktu selesai booking (' . $endStr . ' WIB) melewati batas operasional. Silakan pilih jam lain dalam rentang ' . $hoursText . '.',
+                ]);
+            }
+
             return back()->withInput()->withErrors([
-                'requested_start_time' => 'Tidak bisa reschedule karena melewati jam operasional venue (' . $hoursText . ').',
+                'requested_start_time' => 'Jadwal yang kamu pilih berada di luar jam operasional venue. Silakan pilih jadwal antara pukul ' . $hoursText . '.',
             ]);
         }
 
@@ -1038,7 +1088,9 @@ public function courtDetail(
 
         $conflict = $this->bookingSlotsConflict((int) $booking->lapangan_id, $newDate, $slotItems, (int) $booking->id);
         if ($conflict) {
-            return back()->withInput()->withErrors(['requested_date' => $conflict]);
+            return back()->withInput()->withErrors([
+                'requested_date' => 'Jadwal yang kamu pilih sudah dipesan pengguna lain. Silakan pilih waktu yang tersedia.',
+            ]);
         }
 
         try {

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 
 class BookingRescheduleRequest extends Model
 {
@@ -42,6 +43,64 @@ class BookingRescheduleRequest extends Model
         return $this->belongsTo(User::class, 'processed_by_admin_id');
     }
 
+    public static function isOriginalBookingStarted(Booking $booking): bool
+    {
+        if (! $booking->booking_date) {
+            return true;
+        }
+
+        $start = Carbon::parse(
+            $booking->booking_date->toDateString() . ' ' . substr((string) $booking->start_time, 0, 5),
+            'Asia/Jakarta'
+        );
+
+        return Carbon::now('Asia/Jakarta')->greaterThanOrEqualTo($start);
+    }
+
+    /**
+     * Tandai permintaan reschedule pending sebagai Kedaluwarsa ketika jadwal booking awal
+     * sudah dimulai/terlewat. Riwayat tetap disimpan (tidak dihapus).
+     */
+    public static function expireOverduePending(?array $bookingIds = null): int
+    {
+        $query = static::query()
+            ->where('status', 'Menunggu')
+            ->with(['booking:id,booking_date,start_time,status']);
+
+        if (! empty($bookingIds)) {
+            $query->whereIn('booking_id', $bookingIds);
+        }
+
+        $now = Carbon::now('Asia/Jakarta');
+        $reason = 'Kedaluwarsa otomatis karena jadwal booking awal sudah dimulai atau terlewat.';
+        $count = 0;
+
+        foreach ($query->get() as $req) {
+            $booking = $req->booking;
+            if (! $booking) {
+                continue;
+            }
+
+            if (! self::isOriginalBookingStarted($booking)) {
+                continue;
+            }
+
+            $updated = static::whereKey($req->id)
+                ->where('status', 'Menunggu')
+                ->update([
+                    'status' => 'Kedaluwarsa',
+                    'admin_note' => $req->admin_note ?: $reason,
+                    'processed_at' => $now,
+                ]);
+
+            if ($updated) {
+                $count++;
+            }
+        }
+
+        return $count;
+    }
+
     public static function autoRejectConflictingReschedules(int $fieldId, string $date, string $startTime, string $endTime, ?int $excludeBookingId = null): int
     {
         $startTime = substr((string) $startTime, 0, 5);
@@ -59,18 +118,22 @@ class BookingRescheduleRequest extends Model
             $query->where('booking_id', '!=', $excludeBookingId);
         }
 
-        $now = \Carbon\Carbon::now('Asia/Jakarta');
+        $now = Carbon::now('Asia/Jakarta');
         $reason = 'Ditolak otomatis karena slot jadwal tujuan sudah dibooking pengguna lain.';
 
         $affected = $query->get();
         $count = 0;
         foreach ($affected as $req) {
-            $req->update([
-                'status' => 'Ditolak',
-                'admin_note' => $reason,
-                'processed_at' => $now,
-            ]);
-            $count++;
+            $updated = static::whereKey($req->id)
+                ->where('status', 'Menunggu')
+                ->update([
+                    'status' => 'Ditolak',
+                    'admin_note' => $req->admin_note ?: $reason,
+                    'processed_at' => $now,
+                ]);
+            if ($updated) {
+                $count++;
+            }
         }
 
         return $count;
@@ -78,11 +141,14 @@ class BookingRescheduleRequest extends Model
 
     public static function syncPendingConflicts(?array $bookingIds = null): int
     {
+        // Kedaluwarsa dulu agar permintaan yang sudah tidak relevan tidak ikut diproses.
+        self::expireOverduePending($bookingIds);
+
         $query = static::query()
             ->where('status', 'Menunggu')
             ->with(['booking:id,lapangan_id,booking_date,start_time,end_time,status']);
 
-        if (!empty($bookingIds)) {
+        if (! empty($bookingIds)) {
             $query->whereIn('booking_id', $bookingIds);
         }
 
@@ -91,7 +157,7 @@ class BookingRescheduleRequest extends Model
 
         foreach ($pending as $req) {
             $booking = $req->booking;
-            if (!$booking || !$booking->lapangan_id) {
+            if (! $booking || ! $booking->lapangan_id) {
                 continue;
             }
 
@@ -104,12 +170,16 @@ class BookingRescheduleRequest extends Model
             );
 
             if ($conflict) {
-                $req->update([
-                    'status' => 'Ditolak',
-                    'admin_note' => 'Ditolak otomatis karena slot jadwal tujuan sudah dibooking pengguna lain.',
-                    'processed_at' => \Carbon\Carbon::now('Asia/Jakarta'),
-                ]);
-                $rejected++;
+                $updated = static::whereKey($req->id)
+                    ->where('status', 'Menunggu')
+                    ->update([
+                        'status' => 'Ditolak',
+                        'admin_note' => $req->admin_note ?: 'Ditolak otomatis karena slot jadwal tujuan sudah dibooking pengguna lain.',
+                        'processed_at' => Carbon::now('Asia/Jakarta'),
+                    ]);
+                if ($updated) {
+                    $rejected++;
+                }
             }
         }
 

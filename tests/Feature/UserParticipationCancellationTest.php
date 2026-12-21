@@ -96,7 +96,7 @@ class UserParticipationCancellationTest extends TestCase
         $this->withSession($this->userSession($user))
             ->get(route('user.openmatches.detail', $match))
             ->assertOk()
-            ->assertSee('Batalkan Keikutsertaan');
+            ->assertSee('Batal Ikut Match');
 
         $this->withSession($this->userSession($user))
             ->delete(route('user.openmatches.leave', $match))

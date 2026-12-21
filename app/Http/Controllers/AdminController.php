@@ -1490,15 +1490,25 @@ class AdminController extends Controller
         abort_unless($booking, 404);
         $this->ensureBookingAccess($request, $booking);
 
+        // Pastikan status pending yang sudah terlewat tidak disetujui, walaupun halaman belum di-refresh.
+        BookingRescheduleRequest::expireOverduePending([$booking->id]);
+        $reschedule->refresh();
+
         if ($reschedule->status !== 'Menunggu') {
-            return back()->with('error', 'Pengajuan reschedule ini sudah diproses.');
+            $msg = $reschedule->status === 'Kedaluwarsa'
+                ? 'Permintaan reschedule tidak dapat disetujui karena jadwal booking awal sudah dimulai atau terlewat.'
+                : 'Pengajuan reschedule ini sudah diproses.';
+            return back()->with('error', $msg);
         }
 
         try {
             DB::transaction(function () use ($reschedule, $booking, $request) {
                 $lockedRequest = BookingRescheduleRequest::whereKey($reschedule->id)->lockForUpdate()->firstOrFail();
                 if ($lockedRequest->status !== 'Menunggu') {
-                    throw new \RuntimeException('Pengajuan reschedule ini sudah diproses.');
+                    $msg = $lockedRequest->status === 'Kedaluwarsa'
+                        ? 'Permintaan reschedule tidak dapat disetujui karena jadwal booking awal sudah dimulai atau terlewat.'
+                        : 'Pengajuan reschedule ini sudah diproses.';
+                    throw new \RuntimeException($msg);
                 }
 
                 $lockedBooking = Booking::whereKey($booking->id)->lockForUpdate()->firstOrFail();
@@ -1510,7 +1520,15 @@ class AdminController extends Controller
 
                 $oldStart = \Carbon\Carbon::parse($lockedBooking->booking_date?->toDateString() . ' ' . substr((string) $lockedBooking->start_time, 0, 5), 'Asia/Jakarta');
                 if (\Carbon\Carbon::now('Asia/Jakarta')->greaterThanOrEqualTo($oldStart)) {
-                    throw new \RuntimeException('Booking sudah dimulai atau lewat, reschedule tidak bisa disetujui.');
+                    // Tandai kedaluwarsa (riwayat tetap ada) agar tombol tidak lagi muncul setelah refresh.
+                    BookingRescheduleRequest::whereKey($lockedRequest->id)
+                        ->where('status', 'Menunggu')
+                        ->update([
+                            'status' => 'Kedaluwarsa',
+                            'admin_note' => $lockedRequest->admin_note ?: 'Kedaluwarsa otomatis karena jadwal booking awal sudah dimulai atau terlewat.',
+                            'processed_at' => \Carbon\Carbon::now('Asia/Jakarta'),
+                        ]);
+                    throw new \RuntimeException('Permintaan reschedule tidak dapat disetujui karena jadwal booking awal sudah dimulai atau terlewat.');
                 }
 
                 $newDate = $lockedRequest->requested_date->toDateString();
@@ -1640,7 +1658,7 @@ class AdminController extends Controller
                         } catch (\Throwable $ne) { report($ne); }
                     }
                 } catch (\Throwable $ue) { report($ue); }
-                return back()->with('error', 'Reschedule tidak bisa disetujui. ' . $reason);
+                return back()->with('error', 'Jadwal yang kamu pilih sudah dipesan pengguna lain. Silakan pilih waktu yang tersedia. ' . $reason);
             }
             return back()->with('error', $msg);
         } catch (\Throwable $e) {
@@ -1675,6 +1693,9 @@ class AdminController extends Controller
             'admin_note' => ['nullable', 'string', 'max:1000'],
         ]);
 
+        BookingRescheduleRequest::expireOverduePending([$booking->id]);
+        $reschedule->refresh();
+
         $updated = false;
         DB::transaction(function () use ($reschedule, $request, $data, &$updated) {
             $locked = BookingRescheduleRequest::whereKey($reschedule->id)->lockForUpdate()->firstOrFail();
@@ -1693,7 +1714,10 @@ class AdminController extends Controller
         });
 
         if (! $updated) {
-            return back()->with('error', 'Pengajuan reschedule ini sudah diproses.');
+            $msg = $reschedule->status === 'Kedaluwarsa'
+                ? 'Pengajuan reschedule ini sudah kedaluwarsa karena jadwal booking awal sudah dimulai atau terlewat.'
+                : 'Pengajuan reschedule ini sudah diproses.';
+            return back()->with('error', $msg);
         }
 
         try {

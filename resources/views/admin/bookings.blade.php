@@ -89,6 +89,7 @@
     .adm-rs-hist-item .tag{display:inline-block;margin-left:6px;padding:2px 7px;border-radius:999px;font-size:9px;font-weight:800;text-transform:uppercase}
     .adm-rs-hist-item .tag.ok{background:#dcfce7;color:#166534}
     .adm-rs-hist-item .tag.no{background:#fee2e2;color:#991b1b}
+    .adm-rs-hist-item .tag.expired{background:#fef3c7;color:#92400e}
 </style>
 
 {{-- FORM TAMBAH BOOKING --}}
@@ -552,7 +553,8 @@
                         </div>
 
                         @php
-                            $pendingReschedule = $booking->rescheduleRequests->first(fn ($r) => $r->status === 'Menunggu');
+                            $rsRequests = $booking->rescheduleRequests;
+                            $pendingReschedule = $rsRequests->first(fn ($r) => $r->status === 'Menunggu');
                         @endphp
                         @if($pendingReschedule)
                             <div class="adm-rs">
@@ -594,15 +596,15 @@
                             </div>
                         @endif
 
-                        @if($booking->rescheduleRequests->whereIn('status', ['Disetujui', 'Ditolak'])->isNotEmpty())
+                        @if($rsRequests->whereIn('status', ['Disetujui', 'Ditolak', 'Kedaluwarsa'])->isNotEmpty())
                             <details class="adm-rs-history">
-                                <summary><i class="fa-solid fa-clock-rotate-left"></i> Riwayat Reschedule ({{ $booking->rescheduleRequests->whereIn('status', ['Disetujui', 'Ditolak'])->count() }})</summary>
+                                <summary><i class="fa-solid fa-clock-rotate-left"></i> Riwayat Reschedule ({{ $rsRequests->whereIn('status', ['Disetujui', 'Ditolak', 'Kedaluwarsa'])->count() }})</summary>
                                 <div>
-                                    @foreach($booking->rescheduleRequests->whereIn('status', ['Disetujui', 'Ditolak']) as $req)
+                                    @foreach($rsRequests->whereIn('status', ['Disetujui', 'Ditolak', 'Kedaluwarsa']) as $req)
                                         <div class="adm-rs-hist-item">
                                             <strong>
                                                 {{ $req->requested_date?->format('d M Y') }} {{ substr((string) $req->requested_start_time, 0, 5) }}-{{ substr((string) $req->requested_end_time, 0, 5) }}
-                                                <span class="tag {{ $req->status === 'Disetujui' ? 'ok' : 'no' }}">{{ $req->status }}</span>
+                                                <span class="tag {{ match($req->status) { 'Disetujui' => 'ok', 'Kedaluwarsa' => 'expired', default => 'no' } }}">{{ $req->status === 'Kedaluwarsa' ? 'KEDALUWARSA' : $req->status }}</span>
                                             </strong>
                                             @if($req->note)Catatan user: {{ $req->note }}<br>@endif
                                             @if($req->admin_note)Balasan admin: {{ $req->admin_note }}@endif
