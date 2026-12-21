@@ -62,10 +62,10 @@
             </div>
 
             <div class="btn-col">
-                <a class="btn-ui btn-blue" href="{{ route('admin.courts.edit', $court) }}"><i class="fa-solid fa-pen"></i> Edit</a>
+                <a class="btn-action-soft btn-soft-slate" href="{{ route('admin.courts.edit', $court) }}"><i class="fa-solid fa-pen"></i> Edit</a>
                 <form method="POST" action="{{ route('admin.courts.delete', $court) }}" data-confirm="Hapus lapangan ini? Tindakan ini tidak dapat dibatalkan." data-confirm-title="Hapus Lapangan" data-confirm-variant="danger" data-confirm-button="Ya, Hapus">
                     @csrf @method('DELETE')
-                    <button class="btn-ui btn-red" type="submit"><i class="fa-solid fa-trash"></i> Hapus</button>
+                    <button class="btn-action-soft btn-soft-rose" type="submit"><i class="fa-solid fa-trash"></i> Hapus</button>
                 </form>
             </div>
         </div>

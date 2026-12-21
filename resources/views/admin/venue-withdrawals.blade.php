@@ -98,20 +98,20 @@
                                 <div class="wd-note-err" role="alert">Catatan alasan wajib diisi sebelum menolak penarikan.</div>
                                 <div class="wd-actions">
                                     @if($w->status==='Menunggu')
-                                        <button name="action" value="process" class="btn-ui" type="submit"
+                                        <button name="action" value="process" class="btn-action-soft btn-soft-slate" type="submit"
                                                 data-confirm="Proses permintaan penarikan dari {{ $w->venue?->name ?? 'venue' }} sebesar Rp {{ number_format($w->amount,0,',','.') }}?"
                                                 data-confirm-title="Proses Penarikan"
                                                 data-confirm-variant="neutral"
                                                 data-confirm-button="Ya, Proses"
                                                 data-confirm-icon="fa-solid fa-arrows-rotate"><i class="fa-solid fa-play"></i> Proses</button>
                                     @elseif($w->status==='Diproses')
-                                        <button name="action" value="paid" class="btn-ui btn-green" type="submit"
+                                        <button name="action" value="paid" class="btn-action-soft btn-soft-emerald" type="submit"
                                                 data-confirm="Pastikan dana sudah ditransfer ke {{ $w->bank_name }} {{ $w->account_number }} a.n. {{ $w->account_holder }}. Tandai dibayar?"
                                                 data-confirm-title="Tandai Sudah Dibayar"
                                                 data-confirm-variant="success"
                                                 data-confirm-button="Ya, Tandai Dibayar"><i class="fa-solid fa-check"></i> Tandai Dibayar</button>
                                     @endif
-                                    <button name="action" value="reject" class="btn-ui btn-red js-wd-reject" type="submit"
+                                    <button name="action" value="reject" class="btn-action-soft btn-soft-rose js-wd-reject" type="submit"
                                             data-confirm="Tolak penarikan ini? Dana akan dikembalikan ke saldo venue. Pastikan alasan sudah ditulis di catatan."
                                             data-confirm-title="Tolak Penarikan"
                                             data-confirm-variant="danger"

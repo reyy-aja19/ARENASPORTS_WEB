@@ -90,7 +90,7 @@
 
     <form method="POST" action="{{ route('admin.media-check.test') }}">
         @csrf
-        <button class="btn-ui btn-green" type="submit">
+        <button class="btn-action-soft btn-soft-emerald" type="submit">
             <i class="fa-solid fa-cloud-arrow-up"></i> Jalankan uji upload
         </button>
     </form>

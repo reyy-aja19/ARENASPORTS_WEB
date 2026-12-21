@@ -103,7 +103,7 @@
                     </select>
                 </div>
             </div>
-            <div class="reports-filter-actions"><a class="btn-ui btn-gray" href="{{ route('admin.reports') }}"><i class="fa-solid fa-rotate-left"></i> Reset</a><button class="btn-ui btn-green" type="submit"><i class="fa-solid fa-filter"></i> Terapkan Filter</button></div>
+            <div class="reports-filter-actions"><a class="btn-action-soft btn-soft-slate" href="{{ route('admin.reports') }}"><i class="fa-solid fa-rotate-left"></i> Reset</a><button class="btn-action-soft btn-soft-sky" type="submit"><i class="fa-solid fa-filter"></i> Terapkan Filter</button></div>
         </form>
     </section>
 

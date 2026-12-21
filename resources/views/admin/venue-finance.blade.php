@@ -406,8 +406,8 @@
                 @foreach($paymentMethods as $paymentMethod)<option value="{{ $paymentMethod }}" @selected($method===$paymentMethod)>{{ $paymentMethod }}</option>@endforeach
             </select>
         </label>
-        <button type="submit" class="btn-ui btn-green">Terapkan Filter</button>
-        <a href="{{ route('admin.venue-finance', isset($venues) && $venues->count() > 1 ? ['venue_id'=>$venue->id] : []) }}" class="btn-ui btn-gray">Reset</a>
+        <button type="submit" class="btn-action-soft btn-soft-sky">Terapkan Filter</button>
+        <a href="{{ route('admin.venue-finance', isset($venues) && $venues->count() > 1 ? ['venue_id'=>$venue->id] : []) }}" class="btn-action-soft btn-soft-slate">Reset</a>
     </form>
     <div style="padding:14px 16px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:12px;margin-bottom:16px">
         <div style="font-size:12px;color:#166534;font-weight:700">TOTAL PENDAPATAN SESUAI FILTER</div>

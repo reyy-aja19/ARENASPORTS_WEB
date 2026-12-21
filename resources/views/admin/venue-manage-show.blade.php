@@ -11,17 +11,17 @@
         </p>
     </div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;">
-        <a href="{{ route('admin.venues.manage.courts', $venue) }}" class="btn-ui btn-blue">
+        <a href="{{ route('admin.venues.manage.courts', $venue) }}" class="btn-action-soft btn-soft-slate">
             <i class="fa-solid fa-futbol"></i> Detail Lapangan
         </a>
         <form method="POST" action="{{ route('admin.venues.manage.delete', $venue) }}" data-confirm="Hapus venue ini secara permanen? Lapangan di dalamnya juga akan dihapus." data-confirm-title="Hapus Venue Permanen" data-confirm-variant="danger" data-confirm-button="Ya, Hapus Permanen">
             @csrf
             @method('DELETE')
-            <button class="btn-ui btn-red" type="submit">
+            <button class="btn-action-soft btn-soft-rose" type="submit">
                 <i class="fa-solid fa-trash"></i> Hapus Venue
             </button>
         </form>
-        <a href="{{ route('admin.venues.manage') }}" class="btn-ui btn-gray">
+        <a href="{{ route('admin.venues.manage') }}" class="btn-action-soft btn-soft-slate">
             <i class="fa-solid fa-arrow-left"></i> Kembali
         </a>
     </div>

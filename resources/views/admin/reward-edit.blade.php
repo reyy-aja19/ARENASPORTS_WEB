@@ -128,7 +128,7 @@
     </div>
 
     <div class="form-actions-right">
-        <a class="btn-ui btn-gray" href="{{ route('admin.rewards') }}">Batal</a>
+        <a class="btn-action-soft btn-soft-slate" href="{{ route('admin.rewards') }}">Batal</a>
         <button class="btn-ui btn-green" type="submit">Update Reward</button>
     </div>
 </form>

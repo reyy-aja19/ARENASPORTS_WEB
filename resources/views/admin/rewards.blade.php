@@ -148,9 +148,9 @@
             </div>
             <div class="reward-actions">
                 @if($manageable)
-                    <a class="btn-ui btn-blue" href="{{ route('admin.rewards.edit', $reward) }}">Edit</a>
-                    <form method="POST" action="{{ route('admin.rewards.toggle', $reward) }}">@csrf<button class="btn-ui btn-gray" type="submit">Toggle</button></form>
-                    <form method="POST" action="{{ route('admin.rewards.delete', $reward) }}" data-confirm="Hapus reward ini? Tindakan ini tidak dapat dibatalkan." data-confirm-title="Hapus Reward" data-confirm-variant="danger" data-confirm-button="Ya, Hapus">@csrf @method('DELETE')<button class="btn-ui btn-red" type="submit">Hapus</button></form>
+                    <a class="btn-action-soft btn-soft-slate" href="{{ route('admin.rewards.edit', $reward) }}">Edit</a>
+                    <form method="POST" action="{{ route('admin.rewards.toggle', $reward) }}">@csrf<button class="btn-action-soft btn-soft-slate" type="submit">Toggle</button></form>
+                    <form method="POST" action="{{ route('admin.rewards.delete', $reward) }}" data-confirm="Hapus reward ini? Tindakan ini tidak dapat dibatalkan." data-confirm-title="Hapus Reward" data-confirm-variant="danger" data-confirm-button="Ya, Hapus">@csrf @method('DELETE')<button class="btn-action-soft btn-soft-rose" type="submit">Hapus</button></form>
                 @else
                     <span class="muted" style="font-size:12px;">Reward milik admin lain</span>
                 @endif
@@ -216,11 +216,11 @@
                         <div style="display:flex;gap:6px;flex-wrap:wrap">
                             <form method="POST" action="{{ route('admin.redemptions.verify', $item) }}" data-confirm="Verifikasi penukaran reward ini?" data-confirm-title="Verifikasi Penukaran Reward" data-confirm-variant="success" data-confirm-button="Ya, Verifikasi">
                                 @csrf
-                                <button class="btn-ui btn-green" type="submit">Verifikasi</button>
+                                <button class="btn-action-soft btn-soft-emerald" type="submit">Verifikasi</button>
                             </form>
                             <form method="POST" action="{{ route('admin.redemptions.reject', $item) }}" data-confirm="Tolak penukaran reward ini?" data-confirm-title="Tolak Penukaran Reward" data-confirm-variant="danger" data-confirm-button="Ya, Tolak">
                                 @csrf
-                                <button class="btn-ui btn-red" type="submit">Tolak</button>
+                                <button class="btn-action-soft btn-soft-rose" type="submit">Tolak</button>
                             </form>
                         </div>
                     @elseif(($item->status ?? '') === 'Aktif' && ($item->reward?->is_voucher))

@@ -73,18 +73,18 @@
                 <form method="POST" action="{{ route('admin.reviews.reply', $review) }}" class="rm-reply-form">
                     @csrf
                     <input class="input-ui" name="reply_message" placeholder="Tulis balasan untuk ulasan ini..." required>
-                    <button class="btn-ui btn-green" type="submit"><i class="fa-solid fa-paper-plane"></i> Kirim Balasan</button>
+                    <button class="btn-action-soft btn-soft-emerald" type="submit"><i class="fa-solid fa-paper-plane"></i> Kirim Balasan</button>
                 </form>
 
                 <div class="rm-actions">
                     <form method="POST" action="{{ route('admin.reviews.toggle', $review) }}">
                         @csrf
-                        <button class="btn-ui btn-gray" type="submit"><i class="fa-solid {{ $review->is_visible ? 'fa-eye-slash' : 'fa-eye' }}"></i> {{ $review->is_visible ? 'Sembunyikan' : 'Tampilkan' }}</button>
+                        <button class="btn-action-soft btn-soft-slate" type="submit"><i class="fa-solid {{ $review->is_visible ? 'fa-eye-slash' : 'fa-eye' }}"></i> {{ $review->is_visible ? 'Sembunyikan' : 'Tampilkan' }}</button>
                     </form>
                     <form method="POST" action="{{ route('admin.reviews.delete', $review) }}" data-confirm="Hapus review ini? Tindakan ini tidak dapat dibatalkan." data-confirm-title="Hapus Review" data-confirm-variant="danger" data-confirm-button="Ya, Hapus">
                         @csrf
                         @method('DELETE')
-                        <button class="btn-ui btn-red" type="submit"><i class="fa-solid fa-trash"></i> Hapus Review</button>
+                        <button class="btn-action-soft btn-soft-rose" type="submit"><i class="fa-solid fa-trash"></i> Hapus Review</button>
                     </form>
                 </div>
             </article>

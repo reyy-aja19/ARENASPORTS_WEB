@@ -28,6 +28,27 @@
             transform: scale(1.3);
             transition: transform 0.3s ease;
         }
+
+        /* Soft-tinted SaaS action buttons (global admin) */
+        .btn-action-soft{
+            display:inline-flex;align-items:center;justify-content:center;gap:6px;
+            padding:6px 12px;font-size:12.5px;font-weight:600;border-radius:8px;
+            line-height:1.25;text-decoration:none;transition:all .15s ease;
+            cursor:pointer;white-space:nowrap;border:1px solid transparent;background:#fff;
+            box-shadow:none;
+        }
+        .btn-action-soft i{font-size:12px;line-height:1;}
+        .btn-action-soft:hover{text-decoration:none;}
+        .btn-soft-slate{background-color:#f8fafc;color:#334155;border-color:#cbd5e1;}
+        .btn-soft-slate:hover{background-color:#f1f5f9;border-color:#94a3b8;color:#0f172a;}
+        .btn-soft-emerald{background-color:#ecfdf5;color:#047857;border-color:#a7f3d0;}
+        .btn-soft-emerald:hover{background-color:#d1fae5;border-color:#6ee7b7;color:#065f46;}
+        .btn-soft-amber{background-color:#fffbeb;color:#b45309;border-color:#fde68a;}
+        .btn-soft-amber:hover{background-color:#fef3c7;border-color:#fcd34d;color:#92400e;}
+        .btn-soft-rose{background-color:#fff1f2;color:#be123c;border-color:#fecdd3;}
+        .btn-soft-rose:hover{background-color:#ffe4e6;border-color:#fda4af;color:#9f1239;}
+        .btn-soft-sky{background-color:#f0f9ff;color:#0369a1;border-color:#bae6fd;}
+        .btn-soft-sky:hover{background-color:#e0f2fe;border-color:#7dd3fc;color:#075985;}
     </style>
     @yield('head')
     <link rel="stylesheet" href="{{ asset('arena-reference.css') }}">

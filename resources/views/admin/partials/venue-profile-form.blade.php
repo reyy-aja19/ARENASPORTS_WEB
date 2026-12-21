@@ -1049,26 +1049,50 @@
         </div>
 
         @if($galleryPaths->count())
-            <div class="venue-form-group full-width">
-                <label>Foto Tersimpan</label>
-                <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:8px;">
+            <div class="venue-form-group full-width" id="venueGalleryManager">
+                <label style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+                    <span>Foto Tersimpan ({{ $galleryPaths->count() }} Foto)</span>
+                    <small style="font-weight:600;color:#6b7f75;">Pilih cover & tandai foto yang ingin dihapus</small>
+                </label>
+                <div class="venue-gallery-grid" style="margin-top:10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,270px));gap:16px;align-items:start;">
                     @foreach($galleryPaths as $path)
                         @php $isCover = $venue->photo === $path; @endphp
-                        <div style="position:relative;border:2px solid {{ $isCover ? '#12834e' : '#e2eee6' }};border-radius:14px;overflow:hidden;background:#f4fbf6;">
-                            @if($resolvedPhoto = $pathToUrl($path))
-                                <img src="{{ $resolvedPhoto }}" alt="Foto venue" style="width:100%;height:120px;object-fit:cover;display:block;" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">
-                                <div style="display:none;width:100%;height:120px;align-items:center;justify-content:center;background:#eef8f1;color:#62806e"><i class="fa-solid fa-image"></i> Foto tidak tersedia</div>
-                            @else
-                                <div style="width:100%;height:120px;display:flex;align-items:center;justify-content:center;background:#eef8f1;color:#62806e"><i class="fa-solid fa-image"></i> Foto tidak tersedia</div>
-                            @endif
-                            <label style="display:flex;align-items:center;gap:6px;padding:8px;font-size:11px;color:#29523a;font-weight:700;cursor:pointer;">
-                                <input type="radio" name="cover_photo" value="{{ $path }}" @checked($isCover)>
-                                {{ $isCover ? 'Cover aktif' : 'Jadikan cover' }}
-                            </label>
-                            <label style="display:flex;align-items:center;gap:6px;padding:0 8px 8px;font-size:11px;color:#b23b3b;font-weight:700;cursor:pointer;">
-                                <input type="checkbox" name="remove_gallery[]" value="{{ $path }}">
-                                Hapus foto
-                            </label>
+                        <div class="venue-gallery-card group {{ $isCover ? 'is-cover' : '' }}" data-gallery-card style="border-radius:16px;overflow:hidden;background:#fff;border:2px solid {{ $isCover ? '#10b981' : '#e5ebe7' }};box-shadow:0 4px 14px rgba(15,23,42,0.05);transition:all .2s ease;{{ $isCover ? 'box-shadow:0 0 0 3px rgba(16,185,129,0.12),0 8px 18px rgba(15,23,42,0.06);' : '' }}">
+                            <div style="position:relative;height:150px;width:100%;overflow:hidden;background:#eef4f1;">
+                                @if($resolvedPhoto = $pathToUrl($path))
+                                    <img src="{{ $resolvedPhoto }}" alt="Foto venue" style="width:100%;height:100%;object-fit:cover;display:block;" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">
+                                    <div style="display:none;width:100%;height:100%;align-items:center;justify-content:center;background:#eef4f1;color:#6b7f75;font-size:13px;gap:8px;"><i class="fa-solid fa-image"></i> Foto tidak tersedia</div>
+                                @else
+                                    <div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:#eef4f1;color:#6b7f75;font-size:13px;gap:8px;"><i class="fa-solid fa-image"></i> Foto tidak tersedia</div>
+                                @endif
+
+                                <div data-cover-badge style="position:absolute;top:10px;left:10px;{{ $isCover ? '' : 'display:none;' }}">
+                                    <span style="display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;background:rgba(255,255,255,0.96);color:#059669;font-size:11px;font-weight:800;box-shadow:0 4px 10px rgba(15,23,42,0.10);">
+                                        <i class="fa-solid fa-circle-check"></i> Cover Utama
+                                    </span>
+                                </div>
+
+                                <div data-delete-overlay style="display:none;position:absolute;inset:0;background:rgba(255,255,255,0.62);backdrop-filter:blur(1px);align-items:center;justify-content:center;">
+                                    <span style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:999px;background:#fff1f2;color:#e11d48;font-size:12px;font-weight:800;border:1px solid #fecdd3;box-shadow:0 6px 14px rgba(15,23,42,0.08);">
+                                        <i class="fa-solid fa-trash"></i> Akan Dihapus
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div style="padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:8px;background:#fff;">
+                                <input type="radio" name="cover_photo" value="{{ $path }}" @checked($isCover) class="sr-only" style="position:absolute;opacity:0;pointer-events:none;width:1px;height:1px;">
+                                <input type="checkbox" name="remove_gallery[]" value="{{ $path }}" class="sr-only" style="position:absolute;opacity:0;pointer-events:none;width:1px;height:1px;" data-remove-photo>
+
+                                <button type="button" data-set-cover class="venue-cover-btn" style="flex:1;min-width:0;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:5px 10px;border-radius:999px;font-size:12px;font-weight:800;cursor:pointer;transition:all .18s ease;{{ $isCover ? 'background:#059669;color:#fff;border:1px solid #059669;' : 'background:#fff;color:#475569;border:1px solid #cbd5e1;' }}">
+                                    <span data-cover-btn-icon>{{ $isCover ? '✓' : '☆' }}</span>
+                                    <span data-cover-btn-text>{{ $isCover ? 'Cover Aktif' : 'Jadikan Cover' }}</span>
+                                </button>
+
+                                <button type="button" data-toggle-delete style="display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:5px 10px;border-radius:10px;font-size:12px;font-weight:800;cursor:pointer;background:#fff1f2;color:#e11d48;border:1px solid #fecdd3;white-space:nowrap;transition:all .18s ease;">
+                                    <i class="fa-solid fa-trash-can" data-delete-icon></i>
+                                    <span data-delete-text>Hapus</span>
+                                </button>
+                            </div>
                         </div>
                     @endforeach
                 </div>
@@ -1082,25 +1106,57 @@
             </div>
         @endif
 
-        <div class="venue-form-group">
-            <label for="photo">Unggah Foto Utama Baru</label>
-            <input type="file" id="photo" name="photo" accept="image/jpeg,image/png,image/webp">
-            <span class="venue-form-help">Foto baru akan menjadi cover. Format JPG/PNG/WEBP maksimal 5 MB.</span>
-            @error('photo')
-                <span class="venue-field-error">{{ $message }}</span>
-            @enderror
-        </div>
+        <div class="venue-form-group full-width">
+            <div class="venue-upload-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px;align-items:stretch;margin-top:20px;">
+                <div style="display:flex;flex-direction:column;min-width:0;">
+                    <label for="photo" style="margin-bottom:8px;">Unggah Foto Utama Baru</label>
+                    <label for="photo" id="photoDropzone" style="flex:1;min-height:195px;padding:20px 16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;border:2px dashed #34d399;background:#ecfdf5;border-radius:12px;text-align:center;cursor:pointer;transition:all .2s ease;">
+                        <div style="width:52px;height:52px;border-radius:14px;background:#d1fae5;color:#059669;display:grid;place-items:center;font-size:20px;">
+                            <i class="fa-solid fa-cloud-arrow-up"></i>
+                        </div>
+                        <div>
+                            <div style="font-weight:800;color:#065f46;font-size:14px;">Seret & lepas foto utama di sini, atau klik untuk memilih</div>
+                            <div style="margin-top:4px;font-size:12px;color:#6b7280;">JPG, PNG, WEBP (Maksimal 5 MB)</div>
+                        </div>
+                        <span style="display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:8px;background-color:#059669;color:#ffffff;border:none;font-size:13px;font-weight:600;">
+                            <i class="fa-solid fa-file-image"></i> Pilih File
+                        </span>
+                        <div id="photoFileName" style="font-size:12px;color:#047857;font-weight:700;word-break:break-word;">Belum ada file dipilih</div>
+                        <img id="photoPreview" alt="Preview foto utama" style="display:none;max-height:120px;width:auto;max-width:100%;border-radius:10px;border:1px solid #d1fae5;object-fit:cover;">
+                    </label>
+                    <input type="file" id="photo" name="photo" accept="image/jpeg,image/png,image/webp" class="sr-only" style="position:absolute;opacity:0;width:1px;height:1px;pointer-events:none;">
+                    <span class="venue-form-help">Foto baru akan langsung menjadi cover utama. Format: JPG, PNG, WEBP (Maksimal 5 MB).</span>
+                    @error('photo')
+                        <span class="venue-field-error">{{ $message }}</span>
+                    @enderror
+                </div>
 
-        <div class="venue-form-group">
-            <label for="gallery_files">Unggah Foto Galeri Tambahan</label>
-            <input type="file" id="gallery_files" name="gallery_files[]" accept="image/jpeg,image/png,image/webp" multiple>
-            <span class="venue-form-help">Bisa pilih beberapa foto sekaligus (sudut venue, fasilitas, area parkir). Maksimal 20 foto.</span>
-            @error('gallery_files')
-                <span class="venue-field-error">{{ $message }}</span>
-            @enderror
-            @error('gallery_files.*')
-                <span class="venue-field-error">{{ $message }}</span>
-            @enderror
+                <div style="display:flex;flex-direction:column;min-width:0;">
+                    <label for="gallery_files" style="margin-bottom:8px;">Unggah Foto Galeri Tambahan</label>
+                    <label for="gallery_files" id="galleryDropzone" style="flex:1;min-height:195px;padding:20px 16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;border:2px dashed #34d399;background:#ecfdf5;border-radius:12px;text-align:center;cursor:pointer;transition:all .2s ease;">
+                        <div style="width:52px;height:52px;border-radius:14px;background:#d1fae5;color:#059669;display:grid;place-items:center;font-size:20px;">
+                            <i class="fa-solid fa-images"></i>
+                        </div>
+                        <div>
+                            <div style="font-weight:800;color:#065f46;font-size:14px;">Seret & lepas foto galeri di sini, atau klik untuk memilih</div>
+                            <div style="margin-top:4px;font-size:12px;color:#6b7280;">Pilih beberapa foto sekaligus (sudut venue, fasilitas, area parkir)</div>
+                        </div>
+                        <span style="display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:8px;background-color:#059669;color:#ffffff;border:none;font-size:13px;font-weight:600;">
+                            <i class="fa-solid fa-file-image"></i> Pilih File
+                        </span>
+                        <div id="galleryFileName" style="font-size:12px;color:#047857;font-weight:700;word-break:break-word;">Belum ada file dipilih</div>
+                        <div id="galleryPreviewList" style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;"></div>
+                    </label>
+                    <input type="file" id="gallery_files" name="gallery_files[]" accept="image/jpeg,image/png,image/webp" multiple class="sr-only" style="position:absolute;opacity:0;width:1px;height:1px;pointer-events:none;">
+                    <span class="venue-form-help">Bisa pilih beberapa foto sekaligus (sudut venue, fasilitas, area parkir). Maksimal 20 foto.</span>
+                    @error('gallery_files')
+                        <span class="venue-field-error">{{ $message }}</span>
+                    @enderror
+                    @error('gallery_files.*')
+                        <span class="venue-field-error">{{ $message }}</span>
+                    @enderror
+                </div>
+            </div>
         </div>
 
         <div class="venue-form-footer">
@@ -1149,7 +1205,7 @@
                 @csrf
                 @method('DELETE')
                 <input type="hidden" name="venue_id" value="{{ $venue->id }}">
-                <button type="submit" class="btn-ui btn-red">
+                <button type="submit" class="btn-action-soft btn-soft-rose">
                     <i class="fa-solid fa-trash"></i>
                     Hapus Venue Permanen
                 </button>
@@ -1158,7 +1214,7 @@
             <form method="POST" action="{{ route('admin.venue-profile.activate') }}" data-confirm="Aktifkan kembali venue ini? Venue akan kembali dapat menerima booking." data-confirm-title="Aktifkan Venue Kembali" data-confirm-variant="success" data-confirm-button="Ya, Aktifkan">
                 @csrf
                 <input type="hidden" name="venue_id" value="{{ $venue->id }}">
-                <button type="submit" class="btn-ui btn-green">
+                <button type="submit" class="btn-action-soft btn-soft-emerald">
                     <i class="fa-solid fa-rotate-left"></i>
                     Aktifkan Venue Kembali
                 </button>
@@ -1168,7 +1224,7 @@
                 @csrf
                 @method('DELETE')
                 <input type="hidden" name="venue_id" value="{{ $venue->id }}">
-                <button type="submit" class="btn-ui btn-amber">
+                <button type="submit" class="btn-action-soft btn-soft-rose">
                     <i class="fa-solid fa-ban"></i>
                     Nonaktifkan Venue
                 </button>
@@ -1546,3 +1602,193 @@ document.addEventListener('DOMContentLoaded', function () {
     </div>
 @endif
 @endsection
+<script>
+(function () {
+    function ready(fn) {
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fn);
+        else fn();
+    }
+
+    ready(function () {
+        function cards() {
+            return Array.from(document.querySelectorAll('[data-gallery-card]'));
+        }
+
+        function syncCoverCards() {
+            cards().forEach(function (card) {
+                var radio = card.querySelector('input[type="radio"][name="cover_photo"]');
+                var badge = card.querySelector('[data-cover-badge]');
+                var btn = card.querySelector('[data-set-cover]');
+                var icon = card.querySelector('[data-cover-btn-icon]');
+                var text = card.querySelector('[data-cover-btn-text]');
+                var active = !!(radio && radio.checked);
+
+                card.classList.toggle('is-cover', active);
+                card.style.border = active ? '2px solid #059669' : '1px solid #e2e8f0';
+                card.style.boxShadow = active ? '0 0 0 3px rgba(16,185,129,0.12),0 8px 18px rgba(15,23,42,0.06)' : '0 4px 14px rgba(15,23,42,0.05)';
+
+                if (badge) badge.style.display = active ? 'inline-flex' : 'none';
+                if (btn) {
+                    btn.style.backgroundColor = active ? '#059669' : '#ffffff';
+                    btn.style.color = active ? '#ffffff' : '#334155';
+                    btn.style.borderColor = active ? '#059669' : '#cbd5e1';
+                    btn.style.border = active ? '1px solid #059669' : '1px solid #cbd5e1';
+                }
+                if (icon) icon.textContent = active ? '✓' : '☆';
+                if (text) text.textContent = active ? 'Cover Aktif' : 'Jadikan Cover';
+            });
+        }
+
+        function syncDeleteState(card) {
+            var removeCb = card.querySelector('[data-remove-photo]');
+            var deleteBtn = card.querySelector('[data-toggle-delete]');
+            var deleteText = card.querySelector('[data-delete-text]');
+            var deleteIcon = card.querySelector('[data-delete-icon]');
+            var overlay = card.querySelector('[data-delete-overlay]');
+            var img = card.querySelector('img');
+            var radio = card.querySelector('input[type="radio"][name="cover_photo"]');
+            var marked = !!(removeCb && removeCb.checked);
+
+            if (overlay) overlay.style.display = marked ? 'flex' : 'none';
+            if (img) img.style.filter = marked ? 'grayscale(0.8) brightness(0.92)' : '';
+            if (deleteBtn) {
+                deleteBtn.style.background = marked ? '#e11d48' : '#fff1f2';
+                deleteBtn.style.color = marked ? '#fff' : '#e11d48';
+                deleteBtn.style.border = marked ? '1px solid #e11d48' : '1px solid #fecdd3';
+            }
+            if (deleteText) deleteText.textContent = marked ? 'Batal Hapus' : 'Hapus';
+            if (deleteIcon) deleteIcon.className = marked ? 'fa-solid fa-rotate-left' : 'fa-solid fa-trash-can';
+
+            if (marked && radio && radio.checked) {
+                radio.checked = false;
+                var next = cards().find(function (c) {
+                    var r = c.querySelector('input[type="radio"][name="cover_photo"]');
+                    var cb = c.querySelector('[data-remove-photo]');
+                    return r && !(cb && cb.checked);
+                });
+                if (next) {
+                    var nr = next.querySelector('input[type="radio"][name="cover_photo"]');
+                    if (nr) nr.checked = true;
+                }
+            }
+        }
+
+        // Event delegation (robust even if DOM changes)
+        document.addEventListener('click', function (e) {
+            var coverBtn = e.target.closest('[data-set-cover]');
+            if (coverBtn) {
+                e.preventDefault();
+                var card = coverBtn.closest('[data-gallery-card]');
+                if (!card) return;
+                var radio = card.querySelector('input[type="radio"][name="cover_photo"]');
+                var removeCb = card.querySelector('[data-remove-photo]');
+                if (!radio) return;
+                if (removeCb && removeCb.checked) {
+                    removeCb.checked = false;
+                    syncDeleteState(card);
+                }
+                cards().forEach(function (c) {
+                    var r = c.querySelector('input[type="radio"][name="cover_photo"]');
+                    if (r) r.checked = (c === card);
+                });
+                syncCoverCards();
+                return;
+            }
+
+            var deleteBtn = e.target.closest('[data-toggle-delete]');
+            if (deleteBtn) {
+                e.preventDefault();
+                var card2 = deleteBtn.closest('[data-gallery-card]');
+                if (!card2) return;
+                var cb = card2.querySelector('[data-remove-photo]');
+                if (!cb) return;
+                cb.checked = !cb.checked;
+                syncDeleteState(card2);
+                syncCoverCards();
+            }
+        });
+
+        // Initial sync
+        cards().forEach(function (card) { syncDeleteState(card); });
+        syncCoverCards();
+
+        // --- Dropzones ---
+        function bindDropzone(zoneId, inputId, nameId, previewId, multiple) {
+            var zone = document.getElementById(zoneId);
+            var input = document.getElementById(inputId);
+            var nameEl = document.getElementById(nameId);
+            if (!zone || !input) return;
+
+            function setFiles(files) {
+                if (!files || !files.length) return;
+                var dt = new DataTransfer();
+                Array.from(files).forEach(function (f) { dt.items.add(f); });
+                input.files = dt.files;
+                input.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+
+            function renderPreview() {
+                var files = Array.from(input.files || []);
+                if (nameEl) {
+                    if (!files.length) nameEl.textContent = 'Belum ada file dipilih';
+                    else if (files.length === 1) nameEl.textContent = files[0].name;
+                    else nameEl.textContent = files.length + ' file dipilih: ' + files.slice(0, 2).map(function(f){return f.name;}).join(', ') + (files.length > 2 ? '...' : '');
+                }
+                var singlePreview = document.getElementById('photoPreview');
+                if (!multiple && singlePreview) {
+                    if (files[0]) {
+                        singlePreview.src = URL.createObjectURL(files[0]);
+                        singlePreview.style.display = 'block';
+                    } else {
+                        singlePreview.removeAttribute('src');
+                        singlePreview.style.display = 'none';
+                    }
+                }
+                var list = document.getElementById('galleryPreviewList');
+                if (multiple && list) {
+                    list.innerHTML = '';
+                    files.slice(0, 6).forEach(function (f) {
+                        var img = document.createElement('img');
+                        img.src = URL.createObjectURL(f);
+                        img.style.width = '56px';
+                        img.style.height = '56px';
+                        img.style.objectFit = 'cover';
+                        img.style.borderRadius = '8px';
+                        img.style.border = '1px solid #d1fae5';
+                        list.appendChild(img);
+                    });
+                    if (files.length > 6) {
+                        var more = document.createElement('div');
+                        more.textContent = '+' + (files.length - 6);
+                        more.style.cssText = 'width:56px;height:56px;border-radius:8px;background:#ecfdf5;color:#047857;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;border:1px solid #d1fae5;';
+                        list.appendChild(more);
+                    }
+                }
+            }
+
+            input.addEventListener('change', renderPreview);
+            ['dragenter', 'dragover'].forEach(function (evt) {
+                zone.addEventListener(evt, function (e) {
+                    e.preventDefault();
+                    zone.style.borderColor = '#10b981';
+                    zone.style.background = '#ecfdf5';
+                });
+            });
+            ['dragleave', 'drop'].forEach(function (evt) {
+                zone.addEventListener(evt, function (e) {
+                    e.preventDefault();
+                    zone.style.borderColor = '#34d399';
+                    zone.style.background = '#ecfdf5';
+                });
+            });
+            zone.addEventListener('drop', function (e) {
+                var files = e.dataTransfer && e.dataTransfer.files;
+                if (files && files.length) setFiles(multiple ? files : [files[0]]);
+            });
+        }
+
+        bindDropzone('photoDropzone', 'photo', 'photoFileName', 'photoPreview', false);
+        bindDropzone('galleryDropzone', 'gallery_files', 'galleryFileName', 'galleryPreviewList', true);
+    });
+})();
+</script>

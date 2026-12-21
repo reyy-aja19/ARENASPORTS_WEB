@@ -11,10 +11,10 @@
         </p>
     </div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;">
-        <a href="{{ route('admin.venues.manage.show', $venue) }}" class="btn-ui btn-blue">
+        <a href="{{ route('admin.venues.manage.show', $venue) }}" class="btn-action-soft btn-soft-slate">
             <i class="fa-solid fa-store"></i> Detail Venue
         </a>
-        <a href="{{ route('admin.venues.manage') }}" class="btn-ui btn-gray">
+        <a href="{{ route('admin.venues.manage') }}" class="btn-action-soft btn-soft-slate">
             <i class="fa-solid fa-arrow-left"></i> Kembali
         </a>
     </div>
@@ -62,14 +62,14 @@
                         <td><span class="status-badge {{ $court->is_bookable ? 'status-active' : 'status-inactive' }}">{{ $court->operational_status ?: 'Beroperasi' }}</span></td>
                         <td>
                             <div class="btn-row wrap">
-                                <a class="btn-ui btn-blue" href="{{ route('admin.courts.edit', ['lapangan' => $court, 'venue_id' => $venue->id, 'return_to' => 'venue_manage_courts']) }}" style="padding:6px 12px;font-size:12px;">
+                                <a class="btn-action-soft btn-soft-slate" href="{{ route('admin.courts.edit', ['lapangan' => $court, 'venue_id' => $venue->id, 'return_to' => 'venue_manage_courts']) }}" style="padding:6px 12px;font-size:12px;">
                                     <i class="fa-solid fa-pen"></i> Edit
                                 </a>
                                 <form method="POST" action="{{ route('admin.courts.delete', $court) }}" data-confirm="Hapus lapangan ini? Tindakan ini tidak dapat dibatalkan." data-confirm-title="Hapus Lapangan" data-confirm-variant="danger" data-confirm-button="Ya, Hapus">
                                     @csrf
                                     @method('DELETE')
                                     <input type="hidden" name="return_to" value="venue_manage_courts">
-                                    <button class="btn-ui btn-red" type="submit" style="padding:6px 12px;font-size:12px;">
+                                    <button class="btn-action-soft btn-soft-rose" type="submit" style="padding:6px 12px;font-size:12px;">
                                         <i class="fa-solid fa-trash"></i> Hapus
                                     </button>
                                 </form>

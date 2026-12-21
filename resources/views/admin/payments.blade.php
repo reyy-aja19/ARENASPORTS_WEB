@@ -55,8 +55,8 @@
                 </select>
             </div>
             <div class="actions">
-                <button type="submit" class="btn-ui btn-green"><i class="fa-solid fa-filter"></i> Filter</button>
-                <a href="{{ route('admin.payments') }}" class="btn-ui btn-gray">Reset</a>
+                <button type="submit" class="btn-action-soft btn-soft-sky"><i class="fa-solid fa-filter"></i> Filter</button>
+                <a href="{{ route('admin.payments') }}" class="btn-action-soft btn-soft-slate">Reset</a>
             </div>
         </form>
 
@@ -148,26 +148,26 @@
                                 @if($isMidtrans && $isPendingMidtrans)
                                     <form method="POST" action="{{ route('admin.payments.sync', $payment) }}" data-confirm="Cek status pembayaran ini ke Midtrans sekarang?" data-confirm-title="Cek Status Midtrans" data-confirm-variant="neutral" data-confirm-button="Ya, Cek Status" data-confirm-icon="fa-solid fa-rotate">
                                         @csrf
-                                        <button type="submit" class="btn-ui btn-gray"><i class="fa-solid fa-rotate"></i> Cek Status</button>
+                                        <button type="submit" class="btn-action-soft btn-soft-slate"><i class="fa-solid fa-rotate"></i> Cek Status</button>
                                     </form>
                                 @elseif($isCashLike && $isPendingCash)
                                     <form method="POST" action="{{ route('admin.payments.verify', $payment) }}" data-confirm="Konfirmasi pembayaran tunai ini? Pastikan uang sudah diterima.{{ $isExtension ? ' Perpanjangan akan diaktifkan dan jam booking diperbarui.' : '' }}" data-confirm-title="Konfirmasi Pembayaran Tunai" data-confirm-variant="success" data-confirm-button="Ya, Konfirmasi">
                                         @csrf
-                                        <button type="submit" class="btn-ui btn-green"><i class="fa-solid fa-check"></i> Konfirmasi</button>
+                                        <button type="submit" class="btn-action-soft btn-soft-emerald"><i class="fa-solid fa-check"></i> Konfirmasi</button>
                                     </form>
                                     <form method="POST" action="{{ route('admin.payments.reject', $payment) }}" data-confirm="{{ $isExtension ? 'Tolak pengajuan perpanjangan booking ini? Jadwal booking tidak akan berubah.' : 'Tolak pembayaran tunai ini?' }}" data-confirm-title="Tolak Pembayaran" data-confirm-variant="danger" data-confirm-button="Ya, Tolak">
                                         @csrf
-                                        <button type="submit" class="btn-ui btn-red"><i class="fa-solid fa-xmark"></i> Tolak</button>
+                                        <button type="submit" class="btn-action-soft btn-soft-rose"><i class="fa-solid fa-xmark"></i> Tolak</button>
                                     </form>
                                 @elseif($isPaid)
-                                    <button type="button" class="btn-ui btn-blue js-payment-detail" data-detail="{{ json_encode($detailPayload, JSON_UNESCAPED_UNICODE) }}"><i class="fa-solid fa-circle-info"></i> Detail</button>
-                                    <a class="btn-ui btn-gray" href="{{ route('admin.payments.receipt', $payment) }}" target="_blank" rel="noopener"><i class="fa-solid fa-print"></i> Struk</a>
+                                    <button type="button" class="btn-action-soft btn-soft-slate js-payment-detail" data-detail="{{ json_encode($detailPayload, JSON_UNESCAPED_UNICODE) }}"><i class="fa-solid fa-circle-info"></i> Detail</button>
+                                    <a class="btn-action-soft btn-soft-slate" href="{{ route('admin.payments.receipt', $payment) }}" target="_blank" rel="noopener"><i class="fa-solid fa-print"></i> Struk</a>
                                 @else
-                                    <button type="button" class="btn-ui btn-gray js-payment-detail" data-detail="{{ json_encode($detailPayload, JSON_UNESCAPED_UNICODE) }}"><i class="fa-solid fa-circle-info"></i> Detail</button>
+                                    <button type="button" class="btn-action-soft btn-soft-slate js-payment-detail" data-detail="{{ json_encode($detailPayload, JSON_UNESCAPED_UNICODE) }}"><i class="fa-solid fa-circle-info"></i> Detail</button>
                                     @if($isMidtrans)
                                         <form method="POST" action="{{ route('admin.payments.sync', $payment) }}">
                                             @csrf
-                                            <button type="submit" class="btn-ui btn-gray"><i class="fa-solid fa-rotate"></i> Cek Status</button>
+                                            <button type="submit" class="btn-action-soft btn-soft-slate"><i class="fa-solid fa-rotate"></i> Cek Status</button>
                                         </form>
                                     @endif
                                 @endif

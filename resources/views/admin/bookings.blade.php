@@ -33,6 +33,24 @@
     .adm-rs-history summary::after{content:"\f078";font-family:"Font Awesome 6 Free";font-weight:900;margin-left:auto;font-size:9px;transition:transform .18s ease}
     .adm-rs-history[open] summary::after{transform:rotate(180deg)}
     .adm-rs-hist-item{padding:9px 11px;margin-top:6px;border-radius:10px;background:#fbfdfc;border:1px solid #e6efea;font-size:11px;color:#475569;line-height:1.55}
+
+    /* Soft-tinted action buttons (booking table) */
+    .btn-action-soft{
+        display:inline-flex;align-items:center;gap:6px;padding:6px 12px;
+        font-size:12.5px;font-weight:600;border-radius:8px;line-height:1.2;
+        text-decoration:none;transition:all .15s ease;cursor:pointer;
+        border:1px solid transparent;background:#fff;
+    }
+    .btn-action-soft i{font-size:12px;}
+    .btn-soft-slate{background-color:#f8fafc;color:#334155;border-color:#cbd5e1;}
+    .btn-soft-slate:hover{background-color:#f1f5f9;border-color:#94a3b8;color:#0f172a;}
+    .btn-soft-amber{background-color:#fffbeb;color:#b45309;border-color:#fde68a;}
+    .btn-soft-amber:hover{background-color:#fef3c7;border-color:#fcd34d;color:#92400e;}
+    .btn-soft-rose{background-color:#fff1f2;color:#be123c;border-color:#fecdd3;}
+    .btn-soft-rose:hover{background-color:#ffe4e6;border-color:#fda4af;color:#9f1239;}
+    .btn-soft-emerald{background-color:#ecfdf5;color:#047857;border-color:#a7f3d0;}
+    .btn-soft-emerald:hover{background-color:#d1fae5;border-color:#6ee7b7;color:#065f46;}
+    .btn-row.wrap{display:flex;flex-wrap:wrap;gap:6px;align-items:center;}
     .adm-rs-hist-item strong{display:block;font-size:11.5px;color:#334155}
     .adm-rs-hist-item .tag{display:inline-block;margin-left:6px;padding:2px 7px;border-radius:999px;font-size:9px;font-weight:800;text-transform:uppercase}
     .adm-rs-hist-item .tag.ok{background:#dcfce7;color:#166534}
@@ -165,7 +183,7 @@
     </div>
 
     <div style="display:flex;justify-content:flex-end;margin-top:16px;">
-        <button class="btn-ui btn-green" type="submit">
+        <button class="btn-action-soft btn-soft-emerald" type="submit">
             Tambah Booking
         </button>
     </div>
@@ -258,10 +276,10 @@
                             @if($bookingIsCash && $bookingPayment && !$bookingIsPaid && !in_array($bookingPaymentStatus, ['gagal', 'failed', 'deny', 'cancel', 'expire', 'expired'], true))
                                 <form method="POST" action="{{ route('admin.payments.verify', $bookingPayment) }}" data-confirm="Pastikan uang tunai sudah diterima. Lanjutkan konfirmasi pembayaran ini?" data-confirm-title="Konfirmasi Pembayaran Cash" data-confirm-variant="success" data-confirm-button="Ya, Konfirmasi">
                                     @csrf
-                                    <button class="btn-ui btn-green" type="submit"><i class="fa-solid fa-money-bill-wave"></i> Konfirmasi Cash</button>
+                                    <button class="btn-action-soft btn-soft-emerald" type="submit"><i class="fa-solid fa-money-bill-wave"></i> Konfirmasi Cash</button>
                                 </form>
                             @elseif($bookingPayment && $bookingIsPaid)
-                                <a class="btn-ui btn-blue" href="{{ route('admin.payments.receipt', $bookingPayment) }}" target="_blank" rel="noopener"><i class="fa-solid fa-receipt"></i> Cetak Struk</a>
+                                <a class="btn-action-soft btn-soft-slate" href="{{ route('admin.payments.receipt', $bookingPayment) }}" target="_blank" rel="noopener"><i class="fa-solid fa-receipt"></i> Cetak Struk</a>
                             @endif
 
                             {{-- HAPUS BOOKING --}}
@@ -272,7 +290,7 @@
                                 @csrf
                                 @method('DELETE')
 
-                                <button class="btn-ui btn-red" type="submit">
+                                <button class="btn-action-soft btn-soft-rose" type="submit">
                                     <i class="fa-solid fa-trash"></i> Hapus
                                 </button>
                             </form>
@@ -280,7 +298,7 @@
                             {{-- PERPANJANG BOOKING --}}
                             @if($booking->status === 'Lunas')
 
-                                <button class="btn-ui btn-amber"
+                                <button class="btn-action-soft btn-soft-amber"
                                         type="button"
                                         onclick="toggleExtension('extension-{{ $booking->id }}')">
                                     <i class="fa-regular fa-clock"></i> Perpanjang
@@ -320,13 +338,13 @@
                                     @endif
                                     <form method="POST" action="{{ route('admin.booking-reschedules.approve', $pendingReschedule) }}" data-confirm="Setujui reschedule dan pindahkan jadwal booking ke jadwal baru yang diajukan?" data-confirm-title="Setujui Reschedule" data-confirm-variant="success" data-confirm-button="Ya, Setujui">
                                         @csrf
-                                        <button class="btn-ui btn-green" type="submit" style="width:100%;justify-content:center"><i class="fa-solid fa-check" style="margin-right:5px"></i> Setujui Reschedule</button>
+                                        <button class="btn-action-soft btn-soft-emerald" type="submit" style="width:100%;justify-content:center"><i class="fa-solid fa-check" style="margin-right:5px"></i> Setujui Reschedule</button>
                                     </form>
                                     <form method="POST" action="{{ route('admin.booking-reschedules.reject', $pendingReschedule) }}" class="adm-rs-reject" data-confirm="Tolak pengajuan reschedule ini? Jadwal booking akan tetap pada jadwal semula." data-confirm-title="Tolak Reschedule" data-confirm-variant="danger" data-confirm-button="Ya, Tolak">
                                         @csrf
                                         <textarea name="admin_note" maxlength="1000" placeholder="Alasan penolakan (opsional)">Slot baru tidak tersedia atau tidak dapat disetujui.</textarea>
                                         <div class="adm-rs-actions">
-                                            <button class="btn-ui btn-red" type="submit"><i class="fa-solid fa-xmark" style="margin-right:5px"></i> Tolak</button>
+                                            <button class="btn-action-soft btn-soft-rose" type="submit"><i class="fa-solid fa-xmark" style="margin-right:5px"></i> Tolak</button>
                                         </div>
                                     </form>
                                 </div>
@@ -438,13 +456,13 @@
                                     <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:15px;">
 
                                         <button type="button"
-                                                class="btn-ui btn-gray"
+                                                class="btn-action-soft btn-soft-slate"
                                                 onclick="toggleExtension('extension-{{ $booking->id }}')">
                                             Batal
                                         </button>
 
                                         <button type="submit"
-                                                class="btn-ui btn-green"
+                                                class="btn-action-soft btn-soft-emerald"
                                                 id="admin-extension-submit-{{ $booking->id }}">
                                             Proses Perpanjangan
                                         </button>

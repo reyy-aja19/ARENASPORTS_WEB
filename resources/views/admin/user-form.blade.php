@@ -66,7 +66,7 @@
     </div>
 
     <div class="form-actions-right">
-        <a class="btn-ui btn-gray" href="{{ route('admin.users') }}">Batal</a>
+        <a class="btn-action-soft btn-soft-slate" href="{{ route('admin.users') }}">Batal</a>
         <button class="btn-ui btn-green" type="submit">{{ $mode === 'create' ? 'Tambah User' : 'Update User' }}</button>
     </div>
 </form>
