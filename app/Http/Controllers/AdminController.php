@@ -1313,23 +1313,40 @@ class AdminController extends Controller
                 'status' => $isPaid ? 'Lunas' : 'Menunggu',
             ]);
 
-            foreach ($quote['items'] ?? [] as $item) {
+            $quoteItems = is_array($quote['items'] ?? null) ? array_values($quote['items']) : [];
+            $createdSlots = 0;
+
+            foreach ($quoteItems as $index => $item) {
+                $startTime = $item['start_time'] ?? $item['start'] ?? ($slotItems[$index]['start_time'] ?? null);
+                $endTime = $item['end_time'] ?? $item['end'] ?? ($slotItems[$index]['end_time'] ?? null);
+
+                if (!$startTime || !$endTime) {
+                    continue;
+                }
+
                 \App\Models\BookingSlot::create([
                     'booking_id' => $booking->id,
                     'slot_date'  => $data['booking_date'],
-                    'start_time' => $item['start_time'],
-                    'end_time'   => $item['end_time'],
+                    'start_time' => substr((string) $startTime, 0, 5),
+                    'end_time'   => substr((string) $endTime, 0, 5),
                     'price'      => (int) ($item['price'] ?? 0),
                 ]);
+                $createdSlots++;
             }
-            if (empty($quote['items'])) {
-                foreach ($slotItems as $slot) {
+
+            // Fallback aman: jika item quote kosong/tidak valid, pecah dari slotItems request.
+            if ($createdSlots === 0) {
+                $fallbackCount = max(1, count($slotItems));
+                $basePrice = (int) floor($totalPrice / $fallbackCount);
+                $remainder = $totalPrice - ($basePrice * $fallbackCount);
+
+                foreach ($slotItems as $i => $slot) {
                     \App\Models\BookingSlot::create([
                         'booking_id' => $booking->id,
                         'slot_date'  => $data['booking_date'],
-                        'start_time' => $slot['start_time'],
-                        'end_time'   => $slot['end_time'],
-                        'price'      => (int) floor($totalPrice / max(1, count($slotItems))),
+                        'start_time' => substr((string) $slot['start_time'], 0, 5),
+                        'end_time'   => substr((string) $slot['end_time'], 0, 5),
+                        'price'      => $basePrice + ($i === count($slotItems) - 1 ? $remainder : 0),
                     ]);
                 }
             }
