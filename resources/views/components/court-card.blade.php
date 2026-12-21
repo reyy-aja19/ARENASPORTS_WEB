@@ -57,19 +57,19 @@
     .court-card-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:20px}
     .court-card{display:flex;flex-direction:column;min-width:0;overflow:hidden;background:#fff;border:1px solid #e3ece6;border-radius:16px;box-shadow:0 4px 16px rgba(20,50,35,.07);transition:transform .22s ease,box-shadow .22s ease}
     .court-card:hover{transform:translateY(-3px);box-shadow:0 9px 24px rgba(20,50,35,.10)}
-    .court-card__media{position:relative;height:185px;overflow:hidden;background:linear-gradient(135deg,#eaf6ee,#cfe6d7)}
-    .court-card__media .u-gallery-track{position:absolute;inset:0}
-    .court-card__media .u-gallery-slide{display:none;width:100%;height:100%;object-fit:cover;position:absolute;inset:0;transition:transform .35s ease}
+    .court-card__media{position:relative;width:100%;height:185px;overflow:hidden;background:linear-gradient(135deg,#eaf6ee,#cfe6d7)}
+    .court-card__media .u-gallery-track{position:absolute;inset:0;width:100%;height:100%;overflow:hidden}
+    .court-card__media .u-gallery-slide{display:none;width:100%;min-width:100%;height:100%;object-fit:cover;position:absolute;inset:0;transition:transform .35s ease}
     .court-card__media .u-gallery-slide.active{display:block}
     .court-card:hover .court-card__media .u-gallery-slide.active{transform:scale(1.03)}
-    .court-card__media .u-gallery-arrow{position:absolute;top:50%;transform:translateY(-50%);z-index:2;width:32px;height:32px;border:1px solid rgba(20,50,35,.08);border-radius:50%;background:rgba(255,255,255,.92);color:#166534;box-shadow:0 2px 8px rgba(20,50,35,.10);cursor:pointer;display:grid;place-items:center;font-size:12px;transition:background .18s ease,color .18s ease,box-shadow .18s ease,transform .18s ease}
+     .court-card__media .u-gallery-arrow{position:absolute;top:50%;transform:translateY(-50%);z-index:20;width:32px;height:32px;border:1px solid rgba(20,50,35,.08);border-radius:50%;background:rgba(255,255,255,.92);color:#166534;box-shadow:0 2px 8px rgba(20,50,35,.10);cursor:pointer;display:grid;place-items:center;font-size:12px;transition:background .18s ease,color .18s ease,box-shadow .18s ease,transform .18s ease}
     .court-card__media .u-gallery-arrow:hover{background:#fff;color:#0f7a45;box-shadow:0 4px 12px rgba(20,50,35,.14)}
     .court-card__media .u-gallery-arrow.prev{left:10px}
     .court-card__media .u-gallery-arrow.next{right:10px}
-    .court-card__media .u-gallery-count{position:absolute;right:10px;bottom:10px;z-index:2;padding:5px 9px;border-radius:20px;background:rgba(255,255,255,.92);border:1px solid rgba(20,50,35,.08);color:#14532d;font-size:11px;font-weight:800;box-shadow:0 2px 8px rgba(20,50,35,.08)}
+     .court-card__media .u-gallery-count{position:absolute;right:10px;bottom:10px;z-index:20;padding:5px 9px;border-radius:20px;background:rgba(255,255,255,.92);border:1px solid rgba(20,50,35,.08);color:#14532d;font-size:11px;font-weight:800;box-shadow:0 2px 8px rgba(20,50,35,.08)}
     .court-card__empty{display:grid;place-items:center;width:100%;height:100%;color:#5f9578;text-align:center;font-size:12px;font-weight:700}
     .court-card__empty i{display:block;margin-bottom:8px;font-size:32px}
-    .court-card__status{position:absolute;top:12px;left:12px;z-index:2;display:inline-flex;align-items:center;gap:6px;padding:7px 11px;border-radius:9px;font-size:10px;font-weight:800;letter-spacing:.01em;box-shadow:0 2px 8px rgba(20,50,35,.07)}
+    .court-card__status{position:absolute;top:12px;left:12px;z-index:20;display:inline-flex;align-items:center;gap:6px;padding:7px 11px;border-radius:9px;font-size:10px;font-weight:800;letter-spacing:.01em;box-shadow:0 2px 8px rgba(20,50,35,.07)}
     .court-card__status.available{background:rgba(233,255,240,.96);color:#15803d}
     .court-card__status.unavailable{background:rgba(255,241,242,.97);color:#be123c}
     .court-card__status.warning{background:rgba(255,244,219,.97);color:#9a5b07}
@@ -233,3 +233,60 @@
         </div>
     </div>
 </article>
+
+@once
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    function initUserGallerySliders(root) {
+        (root || document).querySelectorAll('[data-user-slider]').forEach(function (slider) {
+            if (slider.dataset.sliderInit === '1') return;
+            slider.dataset.sliderInit = '1';
+
+            var slides = Array.prototype.slice.call(slider.querySelectorAll('.u-gallery-slide'));
+            var prev = slider.querySelector('[data-user-prev]');
+            var next = slider.querySelector('[data-user-next]');
+            var current = slider.querySelector('[data-user-current]');
+            if (slides.length === 0) return;
+
+            var index = slides.findIndex(function (s) { return s.classList.contains('active'); });
+            if (index < 0) index = 0;
+
+            function render() {
+                slides.forEach(function (slide, i) {
+                    var active = i === index;
+                    slide.classList.toggle('active', active);
+                    slide.style.display = active ? 'block' : 'none';
+                });
+                if (current) current.textContent = String(index + 1);
+            }
+
+            function go(step, e) {
+                if (e) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                }
+                if (slides.length <= 1) return;
+                index = (index + step + slides.length) % slides.length;
+                render();
+            }
+
+            if (prev) prev.addEventListener('click', function (e) { go(-1, e); });
+            if (next) next.addEventListener('click', function (e) { go(1, e); });
+
+            // Cegah klik kontrol memicu link kartu.
+            slider.addEventListener('click', function (e) {
+                if (e.target.closest('[data-user-prev], [data-user-next]')) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                }
+            });
+
+            render();
+        });
+    }
+
+    initUserGallerySliders(document);
+    document.addEventListener('turbo:load', function () { initUserGallerySliders(document); });
+});
+</script>
+@endonce
