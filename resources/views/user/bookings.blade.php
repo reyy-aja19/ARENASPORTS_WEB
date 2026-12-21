@@ -635,7 +635,6 @@
                                             <div class="rs-field">
                                                 <label for="rs-end-{{ $booking->id }}">Jam Selesai</label>
                                                 <input class="input-ui js-rs-end {{ ($isThisRescheduleTarget && $errors->has('requested_end_time')) ? 'is-invalid' : '' }}" id="rs-end-{{ $booking->id }}" type="time" name="requested_end_time" value="{{ $isThisRescheduleTarget ? old('requested_end_time', substr((string) $booking->end_time, 0, 5)) : substr((string) $booking->end_time, 0, 5) }}" required readonly tabindex="-1" style="background:#f8fafc;color:#64748b;cursor:not-allowed;">
-                                                <small style="display:block;margin-top:6px;font-size:11px;color:#94a3b8;">Otomatis {{ max(1, (int) $booking->hours) }} jam</small>
                                             </div>
                                             <div class="rs-field">
                                                 <label for="rs-note-{{ $booking->id }}">Catatan (Opsional)</label>
@@ -1155,67 +1154,129 @@ document.addEventListener('DOMContentLoaded', function () {
             if (!Number.isFinite(h) || !Number.isFinite(m)) return null;
             return (h * 60) + m;
         };
+        const pad2 = function (n) { return String(n).padStart(2, '0'); };
         const showWarning = function (message) {
             if (!warning) return;
+            const textEl = warning.querySelector('span');
             if (!message) {
                 warning.hidden = true;
-                warning.querySelector('span').textContent = '';
+                warning.style.display = 'none';
+                if (textEl) textEl.textContent = '';
                 return;
             }
-            warning.querySelector('span').textContent = message;
+            if (textEl) textEl.textContent = message;
             warning.hidden = false;
+            warning.style.display = 'flex';
+        };
+        const normalizeClose = function (openMin, closeMin) {
+            if (openMin === null || closeMin === null) return closeMin;
+            // 00:00 = akhir hari (24:00)
+            if (closeMin === 0) return 24 * 60;
+            // Tutup lintas hari (mis. buka 08:00 tutup 01:00)
+            if (closeMin <= openMin) return closeMin + 24 * 60;
+            return closeMin;
         };
         const validateOperationalHours = function () {
-            if (!warning) return;
-            const open = toMinutes(form.dataset.open);
-            const close = toMinutes(form.dataset.close);
-            if (open === null || close === null || close <= open) return;
+            if (!warning) return true;
+            const openMin = toMinutes(form.dataset.open);
+            const closeRaw = toMinutes(form.dataset.close);
+            const closeMin = normalizeClose(openMin, closeRaw);
 
-            const hoursText = form.dataset.open + ' s.d. ' + form.dataset.close + ' WIB';
             const start = toMinutes(startInput.value);
             const endRaw = toMinutes(endInput.value);
             if (start === null || endRaw === null) {
                 showWarning('');
-                return;
+                return true;
             }
-            const end = endRaw <= start ? endRaw + 24 * 60 : endRaw;
+
+            // Hitung end sebagai menit absolut dari start + durasi (sumber kebenaran = start + hours)
+            const expectedEnd = start + (hours * 60);
+            const endDisplayMin = ((expectedEnd % (24 * 60)) + (24 * 60)) % (24 * 60);
+            const expectedEndLabel = pad2(Math.floor(endDisplayMin / 60)) + ':' + pad2(endDisplayMin % 60);
+
+            // Jika jam tutup venue tidak tersedia, tetap pastikan durasi tidak ngawur.
+            if (openMin === null || closeMin === null) {
+                if (endInput.value !== expectedEndLabel) {
+                    showWarning('Jam selesai tidak sesuai dengan durasi booking (' + hours + ' jam).');
+                    return false;
+                }
+                showWarning('');
+                return true;
+            }
+
+            const hoursText = (form.dataset.open || '-') + ' - ' + (form.dataset.close || '-') + ' WIB';
+            const maxStart = closeMin - (hours * 60);
 
             if (dateInput && dateInput.value) {
-                const today = new Date();
-                const todayStr = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, '0'), String(today.getDate()).padStart(2, '0')].join('-');
-                if (dateInput.value === todayStr && today.getHours() * 60 + today.getMinutes() >= close) {
-                    showWarning('Reschedule tidak dapat dilakukan karena sudah melewati jam operasional venue (' + hoursText + '). Silakan pilih tanggal lain.');
-                    return;
+                const now = new Date();
+                const todayStr = [now.getFullYear(), pad2(now.getMonth() + 1), pad2(now.getDate())].join('-');
+                if (dateInput.value === todayStr) {
+                    const nowMin = now.getHours() * 60 + now.getMinutes();
+                    // Jika hari ini dan sudah melewati waktu terakhir yang memungkinkan mulai
+                    if (nowMin >= Math.min(closeMin, 24 * 60)) {
+                        showWarning('Reschedule tidak dapat dilakukan karena sudah melewati jam operasional venue (' + hoursText + '). Silakan pilih tanggal lain.');
+                        return false;
+                    }
                 }
             }
-            if (start < open) {
-                showWarning('Jadwal yang kamu pilih berada di luar jam operasional venue. Jam mulai (' + startInput.value + ' WIB) lebih awal dari jam buka. Silakan pilih jadwal antara pukul ' + hoursText + '.');
-                return;
+
+            if (start < openMin) {
+                showWarning('Jam mulai (' + startInput.value + ' WIB) lebih awal dari jam buka venue. Pilih jam mulai dalam rentang ' + hoursText + '.');
+                return false;
             }
-            if (end > close) {
-                showWarning('Jadwal booking tidak sesuai dengan jam operasional venue. Waktu selesai booking (' + endInput.value + ' WIB) melewati batas operasional. Silakan pilih jam lain dalam rentang ' + hoursText + '.');
-                return;
+
+            if (start > maxStart) {
+                const maxStartLabel = pad2(Math.floor(((maxStart % (24 * 60)) + (24 * 60)) % (24 * 60) / 60)) + ':' + pad2(((maxStart % (24 * 60)) + (24 * 60)) % 60);
+                showWarning('Jam mulai terlalu mepet. Untuk durasi ' + hours + ' jam, jam mulai maksimal adalah ' + maxStartLabel + ' WIB agar tidak melewati jam tutup venue (' + hoursText + ').');
+                return false;
             }
+
+            // Pastikan input end sesuai durasi (anti manipulasi)
+            if (endInput.value !== expectedEndLabel) {
+                endInput.value = expectedEndLabel;
+            }
+
             showWarning('');
+            return true;
         };
 
         const syncEndTime = function () {
             const start = toMinutes(startInput.value);
             if (start === null) return;
-            const totalMin = start + hours * 60;
-            if (totalMin > 24 * 60) return;
-            const eh = String(Math.floor(totalMin / 60) % 24).padStart(2, '0');
-            const em = String(totalMin % 60).padStart(2, '0');
+            const totalMin = start + (hours * 60);
+            const endMin = ((totalMin % (24 * 60)) + (24 * 60)) % (24 * 60); // 24-jam, termasuk lewat tengah malam
+            const eh = pad2(Math.floor(endMin / 60));
+            const em = pad2(endMin % 60);
             endInput.value = eh + ':' + em;
         };
+
+        // Pastikan end time terkunci (readonly sudah ada, ini pengaman ekstra)
+        endInput.readOnly = true;
+        endInput.setAttribute('tabindex', '-1');
 
         startInput.addEventListener('change', function () {
             syncEndTime();
             validateOperationalHours();
         });
-        endInput.addEventListener('change', validateOperationalHours);
+        startInput.addEventListener('input', function () {
+            syncEndTime();
+            validateOperationalHours();
+        });
         if (dateInput) dateInput.addEventListener('change', validateOperationalHours);
+
+        // Inisialisasi awal
+        syncEndTime();
         validateOperationalHours();
+
+        // Cegah submit jika melewati jam operasional
+        form.addEventListener('submit', function (e) {
+            syncEndTime();
+            const ok = validateOperationalHours();
+            if (!ok) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+        });
     });
 });
 </script>
