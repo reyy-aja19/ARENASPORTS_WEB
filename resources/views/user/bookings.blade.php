@@ -113,7 +113,9 @@
     .rs-current strong{color:#143b2a;font-size:12.5px}
     .rs-current i{color:#15803d}
     .rs-current .rs-tag{padding:3px 9px;border-radius:999px;background:#e6f5ec;color:#166534;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.04em}
-    .rs-grid{display:grid;grid-template-columns:1.1fr .8fr .8fr 1.3fr;gap:12px}
+    .rs-grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr) minmax(0,2fr) minmax(0,5fr);gap:16px;align-items:start}
+.rs-field label{display:block;min-height:18px}
+.rs-field .input-ui[readonly]{background:#f8fafc !important;color:#64748b;cursor:not-allowed;border-color:#dbe3ea}
     .rs-field label{display:block;font-size:11px;font-weight:800;color:#3d5548;margin-bottom:6px;text-transform:uppercase;letter-spacing:.04em}
     .rs-field .input-ui{width:100%;min-height:42px;padding:9px 11px;border:1px solid #d5e2da;border-radius:10px;background:#fff;font-size:13px;color:#20352a;outline:none;transition:border-color .15s ease,box-shadow .15s ease}
     .rs-field .input-ui:focus{border-color:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.14)}
@@ -587,22 +589,26 @@
                             $isThisRescheduleTarget = (int) session('reschedule_booking_id') === (int) $booking->id;
                         @endphp
                         <section class="reschedule-panel no-print" id="reschedule-panel-{{ $booking->id }}">
-                            <div class="rs-head">
-                                <span class="rs-head-icon"><i class="fa-solid fa-calendar-rotate"></i></span>
-                                <div>
-                                    <h4>Reschedule Booking</h4>
-                                    <p>Pindah jadwal dengan durasi yang sama. Pengajuan dikonfirmasi admin venue.</p>
+                            <div class="rs-head" style="align-items:flex-start;">
+                                <span class="rs-head-icon" style="display:inline-flex;align-items:center;justify-content:center;color:#fff;">
+                                    <i class="fa-regular fa-calendar-days" style="color:#fff;font-size:18px;line-height:1;"></i>
+                                </span>
+                                <div style="flex:1;min-width:0;">
+                                    <h4 style="margin:0;">Reschedule Booking</h4>
+                                    <p style="margin:4px 0 0;">Pindah jadwal dengan durasi yang sama. Pengajuan dikonfirmasi admin venue.</p>
                                 </div>
-                                <span class="rs-chip">Tanpa biaya</span>
+                                <span class="rs-chip" style="align-self:flex-start;white-space:nowrap;">Tanpa biaya</span>
                             </div>
                             <div class="rs-body">
-                                <div class="rs-current">
-                                    <i class="fa-regular fa-calendar-check"></i>
-                                    <span>Jadwal saat ini:</span>
-                                    <strong>{{ $booking->booking_date?->translatedFormat('d M Y') }}, {{ substr((string) $booking->start_time, 0, 5) }}-{{ substr((string) $booking->end_time, 0, 5) }}</strong>
-                                    <span class="rs-tag">{{ max(1, (int) $booking->hours) }} jam</span>
+                                <div class="rs-current" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;">
+                                    <i class="fa-regular fa-calendar-check" style="color:#15803d;"></i>
+                                    <span style="color:#64748b;font-weight:600;">Jadwal saat ini:</span>
+                                    <strong style="color:#123d2c;">{{ $booking->booking_date?->translatedFormat('d M Y') }}, {{ substr((string) $booking->start_time, 0, 5) }}-{{ substr((string) $booking->end_time, 0, 5) }}</strong>
+                                    <span class="rs-tag" style="display:inline-flex;align-items:center;padding:4px 10px;border-radius:999px;font-weight:800;">{{ max(1, (int) $booking->hours) }} jam</span>
                                     @if($booking->lapangan?->venue)
-                                        <span class="rs-tag" style="background:#eef4ff;color:#1d4ed8">Operasional Venue: {{ $booking->lapangan->venue->operating_hours_text }} ({{ $booking->lapangan->venue->operating_days_text }})</span>
+                                        <span class="rs-tag" style="display:inline-flex;align-items:center;padding:4px 10px;border-radius:999px;background:#eef4ff;color:#1d4ed8;font-weight:700;">
+                                            Operasional Venue: {{ $booking->lapangan->venue->operating_hours_text }} ({{ $booking->lapangan->venue->operating_days_text }})
+                                        </span>
                                     @endif
                                 </div>
 
@@ -627,8 +633,9 @@
                                                 <input class="input-ui js-rs-start {{ ($isThisRescheduleTarget && $errors->has('requested_start_time')) ? 'is-invalid' : '' }}" id="rs-start-{{ $booking->id }}" type="time" name="requested_start_time" value="{{ $isThisRescheduleTarget ? old('requested_start_time', substr((string) $booking->start_time, 0, 5)) : substr((string) $booking->start_time, 0, 5) }}" required>
                                             </div>
                                             <div class="rs-field">
-                                                <label for="rs-end-{{ $booking->id }}">Jam Selesai (Otomatis {{ max(1, (int) $booking->hours) }} jam)</label>
-                                                <input class="input-ui js-rs-end {{ ($isThisRescheduleTarget && $errors->has('requested_end_time')) ? 'is-invalid' : '' }}" id="rs-end-{{ $booking->id }}" type="time" name="requested_end_time" value="{{ $isThisRescheduleTarget ? old('requested_end_time', substr((string) $booking->end_time, 0, 5)) : substr((string) $booking->end_time, 0, 5) }}" required>
+                                                <label for="rs-end-{{ $booking->id }}">Jam Selesai</label>
+                                                <input class="input-ui js-rs-end {{ ($isThisRescheduleTarget && $errors->has('requested_end_time')) ? 'is-invalid' : '' }}" id="rs-end-{{ $booking->id }}" type="time" name="requested_end_time" value="{{ $isThisRescheduleTarget ? old('requested_end_time', substr((string) $booking->end_time, 0, 5)) : substr((string) $booking->end_time, 0, 5) }}" required readonly tabindex="-1" style="background:#f8fafc;color:#64748b;cursor:not-allowed;">
+                                                <small style="display:block;margin-top:6px;font-size:11px;color:#94a3b8;">Otomatis {{ max(1, (int) $booking->hours) }} jam</small>
                                             </div>
                                             <div class="rs-field">
                                                 <label for="rs-note-{{ $booking->id }}">Catatan (Opsional)</label>
@@ -639,14 +646,14 @@
                                             <i class="fa-solid fa-triangle-exclamation"></i>
                                             <span></span>
                                         </div>
-                                        <div class="rs-actions">
+                                        <div class="rs-actions" style="margin-top:14px;">
                                             <button class="rs-submit" type="submit">
                                                 <i class="fa-solid fa-paper-plane"></i>
                                                 Ajukan Reschedule
                                             </button>
                                         </div>
                                         @if($isThisRescheduleTarget && (session('error') || $errors->any()))
-                                            <div class="rs-alert error" role="alert">
+                                            <div class="rs-alert error" role="alert" style="margin-top:12px;">
                                                 <span class="rs-alert-icon"><i class="fa-solid fa-triangle-exclamation"></i></span>
                                                 <div>
                                                     <strong>Pengajuan Reschedule Belum Berhasil</strong>
@@ -660,13 +667,6 @@
                                                 </div>
                                             </div>
                                         @endif
-                                        <div class="rs-info">
-                                            <i class="fa-solid fa-circle-info"></i>
-                                            <span>
-                        Ketentuan reschedule: ajukan <b>sebelum jadwal bermain dimulai</b>, durasi harus sama dengan booking awal (<b>{{ max(1, (int) $booking->hours) }} jam</b>), dan slot baru dicek ketersediaannya lebih dulu.
-                        Tidak ada penambahan/pengembalian uang saat reschedule. Jadwal lama tetap berlaku sampai admin venue menyetujui pengajuan.
-                    </span>
-                                        </div>
                                     </form>
                                 @endif
                                 @if($isThisRescheduleTarget && session('success'))

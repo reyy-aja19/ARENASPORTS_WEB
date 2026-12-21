@@ -3290,15 +3290,25 @@ class AdminController extends Controller
         ]);
 
         $previousEnd = substr((string) $booking->end_time, 0, 5);
-        $endTimestamp = strtotime($previousEnd) + ((int) $data['hours'] * 3600);
-        $newEnd = date('H:i', $endTimestamp);
-
-        if ($newEnd <= $previousEnd) {
-            return back()->withInput()->with('error', 'Perpanjangan melewati tengah malam. Pilih durasi yang lebih pendek.');
-        }
+        $prevMin = ((int) substr($previousEnd, 0, 2)) * 60 + (int) substr($previousEnd, 3, 2);
+        $newMinRaw = $prevMin + ((int) $data['hours'] * 60);
 
         $bookingDate = $booking->booking_date->toDateString();
         $lapangan = $booking->lapangan()->with('venue')->firstOrFail();
+
+        $venueClose = $lapangan->venue?->closing_time ? substr((string) $lapangan->venue->closing_time, 0, 5) : null;
+        $venueOpen = $lapangan->venue?->opening_time ? substr((string) $lapangan->venue->opening_time, 0, 5) : null;
+        $closeMin = $venueClose ? ((int) substr($venueClose, 0, 2)) * 60 + (int) substr($venueClose, 3, 2) : 0;
+        $openMin = $venueOpen ? ((int) substr($venueOpen, 0, 2)) * 60 + (int) substr($venueOpen, 3, 2) : 0;
+
+        // 00:00 = akhir hari (24:00). close lintas hari (mis. 01:00 saat buka 08:00) valid.
+        $isCrossDayClose = $venueClose !== null && ($closeMin <= $openMin) && $closeMin > 0;
+        $allowedMax = $closeMin === 0 ? (24 * 60) : ($isCrossDayClose ? (24 * 60 + $closeMin) : (24 * 60));
+        if ($newMinRaw > $allowedMax) {
+            return back()->withInput()->with('error', 'Perpanjangan melewati jam operasional venue.');
+        }
+
+        $newEnd = sprintf('%02d:%02d', intdiv($newMinRaw % (24 * 60), 60), $newMinRaw % 60);
         $pricing = app(\App\Services\CourtPricingService::class);
 
         if (!$pricing->isOperatingDay($lapangan->venue, $bookingDate)) {
