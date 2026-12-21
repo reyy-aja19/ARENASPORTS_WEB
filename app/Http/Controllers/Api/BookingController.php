@@ -96,10 +96,10 @@ class BookingController extends BaseApiController
             ]);
         }
 
-        $bookingStart = Carbon::parse($booking->booking_date?->toDateString().' '.substr((string) $booking->start_time, 0, 5));
-        if (now()->greaterThanOrEqualTo($bookingStart)) {
+        $bookingStart = Carbon::parse($booking->booking_date?->toDateString().' '.substr((string) $booking->start_time, 0, 5), 'Asia/Jakarta');
+        if (Carbon::now('Asia/Jakarta')->greaterThanOrEqualTo($bookingStart)) {
             throw ValidationException::withMessages([
-                'booking' => 'Booking yang sudah dimulai atau sudah lewat tidak dapat di-reschedule.',
+                'booking' => 'Tidak dapat mengajukan reschedule karena jadwal bermain Anda sudah dimulai atau telah lewat.',
             ]);
         }
 
@@ -118,7 +118,7 @@ class BookingController extends BaseApiController
             'requested_end_time' => ['required', 'date_format:H:i'],
             'note' => ['nullable', 'string', 'max:1000'],
         ], [
-            'requested_date.after_or_equal' => 'Tanggal reschedule tidak boleh tanggal yang sudah lewat.',
+            'requested_date.after_or_equal' => 'Tanggal dan jam tujuan reschedule sudah lewat. Silakan pilih waktu yang akan datang.',
         ]);
 
         $startTs = strtotime($data['requested_start_time']);
@@ -132,31 +132,33 @@ class BookingController extends BaseApiController
         $expectedSeconds = max(1, (int) $booking->hours) * 3600;
         if (($endTs - $startTs) !== $expectedSeconds) {
             throw ValidationException::withMessages([
-                'requested_end_time' => 'Durasi reschedule harus sama persis dengan durasi booking awal ('.max(1, (int) $booking->hours).' jam).',
+                'requested_end_time' => 'Jam yang dipilih tidak sesuai dengan durasi booking awal Anda ('.max(1, (int) $booking->hours).' jam). Silakan pilih rentang waktu selama '.max(1, (int) $booking->hours).' jam.',
             ]);
         }
 
         $newDate = $data['requested_date'];
-        $nowWib = now('Asia/Jakarta');
-        if ($newDate === $nowWib->toDateString() && $startTs <= strtotime($nowWib->format('H:i'))) {
+        $nowWib = Carbon::now('Asia/Jakarta');
+        if ($newDate < $nowWib->toDateString() || ($newDate === $nowWib->toDateString() && $startTs <= strtotime($nowWib->format('H:i')))) {
             throw ValidationException::withMessages([
-                'requested_start_time' => 'Untuk tanggal hari ini, jam mulai ('.$data['requested_start_time'].') harus lebih akhir dari waktu sekarang ('.$nowWib->format('H:i').' WIB).',
+                'requested_start_time' => 'Tanggal dan jam tujuan reschedule sudah lewat. Silakan pilih waktu yang akan datang.',
             ]);
         }
 
         $lapangan = $booking->lapangan;
         $venue = $lapangan?->venue;
         $pricing = app(\App\Services\CourtPricingService::class);
+        $venueHoursText = (($venue?->opening_time && $venue?->closing_time)
+            ? substr((string) $venue->opening_time, 0, 5) . ' - ' . substr((string) $venue->closing_time, 0, 5) . ' WIB'
+            : (((string) ($venue?->operating_hours_text ?? '')) ?: 'jam operasional venue'));
         if (! $pricing->isOperatingDay($venue, $newDate)) {
             $daysText = $venue?->operating_days_text ?: 'Setiap hari';
             throw ValidationException::withMessages([
-                'requested_date' => 'Venue tidak beroperasi pada tanggal yang dipilih. Hari operasional venue: '.$daysText.'.',
+                'requested_date' => 'Tidak bisa reschedule karena venue tutup pada tanggal yang dipilih. Hari operasional venue: '.$daysText.'.',
             ]);
         }
         if (! $pricing->withinOperatingHours($venue, $data['requested_start_time'], max(1, (int) $booking->hours))) {
-            $hoursText = $venue?->operating_hours_text ?: 'sesuai jadwal venue';
             throw ValidationException::withMessages([
-                'requested_start_time' => 'Jadwal reschedule ('.$data['requested_start_time'].'–'.$data['requested_end_time'].') melewati atau berada di luar jam operasional venue ('.$hoursText.').',
+                'requested_start_time' => 'Tidak bisa reschedule karena melewati jam operasional venue ('.$venueHoursText.').',
             ]);
         }
 
@@ -621,6 +623,16 @@ class BookingController extends BaseApiController
 
         $booking->load(['lapangan.venue', 'payment']);
 
+        try {
+            BookingRescheduleRequest::autoRejectConflictingReschedules(
+                (int) $booking->lapangan_id,
+                (string) $booking->booking_date?->toDateString(),
+                substr((string) $booking->start_time, 0, 5),
+                substr((string) $booking->end_time, 0, 5),
+                (int) $booking->id
+            );
+        } catch (\Throwable $e) { report($e); }
+
         $requiresPayment = $booking->payment_method === 'Midtrans'
             && strtolower((string) ($booking->payment?->status ?? '')) !== 'lunas'
             && strtolower((string) $booking->status) !== 'lunas';
@@ -832,7 +844,7 @@ class BookingController extends BaseApiController
                     'hours' => 'Perpanjangan tidak bisa dilakukan karena waktu booking sudah selesai.',
                 ]);
             }
-            if (now()->greaterThanOrEqualTo($bookingStart)) {
+            if (Carbon::now('Asia/Jakarta')->greaterThanOrEqualTo($bookingStart)) {
                 throw ValidationException::withMessages([
                     'hours' => 'Perpanjangan hanya bisa dilakukan sebelum jadwal booking dimulai.',
                 ]);

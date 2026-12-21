@@ -1098,6 +1098,11 @@ class AdminController extends Controller
 
     public function bookings(Request $request): View
     {
+        $bookingIds = Booking::whereIn('lapangan_id', $this->ownedCourtsQuery($request)->select('id'))->pluck('id')->all();
+        if (!empty($bookingIds)) {
+            \App\Models\BookingRescheduleRequest::syncPendingConflicts($bookingIds);
+        }
+
         $bookings = Booking::with(['user', 'lapangan.venue', 'payment', 'extensions.payment', 'slots', 'rescheduleRequests' => fn ($q) => $q->latest()])->whereIn('lapangan_id', $this->ownedCourtsQuery($request)->select('id'))->latest()->get();
         $users = User::where('role', 'user')->where('status', 'Aktif')->orderBy('name')->get();
         $courts = $this->ownedCourtsQuery($request)->orderBy('nama')->get();
@@ -1128,6 +1133,98 @@ class AdminController extends Controller
         ]);
     }
 
+    public function bookingAvailableSlots(Request $request)
+    {
+        $data = $request->validate([
+            'lapangan_id' => ['required', 'exists:lapangan,id'],
+            'date' => ['required', 'date'],
+        ]);
+
+        $court = $this->ownedCourtsQuery($request)->with('venue')->findOrFail($data['lapangan_id']);
+        $venue = $court->venue;
+        $tz = 'Asia/Jakarta';
+        $nowWib = \Carbon\Carbon::now($tz);
+        $date = $data['date'];
+        $pricing = app(\App\Services\CourtPricingService::class);
+
+        $isClosedDay = !$pricing->isOperatingDay($venue, $date);
+        $open = $venue?->opening_time ? substr((string) $venue->opening_time, 0, 5) : null;
+        $close = $venue?->closing_time ? substr((string) $venue->closing_time, 0, 5) : null;
+
+        $slots = [];
+        $pricePerHour = (int) ($court->harga ?? $court->min_price ?? 0);
+
+        if (!$isClosedDay && $open && $close) {
+            $openMinutes = ((int) substr($open, 0, 2) * 60) + (int) substr($open, 3, 2);
+            $closeMinutes = ((int) substr($close, 0, 2) * 60) + (int) substr($close, 3, 2);
+            if ($closeMinutes <= $openMinutes) {
+                $closeMinutes += 24 * 60; // overnight / 24h
+            }
+
+            $bookings = Booking::with('slots:id,booking_id,start_time,end_time')
+                ->where('lapangan_id', $court->id)
+                ->whereDate('booking_date', $date)
+                ->whereIn('status', ['Menunggu', 'DP', 'Lunas'])
+                ->get(['id', 'start_time', 'end_time']);
+
+            $pendingExtensions = BookingExtension::where('status', 'Menunggu')
+                ->whereHas('booking', fn ($q) => $q->where('lapangan_id', $court->id)->whereDate('booking_date', $date)->whereIn('status', ['Menunggu', 'DP', 'Lunas']))
+                ->get(['id', 'booking_id', 'previous_end_time', 'new_end_time']);
+
+            for ($m = $openMinutes; $m + 60 <= $closeMinutes; $m += 60) {
+                $start = sprintf('%02d:%02d', intdiv($m % (24 * 60), 60), $m % 60);
+                $endM = $m + 60;
+                $end = sprintf('%02d:%02d', intdiv($endM % (24 * 60), 60), $endM % 60);
+
+                $isBooked = false;
+                foreach ($bookings as $existingBooking) {
+                    $existingSlots = $existingBooking->slots && $existingBooking->slots->isNotEmpty()
+                        ? $existingBooking->slots->map(fn ($es) => ['start_time' => substr((string) $es->start_time, 0, 5), 'end_time' => substr((string) $es->end_time, 0, 5)])->all()
+                        : [['start_time' => substr((string) $existingBooking->start_time, 0, 5), 'end_time' => substr((string) $existingBooking->end_time, 0, 5)]];
+                    foreach ($existingSlots as $es) {
+                        if ($es['start_time'] < $end && $es['end_time'] > $start) {
+                            $isBooked = true;
+                            break 2;
+                        }
+                    }
+                }
+
+                if (!$isBooked) {
+                    foreach ($pendingExtensions as $ext) {
+                        $extStart = substr((string) $ext->previous_end_time, 0, 5);
+                        $extEnd = substr((string) $ext->new_end_time, 0, 5);
+                        if ($extStart < $end && $extEnd > $start) {
+                            $isBooked = true;
+                            break;
+                        }
+                    }
+                }
+
+                $slotStartWib = \Carbon\Carbon::createFromFormat('Y-m-d H:i', $date . ' ' . $start, $tz);
+                $isPast = $date < $nowWib->toDateString() || ($date === $nowWib->toDateString() && $slotStartWib->lessThanOrEqualTo($nowWib));
+
+                $slots[] = [
+                    'start' => $start,
+                    'end' => $end,
+                    'label' => $start . ' - ' . $end,
+                    'is_booked' => $isBooked,
+                    'is_past' => $isPast,
+                ];
+            }
+        }
+
+        return response()->json([
+            'ok' => true,
+            'field_id' => $court->id,
+            'date' => $date,
+            'open_time' => $open,
+            'close_time' => $close,
+            'is_closed_day' => $isClosedDay || !$open || !$close,
+            'price_per_hour' => $pricePerHour,
+            'slots' => $slots,
+        ]);
+    }
+
     public function bookingStore(Request $request): RedirectResponse
     {
         $data = $request->validate([
@@ -1141,8 +1238,12 @@ class AdminController extends Controller
             'payment_status' => ['required', 'in:Menunggu,Lunas'],
         ]);
         $court = $this->ownedCourtsQuery($request)->with('venue')->findOrFail($data['lapangan_id']);
-        if ($data['booking_date'] === today()->toDateString() && strtotime($data['start_time']) <= strtotime(now()->format('H:i'))) {
-            return back()->withInput()->withErrors(['start_time' => 'Untuk booking hari ini, jam mulai harus masih akan datang.']);
+        $nowWib = \Carbon\Carbon::now('Asia/Jakarta');
+        if ($data['booking_date'] < $nowWib->toDateString()) {
+            return back()->withInput()->withErrors(['booking_date' => 'Tanggal booking tidak boleh lewat.']);
+        }
+        if ($data['booking_date'] === $nowWib->toDateString() && strtotime($data['start_time']) <= strtotime($nowWib->format('H:i'))) {
+            return back()->withInput()->withErrors(['start_time' => 'Untuk booking hari ini (WIB), jam mulai harus masih akan datang.']);
         }
         $start = strtotime($data['start_time']);
         $end = strtotime($data['end_time']);
@@ -1272,6 +1373,18 @@ class AdminController extends Controller
             }
         }
 
+        try {
+            \App\Models\BookingRescheduleRequest::autoRejectConflictingReschedules(
+                (int) $booking->lapangan_id,
+                (string) $booking->booking_date?->toDateString(),
+                substr((string) $booking->start_time, 0, 5),
+                substr((string) $booking->end_time, 0, 5),
+                (int) $booking->id
+            );
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
         return back()->with('success', 'Booking manual berhasil ditambahkan.');
     }
 
@@ -1378,8 +1491,8 @@ class AdminController extends Controller
                     throw new \RuntimeException('Reschedule hanya bisa disetujui untuk booking yang sudah Lunas.');
                 }
 
-                $oldStart = \Carbon\Carbon::parse($lockedBooking->booking_date?->toDateString() . ' ' . substr((string) $lockedBooking->start_time, 0, 5));
-                if (now()->greaterThanOrEqualTo($oldStart)) {
+                $oldStart = \Carbon\Carbon::parse($lockedBooking->booking_date?->toDateString() . ' ' . substr((string) $lockedBooking->start_time, 0, 5), 'Asia/Jakarta');
+                if (\Carbon\Carbon::now('Asia/Jakarta')->greaterThanOrEqualTo($oldStart)) {
                     throw new \RuntimeException('Booking sudah dimulai atau lewat, reschedule tidak bisa disetujui.');
                 }
 
@@ -1398,8 +1511,8 @@ class AdminController extends Controller
                     throw new \RuntimeException('Durasi reschedule harus sama dengan durasi booking awal.');
                 }
 
-                if ($newDate === today()->toDateString() && $startTs <= strtotime(now()->format('H:i'))) {
-                    throw new \RuntimeException('Untuk tanggal hari ini, jam mulai reschedule harus masih akan datang.');
+                $nowWib = \Carbon\Carbon::now('Asia/Jakarta'); if ($newDate < $nowWib->toDateString() || ($newDate === $nowWib->toDateString() && $startTs <= strtotime($nowWib->format('H:i')))) {
+                    throw new \RuntimeException('Tanggal dan jam tujuan reschedule sudah lewat. Silakan pilih waktu yang akan datang.');
                 }
 
                 $lapangan = $lockedBooking->lapangan;
@@ -1421,7 +1534,7 @@ class AdminController extends Controller
 
                 $conflict = $this->rescheduleSlotConflict((int) $lockedBooking->lapangan_id, $newDate, $slotItems, (int) $lockedBooking->id);
                 if ($conflict) {
-                    throw new \RuntimeException($conflict);
+                    throw new \RuntimeException('__RS_CONFLICT__' . $conflict);
                 }
 
                 $quote = $pricing->quote($lapangan, $newDate, $newStart, $hours);
@@ -1486,10 +1599,49 @@ class AdminController extends Controller
                 }
             });
         } catch (\RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            $msg = $e->getMessage();
+            if (str_starts_with($msg, '__RS_CONFLICT__')) {
+                $reason = trim(substr($msg, strlen('__RS_CONFLICT__')));
+                try {
+                    $reschedule->refresh();
+                    if ($reschedule->status === 'Menunggu') {
+                        $reschedule->update([
+                            'status' => 'Ditolak',
+                            'admin_note' => 'Ditolak otomatis karena slot jadwal tujuan sudah dibooking pengguna lain. ' . $reason,
+                            'processed_by_admin_id' => $request->session()->get('admin_user_id'),
+                            'processed_at' => \Carbon\Carbon::now('Asia/Jakarta'),
+                        ]);
+                        try {
+                            $reschedule->user?->notify(new ArenaUserNotification(
+                                'Reschedule Booking Ditolak',
+                                'Pengajuan reschedule booking #' . $booking->id . ' ditolak otomatis karena slot tujuan sudah dibooking pengguna lain.',
+                                route('user.bookings', [], false),
+                                'booking',
+                                false,
+                                ['reference_id' => (string) $booking->id, 'booking_id' => (string) $booking->id, 'action' => 'booking_reschedule_rejected']
+                            ));
+                        } catch (\Throwable $ne) { report($ne); }
+                    }
+                } catch (\Throwable $ue) { report($ue); }
+                return back()->with('error', 'Reschedule tidak bisa disetujui. ' . $reason);
+            }
+            return back()->with('error', $msg);
         } catch (\Throwable $e) {
             report($e);
             return back()->with('error', 'Gagal menyetujui reschedule. Silakan coba lagi.');
+        }
+
+        try {
+            $booking->refresh();
+            \App\Models\BookingRescheduleRequest::autoRejectConflictingReschedules(
+                (int) $booking->lapangan_id,
+                (string) $booking->booking_date?->toDateString(),
+                substr((string) $booking->start_time, 0, 5),
+                substr((string) $booking->end_time, 0, 5),
+                (int) $booking->id
+            );
+        } catch (\Throwable $e) {
+            report($e);
         }
 
         return back()->with('success', 'Reschedule booking berhasil disetujui dan jadwal diperbarui.');

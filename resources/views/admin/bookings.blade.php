@@ -51,6 +51,40 @@
     .btn-soft-emerald{background-color:#ecfdf5;color:#047857;border-color:#a7f3d0;}
     .btn-soft-emerald:hover{background-color:#d1fae5;border-color:#6ee7b7;color:#065f46;}
     .btn-row.wrap{display:flex;flex-wrap:wrap;gap:6px;align-items:center;}
+    /* Manual booking slot picker */
+    .mb-top-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;}
+    @media (max-width:1200px){.mb-top-grid{grid-template-columns:repeat(3,minmax(0,1fr));}}
+    @media (max-width:760px){.mb-top-grid{grid-template-columns:1fr;}}
+    .mb-slot-wrap{margin-top:18px;border:1px solid #e2e8f0;border-radius:14px;background:#fcfefd;padding:16px;}
+    .mb-slot-head{display:flex;justify-content:space-between;gap:14px;align-items:flex-start;flex-wrap:wrap;margin-bottom:14px;}
+    .mb-slot-title{margin:0;font-size:15px;font-weight:800;color:#0f172a;}
+    .mb-slot-sub{margin:4px 0 0;font-size:12px;color:#64748b;}
+    .mb-legends{display:flex;gap:14px;flex-wrap:wrap;align-items:center;font-size:12px;font-weight:600;color:#475569;}
+    .mb-legend{display:inline-flex;align-items:center;gap:7px;}
+    .mb-dot{width:10px;height:10px;border-radius:999px;display:inline-block;flex:0 0 auto;}
+    .mb-dot.pick{background:#059669;}
+    .mb-dot.booked{background:#e11d48;}
+    .mb-dot.avail{background:#fff;border:1px solid #cbd5e1;box-sizing:border-box;}
+    .mb-dot.past{background:#94a3b8;}
+    .mb-slots-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(125px,1fr));gap:10px;}
+    .mb-slot-btn{min-height:74px;border-radius:10px;padding:10px 8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;transition:all .15s ease;font-family:inherit;width:100%;}
+    .mb-slot-time{font-size:13px;font-weight:800;line-height:1.2;}
+    .mb-slot-status{font-size:11px;font-weight:700;line-height:1.2;display:inline-flex;align-items:center;gap:5px;}
+    .mb-slot-btn.is-available{background:#ffffff;border:1px solid #cbd5e1;color:#0f172a;cursor:pointer;}
+    .mb-slot-btn.is-available:hover{border-color:#059669;box-shadow:0 0 0 3px rgba(5,150,105,.06);}
+    .mb-slot-btn.is-available .mb-slot-status{color:#059669;}
+    .mb-slot-btn.is-selected{background:#059669;border:1px solid #059669;color:#ffffff;cursor:pointer;box-shadow:0 8px 18px rgba(5,150,105,.18);}
+    .mb-slot-btn.is-selected .mb-slot-status,.mb-slot-btn.is-selected .mb-slot-time{color:#ffffff;}
+    .mb-slot-btn.is-booked{background:#fff1f2;border:1px solid #fecdd3;color:#be123c;cursor:not-allowed;}
+    .mb-slot-btn.is-past{background:#f1f5f9;border:1px solid #cbd5e1;color:#94a3b8;cursor:not-allowed;}
+    .mb-slot-btn:disabled{opacity:1;}
+    .mb-bottom{margin-top:16px;display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;}
+    .mb-summary-pill{display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border-radius:10px;background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;font-size:12.5px;font-weight:700;line-height:1.5;}
+    .mb-summary-pill.is-empty{background:#f8fafc;border-color:#e2e8f0;color:#64748b;}
+    .mb-submit{background:#059669;color:#fff;border:none;border-radius:10px;padding:10px 18px;font-size:13px;font-weight:800;display:inline-flex;align-items:center;gap:8px;cursor:pointer;transition:all .15s ease;}
+    .mb-submit:hover{background:#047857;}
+    .mb-submit:disabled{background:#a7f3d0;color:#ecfdf5;cursor:not-allowed;box-shadow:none;}
+    .mb-loading{padding:18px 10px;text-align:center;color:#64748b;font-size:13px;grid-column:1/-1;}
     .adm-rs-hist-item strong{display:block;font-size:11.5px;color:#334155}
     .adm-rs-hist-item .tag{display:inline-block;margin-left:6px;padding:2px 7px;border-radius:999px;font-size:9px;font-weight:800;text-transform:uppercase}
     .adm-rs-hist-item .tag.ok{background:#dcfce7;color:#166534}
@@ -90,41 +124,39 @@
 <form class="surface compact-form"
       id="adminBookingCreateForm"
       action="{{ route('admin.bookings.store') }}"
-      method="POST">
+      method="POST"
+      data-slots-url="{{ route('admin.bookings.available-slots') }}">
 
     @csrf
 
     <h3 style="margin-bottom:8px;">Tambah Booking Manual</h3>
-    <p style="margin:0 0 18px;color:#64748b;font-size:13px;line-height:1.6"></p>
+    <p style="margin:0 0 18px;color:#64748b;font-size:13px;line-height:1.6">Buat booking langsung dari panel admin. Pilih slot jam yang tersedia agar jadwal dan total tarif tersinkron otomatis.</p>
 
-    <div class="grid-4">
-
-        <div class="form-group">
-            <label>User</label>
+    <div class="mb-top-grid">
+        <div class="form-group" style="margin:0;">
+            <label>USER</label>
             <select class="select-ui" name="user_id" required>
                 @foreach($users as $user)
-                    <option value="{{ $user->id }}"
-                        {{ old('user_id') == $user->id ? 'selected' : '' }}>
+                    <option value="{{ $user->id }}" {{ old('user_id') == $user->id ? 'selected' : '' }}>
                         {{ $user->name }}
                     </option>
                 @endforeach
             </select>
         </div>
 
-        <div class="form-group">
-            <label>Lapangan</label>
-            <select class="select-ui" name="lapangan_id" required>
+        <div class="form-group" style="margin:0;">
+            <label>LAPANGAN</label>
+            <select class="select-ui" name="lapangan_id" id="mbLapangan" required>
                 @foreach($courts as $court)
-                    <option value="{{ $court->id }}"
-                        {{ old('lapangan_id') == $court->id ? 'selected' : '' }}>
+                    <option value="{{ $court->id }}" {{ old('lapangan_id') == $court->id ? 'selected' : '' }}>
                         {{ $court->nama }}
                     </option>
                 @endforeach
             </select>
         </div>
 
-        <div class="form-group">
-            <label>Metode Pembayaran</label>
+        <div class="form-group" style="margin:0;">
+            <label>METODE PEMBAYARAN</label>
             <select class="select-ui" name="payment_method" required>
                 @foreach(['Cash' => 'Cash / Tunai', 'Transfer Manual' => 'Transfer Manual'] as $value => $label)
                     <option value="{{ $value }}" {{ old('payment_method', 'Cash') == $value ? 'selected' : '' }}>
@@ -134,61 +166,301 @@
             </select>
         </div>
 
-        <div class="form-group">
-            <label>Tanggal</label>
+        <div class="form-group" style="margin:0;">
+            <label>TANGGAL</label>
             <input class="input-ui"
                    type="date"
                    name="booking_date"
-                   min="{{ now()->toDateString() }}"
-                   value="{{ old('booking_date', now()->toDateString()) }}"
+                   id="mbDate"
+                   min="{{ now('Asia/Jakarta')->toDateString() }}"
+                   value="{{ old('booking_date', now('Asia/Jakarta')->toDateString()) }}"
                    required>
         </div>
 
-        <div class="form-group">
-            <label>Jam Mulai</label>
-            <input class="input-ui"
-                   type="time"
-                   name="start_time"
-                   value="{{ old('start_time', '08:00') }}"
-                   required>
-        </div>
-
-        <div class="form-group">
-            <label>Jam Selesai</label>
-            <input class="input-ui"
-                   type="time"
-                   name="end_time"
-                   value="{{ old('end_time', '09:00') }}"
-                   required>
-        </div>
-
-        <div class="form-group">
-            <label>Durasi (jam)</label>
-            <input class="input-ui"
-                   type="number"
-                   min="1"
-                   name="hours"
-                   value="{{ old('hours', 1) }}"
-                   required>
-        </div>
-
-        <div class="form-group">
-            <label>Status Pembayaran</label>
+        <div class="form-group" style="margin:0;">
+            <label>STATUS PEMBAYARAN</label>
             <select class="select-ui" name="payment_status" required>
                 <option value="Menunggu" {{ old('payment_status', 'Menunggu') == 'Menunggu' ? 'selected' : '' }}>Menunggu Pembayaran</option>
                 <option value="Lunas" {{ old('payment_status') == 'Lunas' ? 'selected' : '' }}>Lunas / Sudah Dibayar</option>
             </select>
         </div>
-
     </div>
 
-    <div style="display:flex;justify-content:flex-end;margin-top:16px;">
-        <button class="btn-action-soft btn-soft-emerald" type="submit">
-            Tambah Booking
-        </button>
+    <div class="mb-slot-wrap">
+        <div class="mb-slot-head">
+            <div>
+                <h4 class="mb-slot-title" id="mbSlotTitle">Ketersediaan Slot Jam</h4>
+                <p class="mb-slot-sub">Pilih slot jam yang tersedia untuk booking langsung</p>
+            </div>
+            <div class="mb-legends" aria-label="Legenda status slot">
+                <span class="mb-legend"><span class="mb-dot pick"></span>Dipilih</span>
+                <span class="mb-legend"><span class="mb-dot booked"></span>Terbooking</span>
+                <span class="mb-legend"><span class="mb-dot avail"></span>Tersedia</span>
+                <span class="mb-legend"><span class="mb-dot past"></span>Jam Lewat</span>
+            </div>
+        </div>
+
+        <div class="mb-slots-grid" id="mbSlotsGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(125px,1fr));gap:10px;">
+            <div class="mb-loading">Memuat slot...</div>
+        </div>
+
+        <div id="mbSlotError" style="display:none;margin-top:12px;padding:10px 12px;border-radius:10px;background:#fff1f2;border:1px solid #fecdd3;color:#be123c;font-size:12px;font-weight:600;"></div>
+
+        <input type="hidden" name="start_time" id="mbStartTime" value="{{ old('start_time') }}">
+        <input type="hidden" name="end_time" id="mbEndTime" value="{{ old('end_time') }}">
+        <input type="hidden" name="hours" id="mbHours" value="{{ old('hours') }}">
+
+        <div class="mb-bottom">
+            <div class="mb-summary-pill is-empty" id="mbSummaryPill">
+                Silakan pilih minimal 1 slot jam tersedia
+            </div>
+            <button class="mb-submit" type="submit" id="mbSubmitBtn" disabled>
+                <i class="fa-solid fa-plus"></i> Tambah Booking
+            </button>
+        </div>
     </div>
 </form>
 
+<script>
+(function () {
+    var form = document.getElementById('adminBookingCreateForm');
+    if (!form) return;
+    var slotsUrl = form.getAttribute('data-slots-url');
+    var lapangan = document.getElementById('mbLapangan');
+    var dateInput = document.getElementById('mbDate');
+    var grid = document.getElementById('mbSlotsGrid');
+    var title = document.getElementById('mbSlotTitle');
+    var summary = document.getElementById('mbSummaryPill');
+    var submitBtn = document.getElementById('mbSubmitBtn');
+    var startInput = document.getElementById('mbStartTime');
+    var endInput = document.getElementById('mbEndTime');
+    var hoursInput = document.getElementById('mbHours');
+    var errorBox = document.getElementById('mbSlotError');
+
+    var slots = [];
+    var selectedStarts = [];
+    var pricePerHour = 0;
+
+    function rupiah(n) {
+        return 'Rp ' + (Number(n) || 0).toLocaleString('id-ID');
+    }
+
+    function formatDateLabel(dateStr) {
+        if (!dateStr) return '';
+        var d = new Date(dateStr + 'T00:00:00');
+        if (isNaN(d.getTime())) return dateStr;
+        return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }).replace('.', '');
+    }
+
+    function showError(msg) {
+        errorBox.style.display = msg ? 'block' : 'none';
+        errorBox.textContent = msg || '';
+    }
+
+    function syncHidden() {
+        if (!selectedStarts.length) {
+            startInput.value = '';
+            endInput.value = '';
+            hoursInput.value = '';
+            submitBtn.disabled = true;
+            summary.className = 'mb-summary-pill is-empty';
+            summary.textContent = 'Silakan pilih minimal 1 slot jam tersedia';
+            return;
+        }
+        var sorted = selectedStarts.slice().sort();
+        var start = sorted[0];
+        var last = sorted[sorted.length - 1];
+        var lastSlot = slots.find(function (s) { return s.start === last; });
+        var end = lastSlot ? lastSlot.end : last;
+        var hours = sorted.length;
+        startInput.value = start;
+        endInput.value = end;
+        hoursInput.value = String(hours);
+        submitBtn.disabled = false;
+        summary.className = 'mb-summary-pill';
+        summary.textContent = 'Dipilih: ' + start + ' - ' + end + ' (' + hours + ' Jam) • Tarif: ' + rupiah(pricePerHour) + '/jam • Total: ' + rupiah(pricePerHour * hours);
+    }
+
+    function canSelectRange(starts) {
+        var sorted = starts.slice().sort();
+        for (var i = 0; i < sorted.length; i++) {
+            var slot = slots.find(function (s) { return s.start === sorted[i]; });
+            if (!slot || slot.is_booked || slot.is_past) return false;
+            if (i > 0) {
+                var prev = slots.find(function (s) { return s.start === sorted[i - 1]; });
+                if (!prev || prev.end !== sorted[i]) return false;
+            }
+        }
+        return true;
+    }
+
+    function renderSlots() {
+        title.textContent = 'Ketersediaan Slot Jam (' + formatDateLabel(dateInput.value) + ')';
+        grid.innerHTML = '';
+        if (!slots.length) {
+            var empty = document.createElement('div');
+            empty.className = 'mb-loading';
+            empty.textContent = 'Tidak ada slot tersedia untuk tanggal/jam operasional ini.';
+            grid.appendChild(empty);
+            return;
+        }
+
+        slots.forEach(function (slot) {
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'mb-slot-btn';
+            btn.dataset.start = slot.start;
+            btn.dataset.end = slot.end;
+
+            var time = document.createElement('div');
+            time.className = 'mb-slot-time';
+            time.textContent = slot.start + ' - ' + slot.end;
+
+            var status = document.createElement('div');
+            status.className = 'mb-slot-status';
+
+            var selected = selectedStarts.indexOf(slot.start) !== -1;
+            if (slot.is_past) {
+                btn.classList.add('is-past');
+                btn.disabled = true;
+                status.innerHTML = '<i class="fa-regular fa-clock"></i><span>Jam Lewat</span>';
+            } else if (slot.is_booked) {
+                btn.classList.add('is-booked');
+                btn.disabled = true;
+                status.innerHTML = '<i class="fa-solid fa-lock"></i><span>Terbooking</span>';
+            } else if (selected) {
+                btn.classList.add('is-selected');
+                status.innerHTML = '<span>✓ Dipilih</span>';
+            } else {
+                btn.classList.add('is-available');
+                status.innerHTML = '<span>Tersedia</span>';
+            }
+
+            btn.appendChild(time);
+            btn.appendChild(status);
+
+            if (!slot.is_past && !slot.is_booked) {
+                btn.addEventListener('click', function () { onSlotClick(slot.start); });
+            }
+
+            grid.appendChild(btn);
+        });
+    }
+
+    function onSlotClick(start) {
+        showError('');
+        var sorted = selectedStarts.slice().sort();
+        var idx = sorted.indexOf(start);
+
+        if (idx !== -1) {
+            if (sorted.length === 1) {
+                selectedStarts = [];
+            } else if (start === sorted[0]) {
+                sorted.shift();
+                selectedStarts = sorted;
+            } else if (start === sorted[sorted.length - 1]) {
+                sorted.pop();
+                selectedStarts = sorted;
+            } else {
+                selectedStarts = sorted.filter(function (s) { return s < start; });
+            }
+        } else {
+            if (sorted.length === 0) {
+                selectedStarts = [start];
+            } else {
+                var min = sorted[0];
+                var max = sorted[sorted.length - 1];
+                var slot = slots.find(function (s) { return s.start === start; });
+                var maxSlot = slots.find(function (s) { return s.start === max; });
+                var minSlot = slots.find(function (s) { return s.start === min; });
+                if (maxSlot && maxSlot.end === start) {
+                    var next = sorted.concat([start]).sort();
+                    selectedStarts = canSelectRange(next) ? next : [start];
+                } else if (slot && minSlot && slot.end === min) {
+                    var next2 = [start].concat(sorted).sort();
+                    selectedStarts = canSelectRange(next2) ? next2 : [start];
+                } else {
+                    selectedStarts = [start];
+                }
+            }
+        }
+
+        selectedStarts = selectedStarts.slice().sort();
+        if (!canSelectRange(selectedStarts)) {
+            selectedStarts = [];
+        }
+
+        syncHidden();
+        renderSlots();
+    }
+
+    function loadSlots() {
+        var lapanganId = lapangan ? lapangan.value : '';
+        var date = dateInput ? dateInput.value : '';
+        selectedStarts = [];
+        syncHidden();
+        showError('');
+        if (!lapanganId || !date) {
+            slots = [];
+            renderSlots();
+            return;
+        }
+
+        grid.innerHTML = '<div class="mb-loading"><i class="fa-solid fa-spinner fa-spin"></i> Memuat ketersediaan slot...</div>';
+        fetch(slotsUrl + '?lapangan_id=' + encodeURIComponent(lapanganId) + '&date=' + encodeURIComponent(date), {
+            headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+        })
+        .then(function (res) { return res.json().then(function (json) { return { ok: res.ok, json: json }; }); })
+        .then(function (result) {
+            if (!result.ok) {
+                slots = [];
+                pricePerHour = 0;
+                renderSlots();
+                showError((result.json && (result.json.message || result.json.error)) || 'Gagal memuat slot.');
+                return;
+            }
+            var data = result.json || {};
+            slots = Array.isArray(data.slots) ? data.slots : [];
+            pricePerHour = Number(data.price_per_hour || 0);
+
+            if (data.is_closed_day) {
+                showError('Venue/libur atau jam operasional belum tersedia untuk tanggal ini.');
+            }
+
+            var oldStart = @json(old('start_time'));
+            var oldEnd = @json(old('end_time'));
+            var oldDate = @json(old('booking_date'));
+            var oldCourt = @json(old('lapangan_id'));
+            if (oldStart && oldEnd && String(oldDate) === String(date) && String(oldCourt) === String(lapanganId)) {
+                var restored = [];
+                var pick = false;
+                for (var i = 0; i < slots.length; i++) {
+                    if (slots[i].start === oldStart) pick = true;
+                    if (pick) restored.push(slots[i].start);
+                    if (slots[i].end === oldEnd) break;
+                }
+                if (restored.length && canSelectRange(restored)) {
+                    selectedStarts = restored;
+                }
+            }
+
+            syncHidden();
+            renderSlots();
+        })
+        .catch(function () {
+            slots = [];
+            pricePerHour = 0;
+            renderSlots();
+            showError('Gagal memuat slot. Coba refresh halaman.');
+        });
+    }
+
+    if (lapangan) lapangan.addEventListener('change', loadSlots);
+    if (dateInput) dateInput.addEventListener('change', loadSlots);
+
+    loadSlots();
+})();
+</script>
 
 {{-- TABEL DATA BOOKING --}}
 <div class="data-table mt-16" id="adminBookingTableWrap" data-feed-url="{{ route('admin.bookings.feed') }}" data-latest-id="{{ (int) ($bookings->max('id') ?? 0) }}" data-latest-updated="{{ (int) ($bookings->max(fn($b) => optional($b->updated_at)->timestamp ?? 0) ?? 0) }}">
