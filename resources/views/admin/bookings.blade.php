@@ -52,9 +52,12 @@
     .btn-soft-emerald:hover{background-color:#d1fae5;border-color:#6ee7b7;color:#065f46;}
     .btn-row.wrap{display:flex;flex-wrap:wrap;gap:6px;align-items:center;}
     /* Manual booking slot picker */
-    .mb-top-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;}
-    @media (max-width:1200px){.mb-top-grid{grid-template-columns:repeat(3,minmax(0,1fr));}}
+    .mb-top-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:end;}
+    @media (max-width:1200px){.mb-top-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
     @media (max-width:760px){.mb-top-grid{grid-template-columns:1fr;}}
+    .mb-venue-info{margin:12px 0 0;padding:10px 12px;border-radius:10px;background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;font-size:12px;line-height:1.55}
+    .mb-venue-info.is-empty{background:#f8fafc;border-color:#e2e8f0;color:#64748b}
+    .mb-field-hint{display:block;margin-top:4px;font-size:11px;color:#64748b;line-height:1.4}
     .mb-slot-wrap{margin-top:18px;border:1px solid #e2e8f0;border-radius:14px;background:#fcfefd;padding:16px;}
     .mb-slot-head{display:flex;justify-content:space-between;gap:14px;align-items:flex-start;flex-wrap:wrap;margin-bottom:14px;}
     .mb-slot-title{margin:0;font-size:15px;font-weight:800;color:#0f172a;}
@@ -93,18 +96,39 @@
 </style>
 
 {{-- FORM TAMBAH BOOKING --}}
+@php
+    $selectedVenueId = (string) old('venue_id', $venues->count() === 1 ? (string) $venues->first()->id : '');
+    $selectedCourtId = old('lapangan_id');
+@endphp
+
 <form class="surface compact-form"
       id="adminBookingCreateForm"
       action="{{ route('admin.bookings.store') }}"
       method="POST"
-      data-slots-url="{{ route('admin.bookings.available-slots') }}">
+      data-slots-url="{{ route('admin.bookings.available-slots') }}"
+      data-courts-url="{{ route('admin.bookings.venue-courts', ['venue' => '__VENUE__']) }}">
 
     @csrf
 
     <h3 style="margin-bottom:8px;">Tambah Booking Manual</h3>
-    <p style="margin:0 0 18px;color:#64748b;font-size:13px;line-height:1.6">Buat booking langsung dari panel admin. Pilih slot jam yang tersedia agar jadwal dan total tarif tersinkron otomatis.</p>
+    <p style="margin:0 0 18px;color:#64748b;font-size:13px;line-height:1.6">Buat booking langsung dari panel admin. Pilih venue terlebih dahulu, lalu lapangan dan jam yang tersedia agar jadwal serta total tarif tersinkron otomatis.</p>
 
     <div class="mb-top-grid">
+        <div class="form-group" style="margin:0;">
+            <label>PILIH VENUE</label>
+            <select class="select-ui" name="venue_id" id="mbVenue" required {{ $venues->isEmpty() ? 'disabled' : '' }}>
+                <option value="">-- Pilih Venue --</option>
+                @foreach($venues as $venue)
+                    <option value="{{ $venue->id }}"
+                            data-name="{{ $venue->name }}"
+                            {{ $selectedVenueId === (string) $venue->id ? 'selected' : '' }}>
+                        {{ $venue->name }}
+                    </option>
+                @endforeach
+            </select>
+            <span class="mb-field-hint">Venue menentukan lapangan dan jam operasional.</span>
+        </div>
+
         <div class="form-group" style="margin:0;">
             <label>USER</label>
             <select class="select-ui" name="user_id" required>
@@ -118,13 +142,17 @@
 
         <div class="form-group" style="margin:0;">
             <label>LAPANGAN</label>
-            <select class="select-ui" name="lapangan_id" id="mbLapangan" required>
-                @foreach($courts as $court)
-                    <option value="{{ $court->id }}" {{ old('lapangan_id') == $court->id ? 'selected' : '' }}>
-                        {{ $court->nama }}
+            <select class="select-ui" name="lapangan_id" id="mbLapangan" required {{ $selectedVenueId === '' ? 'disabled' : '' }}>
+                <option value="">-- Pilih Lapangan --</option>
+                @foreach($courts->filter(fn ($court) => (int) $court->venue_id === (int) $selectedVenueId) as $court)
+                    <option value="{{ $court->id }}"
+                            data-venue-id="{{ $court->venue_id }}"
+                            {{ (string) $selectedCourtId === (string) $court->id ? 'selected' : '' }}>
+                        {{ $court->nama ?: ('Lapangan #'.$court->id) }}
                     </option>
                 @endforeach
             </select>
+            <span class="mb-field-hint" id="mbCourtHint">Pilih venue terlebih dahulu untuk melihat lapangan.</span>
         </div>
 
         <div class="form-group" style="margin:0;">
@@ -139,7 +167,7 @@
         </div>
 
         <div class="form-group" style="margin:0;">
-            <label>TANGGAL</label>
+            <label>TANGGAL BOOKING</label>
             <input class="input-ui"
                    type="date"
                    name="booking_date"
@@ -150,12 +178,44 @@
         </div>
 
         <div class="form-group" style="margin:0;">
+            <label>JAM MULAI</label>
+            <input class="input-ui" type="time" name="start_time" id="mbStartTime" value="{{ old('start_time') }}" required>
+        </div>
+
+        <div class="form-group" style="margin:0;">
+            <label>JAM SELESAI</label>
+            <input class="input-ui" type="time" name="end_time" id="mbEndTime" value="{{ old('end_time') }}" required>
+        </div>
+
+        <div class="form-group" style="margin:0;">
+            <label>DURASI (JAM)</label>
+            <input class="input-ui" type="number" name="hours" id="mbHours" min="1" max="8" value="{{ old('hours') }}" required>
+            <span class="mb-field-hint">Ikuti selisih jam mulai dan selesai.</span>
+        </div>
+
+        <div class="form-group" style="margin:0;">
             <label>STATUS PEMBAYARAN</label>
             <select class="select-ui" name="payment_status" required>
                 <option value="Menunggu" {{ old('payment_status', 'Menunggu') == 'Menunggu' ? 'selected' : '' }}>Menunggu Pembayaran</option>
                 <option value="Lunas" {{ old('payment_status') == 'Lunas' ? 'selected' : '' }}>Lunas / Sudah Dibayar</option>
             </select>
         </div>
+
+        <div class="form-group" style="margin:0;">
+            <button class="mb-submit" type="submit" id="mbSubmitBtn" disabled>
+                <i class="fa-solid fa-plus"></i> Tambah Booking
+            </button>
+        </div>
+    </div>
+
+    <div class="mb-venue-info {{ $selectedVenueId === '' ? 'is-empty' : '' }}" id="mbVenueInfo">
+        @if($venues->isEmpty())
+            Belum ada venue yang dapat dikelola. Booking manual tidak dapat dibuat.
+        @elseif($venues->count() === 1)
+            Booking dibuat untuk venue: <strong>{{ $venues->first()->name }}</strong>
+        @else
+            Pilih venue untuk menampilkan lapangan yang tersedia.
+        @endif
     </div>
 
     <div class="mb-slot-wrap">
@@ -178,17 +238,10 @@
 
         <div id="mbSlotError" style="display:none;margin-top:12px;padding:10px 12px;border-radius:10px;background:#fff1f2;border:1px solid #fecdd3;color:#be123c;font-size:12px;font-weight:600;"></div>
 
-        <input type="hidden" name="start_time" id="mbStartTime" value="{{ old('start_time') }}">
-        <input type="hidden" name="end_time" id="mbEndTime" value="{{ old('end_time') }}">
-        <input type="hidden" name="hours" id="mbHours" value="{{ old('hours') }}">
-
         <div class="mb-bottom">
             <div class="mb-summary-pill is-empty" id="mbSummaryPill">
-                Silakan pilih minimal 1 slot jam tersedia
+                Silakan pilih jam mulai dan jam selesai
             </div>
-            <button class="mb-submit" type="submit" id="mbSubmitBtn" disabled>
-                <i class="fa-solid fa-plus"></i> Tambah Booking
-            </button>
         </div>
     </div>
 </form>
@@ -197,7 +250,10 @@
 (function () {
     var form = document.getElementById('adminBookingCreateForm');
     if (!form) return;
+
     var slotsUrl = form.getAttribute('data-slots-url');
+    var courtsUrlTemplate = form.getAttribute('data-courts-url');
+    var venue = document.getElementById('mbVenue');
     var lapangan = document.getElementById('mbLapangan');
     var dateInput = document.getElementById('mbDate');
     var grid = document.getElementById('mbSlotsGrid');
@@ -208,10 +264,23 @@
     var endInput = document.getElementById('mbEndTime');
     var hoursInput = document.getElementById('mbHours');
     var errorBox = document.getElementById('mbSlotError');
+    var venueInfo = document.getElementById('mbVenueInfo');
+    var courtHint = document.getElementById('mbCourtHint');
 
     var slots = [];
     var selectedStarts = [];
     var pricePerHour = 0;
+
+    function toMinutes(value) {
+        var parts = String(value || '').split(':');
+        if (parts.length < 2) return 0;
+        return (parseInt(parts[0], 10) || 0) * 60 + (parseInt(parts[1], 10) || 0);
+    }
+
+    function fromMinutes(minutes) {
+        var normalized = ((minutes % 1440) + 1440) % 1440;
+        return String(Math.floor(normalized / 60)).padStart(2, '0') + ':' + String(normalized % 60).padStart(2, '0');
+    }
 
     function rupiah(n) {
         return 'Rp ' + (Number(n) || 0).toLocaleString('id-ID');
@@ -229,28 +298,129 @@
         errorBox.textContent = msg || '';
     }
 
-    function syncHidden() {
-        if (!selectedStarts.length) {
-            startInput.value = '';
-            endInput.value = '';
-            hoursInput.value = '';
-            submitBtn.disabled = true;
-            summary.className = 'mb-summary-pill is-empty';
-            summary.textContent = 'Silakan pilih minimal 1 slot jam tersedia';
+    function updateVenueInfo(courtCount) {
+        if (!venueInfo) return;
+        if (!venue || !venue.value) {
+            venueInfo.classList.add('is-empty');
+            venueInfo.textContent = 'Pilih venue terlebih dahulu untuk melihat lapangan.';
             return;
         }
+        var option = venue.options[venue.selectedIndex];
+        var name = option ? (option.getAttribute('data-name') || option.textContent) : '';
+        venueInfo.classList.remove('is-empty');
+        venueInfo.innerHTML = 'Booking dibuat untuk venue: <strong>' + name + '</strong>' +
+            (courtCount === 0 ? ' — venue ini belum memiliki lapangan yang dapat dipilih.' : '');
+    }
+
+    function setCourtOptions(courts, preferredId) {
+        lapangan.innerHTML = '<option value="">-- Pilih Lapangan --</option>';
+        courts.forEach(function (court) {
+            var option = document.createElement('option');
+            option.value = String(court.id);
+            option.setAttribute('data-venue-id', String(court.venue_id || (venue ? venue.value : '')));
+            option.textContent = court.label || court.nama || ('Lapangan #' + court.id);
+            lapangan.appendChild(option);
+        });
+
+        var hasPreferred = courts.some(function (court) { return String(court.id) === String(preferredId); });
+        lapangan.value = hasPreferred ? String(preferredId) : '';
+        lapangan.disabled = courts.length === 0;
+        if (courtHint) {
+            courtHint.textContent = courts.length
+                ? 'Lapangan mengikuti venue yang dipilih.'
+                : 'Venue ini belum memiliki lapangan. Pilih venue lain atau hubungi admin venue.';
+        }
+        updateVenueInfo(courts.length);
+    }
+
+    function loadVenueCourts(preferredId) {
+        var venueId = venue ? venue.value : '';
+        showError('');
+        if (!venueId) {
+            setCourtOptions([], '');
+            slots = [];
+            renderSlots();
+            refreshState();
+            return;
+        }
+
+        lapangan.disabled = true;
+        lapangan.innerHTML = '<option value="">Memuat lapangan...</option>';
+        fetch(courtsUrlTemplate.replace('__VENUE__', encodeURIComponent(venueId)), {
+            headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+        })
+        .then(function (res) { return res.json().then(function (json) { return { ok: res.ok, json: json }; }); })
+        .then(function (result) {
+            if (!result.ok) {
+                throw new Error((result.json && result.json.message) || 'Gagal memuat lapangan.');
+            }
+            var courts = Array.isArray(result.json.courts) ? result.json.courts : [];
+            setCourtOptions(courts, preferredId);
+            loadSlots();
+        })
+        .catch(function () {
+            setCourtOptions([], '');
+            slots = [];
+            renderSlots();
+            refreshState();
+            showError('Gagal memuat daftar lapangan untuk venue ini. Coba refresh halaman.');
+        });
+    }
+
+    function refreshState() {
+        var hasRange = Boolean(startInput.value && endInput.value && Number(hoursInput.value) > 0);
+        var ready = Boolean(venue && venue.value && lapangan && lapangan.value && dateInput.value && hasRange);
+        submitBtn.disabled = !ready;
+
+        if (!hasRange) {
+            summary.className = 'mb-summary-pill is-empty';
+            summary.textContent = 'Silakan pilih jam mulai dan jam selesai';
+            return;
+        }
+        var hours = Number(hoursInput.value);
+        summary.className = 'mb-summary-pill';
+        summary.textContent = 'Dipilih: ' + startInput.value + ' - ' + endInput.value +
+            ' (' + hours + ' Jam) • Tarif: ' + rupiah(pricePerHour) + '/jam • Total: ' + rupiah(pricePerHour * hours);
+    }
+
+    function syncInputsFromSelection() {
+        if (!selectedStarts.length) return;
         var sorted = selectedStarts.slice().sort();
         var start = sorted[0];
         var last = sorted[sorted.length - 1];
         var lastSlot = slots.find(function (s) { return s.start === last; });
-        var end = lastSlot ? lastSlot.end : last;
-        var hours = sorted.length;
         startInput.value = start;
-        endInput.value = end;
-        hoursInput.value = String(hours);
-        submitBtn.disabled = false;
-        summary.className = 'mb-summary-pill';
-        summary.textContent = 'Dipilih: ' + start + ' - ' + end + ' (' + hours + ' Jam) • Tarif: ' + rupiah(pricePerHour) + '/jam • Total: ' + rupiah(pricePerHour * hours);
+        endInput.value = lastSlot ? lastSlot.end : fromMinutes(toMinutes(start) + sorted.length * 60);
+        hoursInput.value = String(sorted.length);
+    }
+
+    function syncSelectionFromInputs() {
+        var hours = parseInt(hoursInput.value, 10);
+        if (!startInput.value || !hours || hours < 1) {
+            selectedStarts = [];
+            return;
+        }
+        var start = toMinutes(startInput.value);
+        selectedStarts = [];
+        for (var i = 0; i < hours; i++) {
+            selectedStarts.push(fromMinutes(start + i * 60));
+        }
+    }
+
+    function recalcHoursFromTimes() {
+        if (!startInput.value || !endInput.value) return;
+        var start = toMinutes(startInput.value);
+        var end = toMinutes(endInput.value);
+        if (end <= start) end += 1440;
+        var hours = Math.round((end - start) / 60);
+        if (hours >= 1 && hours <= 8) hoursInput.value = String(hours);
+    }
+
+    function recalcEndFromHours() {
+        if (!startInput.value) return;
+        var hours = parseInt(hoursInput.value, 10);
+        if (!hours || hours < 1) return;
+        endInput.value = fromMinutes(toMinutes(startInput.value) + hours * 60);
     }
 
     function canSelectRange(starts) {
@@ -272,7 +442,7 @@
         if (!slots.length) {
             var empty = document.createElement('div');
             empty.className = 'mb-loading';
-            empty.textContent = 'Tidak ada slot tersedia untuk tanggal/jam operasional ini.';
+            empty.textContent = 'Pilih venue, lapangan, dan tanggal untuk melihat ketersediaan slot.';
             grid.appendChild(empty);
             return;
         }
@@ -362,24 +532,25 @@
             selectedStarts = [];
         }
 
-        syncHidden();
+        syncInputsFromSelection();
         renderSlots();
+        refreshState();
     }
 
     function loadSlots() {
+        var venueId = venue ? venue.value : '';
         var lapanganId = lapangan ? lapangan.value : '';
         var date = dateInput ? dateInput.value : '';
-        selectedStarts = [];
-        syncHidden();
         showError('');
-        if (!lapanganId || !date) {
+        if (!venueId || !lapanganId || !date) {
             slots = [];
             renderSlots();
+            refreshState();
             return;
         }
 
         grid.innerHTML = '<div class="mb-loading"><i class="fa-solid fa-spinner fa-spin"></i> Memuat ketersediaan slot...</div>';
-        fetch(slotsUrl + '?lapangan_id=' + encodeURIComponent(lapanganId) + '&date=' + encodeURIComponent(date), {
+        fetch(slotsUrl + '?venue_id=' + encodeURIComponent(venueId) + '&lapangan_id=' + encodeURIComponent(lapanganId) + '&date=' + encodeURIComponent(date), {
             headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
         })
         .then(function (res) { return res.json().then(function (json) { return { ok: res.ok, json: json }; }); })
@@ -388,49 +559,89 @@
                 slots = [];
                 pricePerHour = 0;
                 renderSlots();
+                refreshState();
                 showError((result.json && (result.json.message || result.json.error)) || 'Gagal memuat slot.');
                 return;
             }
             var data = result.json || {};
             slots = Array.isArray(data.slots) ? data.slots : [];
             pricePerHour = Number(data.price_per_hour || 0);
-
             if (data.is_closed_day) {
-                showError('Venue/libur atau jam operasional belum tersedia untuk tanggal ini.');
+                showError('Venue tidak beroperasi pada tanggal ini atau jam operasional belum tersedia.');
             }
 
-            var oldStart = @json(old('start_time'));
-            var oldEnd = @json(old('end_time'));
-            var oldDate = @json(old('booking_date'));
-            var oldCourt = @json(old('lapangan_id'));
-            if (oldStart && oldEnd && String(oldDate) === String(date) && String(oldCourt) === String(lapanganId)) {
-                var restored = [];
-                var pick = false;
-                for (var i = 0; i < slots.length; i++) {
-                    if (slots[i].start === oldStart) pick = true;
-                    if (pick) restored.push(slots[i].start);
-                    if (slots[i].end === oldEnd) break;
-                }
-                if (restored.length && canSelectRange(restored)) {
-                    selectedStarts = restored;
-                }
-            }
-
-            syncHidden();
+            syncSelectionFromInputs();
             renderSlots();
+            refreshState();
         })
         .catch(function () {
             slots = [];
             pricePerHour = 0;
             renderSlots();
+            refreshState();
             showError('Gagal memuat slot. Coba refresh halaman.');
         });
     }
 
-    if (lapangan) lapangan.addEventListener('change', loadSlots);
-    if (dateInput) dateInput.addEventListener('change', loadSlots);
+    if (venue) {
+        venue.addEventListener('change', function () {
+            startInput.value = '';
+            endInput.value = '';
+            hoursInput.value = '';
+            selectedStarts = [];
+            slots = [];
+            renderSlots();
+            refreshState();
+            loadVenueCourts('');
+        });
+    }
 
-    loadSlots();
+    if (lapangan) {
+        lapangan.addEventListener('change', function () {
+            startInput.value = '';
+            endInput.value = '';
+            hoursInput.value = '';
+            selectedStarts = [];
+            loadSlots();
+            refreshState();
+        });
+    }
+
+    if (dateInput) {
+        dateInput.addEventListener('change', function () {
+            startInput.value = '';
+            endInput.value = '';
+            hoursInput.value = '';
+            selectedStarts = [];
+            loadSlots();
+            refreshState();
+        });
+    }
+
+    [startInput, endInput].forEach(function (input) {
+        input.addEventListener('change', function () {
+            recalcHoursFromTimes();
+            syncSelectionFromInputs();
+            renderSlots();
+            refreshState();
+        });
+    });
+
+    hoursInput.addEventListener('change', function () {
+        recalcEndFromHours();
+        syncSelectionFromInputs();
+        renderSlots();
+        refreshState();
+    });
+
+    syncSelectionFromInputs();
+    refreshState();
+    if (venue && venue.value) {
+        loadVenueCourts(@json(old('lapangan_id')) ? String(@json(old('lapangan_id'))) : '');
+    } else {
+        setCourtOptions([], '');
+        renderSlots();
+    }
 })();
 </script>
 

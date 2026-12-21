@@ -101,6 +101,56 @@ class AdminController extends Controller
         return $query;
     }
 
+    /**
+     * Venue yang boleh dipilih pada form booking manual.
+     * SUPERADMIN melihat seluruh venue aktif; ADMIN dibatasi pada venue yang
+     * dimiliki atau venue yang memiliki lapangan milik ADMIN tersebut.
+     */
+    private function managedVenuesQuery(Request $request)
+    {
+        $query = Venue::query()
+            ->where('status', 'Aktif')
+            ->where(function ($q) {
+                $q->where('operational_status', 'Beroperasi')
+                    ->orWhereNull('operational_status');
+            });
+
+        if ($this->isSuperadmin($request)) {
+            return $query;
+        }
+
+        $adminId = (int) $request->session()->get('admin_user_id');
+
+        return $query->where(function ($q) use ($adminId) {
+            $q->where('owner_admin_id', $adminId)
+                ->orWhereHas('lapangans', fn ($lapangan) => $lapangan->where('owner_admin_id', $adminId));
+        });
+    }
+
+    /**
+     * Lapangan yang dapat dipakai pada booking manual, mengikuti hak venue
+     * di atas agar pilihan venue dan lapangan tidak bisa di-mainipulasi.
+     */
+    private function accessibleCourtsQuery(Request $request, ?int $venueId = null)
+    {
+        $query = Lapangan::query();
+
+        if (! $this->isSuperadmin($request)) {
+            $adminId = (int) $request->session()->get('admin_user_id');
+            $managedVenueIds = $this->managedVenuesQuery($request)->select('id');
+            $query->where(function ($q) use ($adminId, $managedVenueIds) {
+                $q->where('owner_admin_id', $adminId)
+                    ->orWhereIn('venue_id', $managedVenueIds);
+            });
+        }
+
+        if ($venueId !== null) {
+            $query->where('venue_id', $venueId);
+        }
+
+        return $query;
+    }
+
     private function ensureCourtAccess(Request $request, ?Lapangan $lapangan): void
     {
         abort_if(!$lapangan, 404, 'Lapangan tidak ditemukan.');
@@ -1098,21 +1148,23 @@ class AdminController extends Controller
 
     public function bookings(Request $request): View
     {
-        $bookingIds = Booking::whereIn('lapangan_id', $this->ownedCourtsQuery($request)->select('id'))->pluck('id')->all();
+        $accessibleCourts = $this->accessibleCourtsQuery($request);
+        $bookingIds = Booking::whereIn('lapangan_id', (clone $accessibleCourts)->select('id'))->pluck('id')->all();
         if (!empty($bookingIds)) {
             \App\Models\BookingRescheduleRequest::syncPendingConflicts($bookingIds);
         }
 
-        $bookings = Booking::with(['user', 'lapangan.venue', 'payment', 'extensions.payment', 'slots', 'rescheduleRequests' => fn ($q) => $q->latest()])->whereIn('lapangan_id', $this->ownedCourtsQuery($request)->select('id'))->latest()->get();
+        $bookings = Booking::with(['user', 'lapangan.venue', 'payment', 'extensions.payment', 'slots', 'rescheduleRequests' => fn ($q) => $q->latest()])->whereIn('lapangan_id', (clone $accessibleCourts)->select('id'))->latest()->get();
         $users = User::where('role', 'user')->where('status', 'Aktif')->orderBy('name')->get();
-        $courts = $this->ownedCourtsQuery($request)->orderBy('nama')->get();
-        return view('admin.bookings', $this->layoutData($request, compact('bookings', 'users', 'courts')));
+        $venues = $this->managedVenuesQuery($request)->orderBy('name')->get();
+        $courts = (clone $accessibleCourts)->with('venue')->orderBy('nama')->get();
+        return view('admin.bookings', $this->layoutData($request, compact('bookings', 'users', 'venues', 'courts')));
     }
 
     public function bookingsFeed(Request $request)
     {
         $bookings = Booking::with(['payment:id,booking_id,status,method'])
-            ->whereIn('lapangan_id', $this->ownedCourtsQuery($request)->select('id'))
+            ->whereIn('lapangan_id', $this->accessibleCourtsQuery($request)->select('id'))
             ->latest('updated_at')
             ->get(['id', 'status', 'updated_at', 'payment_method', 'lapangan_id', 'user_id', 'booking_date']);
 
@@ -1133,14 +1185,41 @@ class AdminController extends Controller
         ]);
     }
 
+    public function bookingVenueCourts(Request $request, Venue $venue)
+    {
+        $managedVenue = $this->managedVenuesQuery($request)->findOrFail($venue->id);
+        $courts = $this->accessibleCourtsQuery($request, (int) $managedVenue->id)
+            ->orderBy('nama')
+            ->get(['id', 'nama', 'venue_id', 'harga', 'status', 'operational_status']);
+
+        return response()->json([
+            'ok' => true,
+            'venue_id' => $managedVenue->id,
+            'venue_name' => $managedVenue->name,
+            'courts' => $courts->map(fn ($court) => [
+                'id' => $court->id,
+                'venue_id' => (int) $court->venue_id,
+                'nama' => $court->nama,
+                'harga' => (int) $court->harga,
+                'label' => $court->nama ?: ('Lapangan #' . $court->id),
+            ])->values(),
+        ]);
+    }
+
     public function bookingAvailableSlots(Request $request)
     {
         $data = $request->validate([
+            'venue_id' => ['nullable', 'exists:venues,id'],
             'lapangan_id' => ['required', 'exists:lapangan,id'],
             'date' => ['required', 'date'],
         ]);
 
-        $court = $this->ownedCourtsQuery($request)->with('venue')->findOrFail($data['lapangan_id']);
+        $courtsQuery = $this->accessibleCourtsQuery($request);
+        if (!empty($data['venue_id'])) {
+            $managedVenue = $this->managedVenuesQuery($request)->findOrFail($data['venue_id']);
+            $courtsQuery->where('venue_id', $managedVenue->id);
+        }
+        $court = $courtsQuery->with('venue')->findOrFail($data['lapangan_id']);
         $venue = $court->venue;
         $tz = 'Asia/Jakarta';
         $nowWib = \Carbon\Carbon::now($tz);
@@ -1228,6 +1307,7 @@ class AdminController extends Controller
     public function bookingStore(Request $request): RedirectResponse
     {
         $data = $request->validate([
+            'venue_id' => ['required', 'exists:venues,id'],
             'user_id' => ['required', 'exists:users,id'],
             'lapangan_id' => ['required', 'exists:lapangan,id'],
             'payment_method' => ['required', 'in:Cash,Transfer Manual'],
@@ -1237,7 +1317,21 @@ class AdminController extends Controller
             'hours' => ['required', 'integer', 'min:1', 'max:8'],
             'payment_status' => ['required', 'in:Menunggu,Lunas'],
         ]);
-        $court = $this->ownedCourtsQuery($request)->with('venue')->findOrFail($data['lapangan_id']);
+
+        $venue = $this->managedVenuesQuery($request)->find($data['venue_id']);
+        if (!$venue) {
+            return back()->withInput()->withErrors(['venue_id' => 'Venue di luar hak akses Anda.']);
+        }
+
+        $bookingUser = User::whereKey($data['user_id'])->where('role', 'user')->where('status', 'Aktif')->first();
+        if (!$bookingUser) {
+            return back()->withInput()->withErrors(['user_id' => 'User tidak valid atau tidak aktif.']);
+        }
+
+        $court = $this->accessibleCourtsQuery($request, (int) $venue->id)->with('venue')->find($data['lapangan_id']);
+        if (!$court || (int) $court->venue_id !== (int) $venue->id) {
+            return back()->withInput()->withErrors(['lapangan_id' => 'Lapangan tidak tersedia untuk venue yang dipilih.']);
+        }
         $nowWib = \Carbon\Carbon::now('Asia/Jakarta');
         if ($data['booking_date'] < $nowWib->toDateString()) {
             return back()->withInput()->withErrors(['booking_date' => 'Tanggal booking tidak boleh lewat.']);
