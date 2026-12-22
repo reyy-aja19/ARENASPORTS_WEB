@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\Venue;
 use App\Services\GeminiChatbotService;
-use Carbon\Carbon;
 use Illuminate\Http\Request;
 
 class ChatbotController extends Controller
@@ -14,122 +13,48 @@ class ChatbotController extends Controller
         $request->validate([
             'latitude' => ['required', 'numeric', 'between:-90,90'],
             'longitude' => ['required', 'numeric', 'between:-180,180'],
+            'include_closed' => ['nullable', 'boolean'],
         ]);
 
         $userLat = (float) $request->latitude;
         $userLng = (float) $request->longitude;
+        $includeClosed = $request->boolean('include_closed');
 
-        // Ambil venue yang memiliki koordinat.
-        // Asumsi status venue aktif adalah "active".
-        $venues = Venue::where('status', 'active')
+        $venues = Venue::where('status', 'Aktif')
             ->whereNotNull('latitude')
             ->whereNotNull('longitude')
+            ->withMin(['lapangans as min_price' => fn ($q) => $q->where(function ($inner) {
+                $inner->whereNull('operational_status')->orWhere('operational_status', 'Beroperasi');
+            })], 'harga')
             ->get();
-
-        $now = Carbon::now('Asia/Jakarta');
 
         $results = [];
 
         foreach ($venues as $venue) {
-
-            $venueLat = (float) $venue->latitude;
-            $venueLng = (float) $venue->longitude;
-
-            // Menghitung jarak menggunakan rumus Haversine.
-            $earthRadius = 6371;
-
-            $latDifference = deg2rad($venueLat - $userLat);
-            $lngDifference = deg2rad($venueLng - $userLng);
-
-            $a = sin($latDifference / 2) ** 2
-                + cos(deg2rad($userLat))
-                * cos(deg2rad($venueLat))
-                * sin($lngDifference / 2) ** 2;
-
-            $distance = $earthRadius * 2 * atan2(
-                sqrt($a),
-                sqrt(1 - $a)
-            );
-
-            $operatingHours = $venue->operating_hours;
-
-            $hours = is_string($operatingHours)
-                ? json_decode($operatingHours, true)
-                : null;
-
-            // Format jam operasional harus berupa JSON.
-            if (!is_array($hours)) {
-                continue;
-            }
-
-            $dayNames = [
-                1 => 'senin',
-                2 => 'selasa',
-                3 => 'rabu',
-                4 => 'kamis',
-                5 => 'jumat',
-                6 => 'sabtu',
-                7 => 'minggu',
-            ];
-
-            $today = $dayNames[$now->dayOfWeekIso];
-
-            $schedule = $hours[$today] ?? 'tutup';
-
-            $isOpen = false;
-
-            if (
-                is_string($schedule)
-                && preg_match(
-                    '/^(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})$/',
-                    $schedule,
-                    $matches
-                )
-            ) {
-                $openTime = Carbon::createFromFormat(
-                    '!H:i',
-                    $matches[1],
-                    'Asia/Jakarta'
-                );
-
-                $closeTime = Carbon::createFromFormat(
-                    '!H:i',
-                    $matches[2],
-                    'Asia/Jakarta'
-                );
-
-                if ($closeTime->greaterThan($openTime)) {
-                    $isOpen = $now->between(
-                        $openTime,
-                        $closeTime,
-                        false
-                    );
-                } else {
-                    // Mendukung jam operasional melewati tengah malam.
-                    $isOpen = $now->greaterThanOrEqualTo($openTime)
-                        || $now->lessThan($closeTime);
-                }
-            }
-
-            if (!$isOpen) {
+            $isOpen = (bool) $venue->is_open_now;
+            if (! $includeClosed && ! $isOpen) {
                 continue;
             }
 
             $results[] = [
-                'id' => $venue->id,
+                'id' => (int) $venue->id,
                 'name' => $venue->name,
                 'address' => $venue->address,
                 'city' => $venue->city,
-                'distance' => round($distance, 2),
-                'operating_hours' => $schedule,
-                'google_maps_url' => $venue->google_maps_url,
+                'distance' => $this->distanceKm($userLat, $userLng, (float) $venue->latitude, (float) $venue->longitude),
+                'distance_km' => $this->distanceKm($userLat, $userLng, (float) $venue->latitude, (float) $venue->longitude),
+                'is_open_now' => $isOpen,
+                'operational_status' => $venue->operational_status,
+                'operating_hours' => $venue->operating_hours_text,
+                'operating_days' => $venue->operating_days_list,
+                'min_price' => (int) ($venue->min_price ?? 0),
+                'photo_url' => $venue->photo_url,
+                'google_maps_url' => $venue->usable_google_maps_url,
+                'url' => url('/user/venue/' . $venue->id),
             ];
         }
 
-        // Urutkan dari venue terdekat.
-        usort($results, function ($a, $b) {
-            return $a['distance'] <=> $b['distance'];
-        });
+        usort($results, fn ($a, $b) => $a['distance'] <=> $b['distance']);
 
         return response()->json([
             'success' => true,
@@ -146,10 +71,13 @@ class ChatbotController extends Controller
             'longitude' => ['nullable', 'numeric', 'between:-180,180'],
         ]);
 
+        $lat = isset($data['latitude']) ? (float) $data['latitude'] : $request->session()->get('user_lat');
+        $lng = isset($data['longitude']) ? (float) $data['longitude'] : $request->session()->get('user_lng');
+
         $result = $gemini->reply(
             $data['message'],
-            isset($data['latitude']) ? (float) $data['latitude'] : null,
-            isset($data['longitude']) ? (float) $data['longitude'] : null,
+            is_numeric($lat) ? (float) $lat : null,
+            is_numeric($lng) ? (float) $lng : null,
         );
 
         return response()->json([
@@ -157,5 +85,15 @@ class ChatbotController extends Controller
             'reply' => $result['reply'] ?? '',
             'cards' => $result['cards'] ?? [],
         ]);
+    }
+
+    private function distanceKm(float $lat, float $lng, float $targetLat, float $targetLng): float
+    {
+        $dLat = deg2rad($targetLat - $lat);
+        $dLng = deg2rad($targetLng - $lng);
+        $a = sin($dLat / 2) ** 2
+            + cos(deg2rad($lat)) * cos(deg2rad($targetLat)) * sin($dLng / 2) ** 2;
+
+        return round(6371 * 2 * atan2(sqrt($a), sqrt(max(0, 1 - $a))), 2);
     }
 }

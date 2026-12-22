@@ -296,6 +296,26 @@
             {{-- PILIHAN PERTANYAAN --}}
             <div class="u-chat-suggestions">
 
+                <button type="button" data-faq="promo">
+                    <i class="fa-solid fa-tags"></i>
+                    Promo
+                </button>
+
+                <button type="button" data-faq="cheapest">
+                    <i class="fa-solid fa-arrow-trend-down"></i>
+                    Lapangan termurah
+                </button>
+
+                <button type="button" data-faq="open">
+                    <i class="fa-solid fa-door-open"></i>
+                    Buka sekarang
+                </button>
+
+                <button type="button" data-faq="nearest">
+                    <i class="fa-solid fa-location-dot"></i>
+                    Venue terdekat
+                </button>
+
                 <button type="button" data-faq="booking">
                     <i class="fa-solid fa-calendar-check"></i>
                     Cara booking
@@ -465,6 +485,27 @@
     const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
     const replyUrl = @json(route('chatbot.reply'));
     let busy = false;
+    let userCoords = {
+        lat: @json(is_numeric(session('user_lat')) ? (float) session('user_lat') : null),
+        lng: @json(is_numeric(session('user_lng')) ? (float) session('user_lng') : null)
+    };
+    let locationAttempted = userCoords.lat != null && userCoords.lng != null;
+
+    function requestLocation() {
+        if (locationAttempted) return Promise.resolve(userCoords);
+        locationAttempted = true;
+        return new Promise(function (resolve) {
+            if (!navigator.geolocation) return resolve(null);
+            navigator.geolocation.getCurrentPosition(
+                function (pos) {
+                    userCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+                    resolve(userCoords);
+                },
+                function () { resolve(null); },
+                { enableHighAccuracy: false, timeout: 5000, maximumAge: 300000 }
+            );
+        });
+    }
 
     toggle.addEventListener('click', function () {
         panel.hidden = !panel.hidden;
@@ -556,6 +597,12 @@
         input.disabled = true;
         showTyping();
         try {
+            await requestLocation();
+            const payload = { message: message };
+            if (typeof userCoords.lat === 'number' && typeof userCoords.lng === 'number') {
+                payload.latitude = userCoords.lat;
+                payload.longitude = userCoords.lng;
+            }
             const res = await fetch(replyUrl, {
                 method: 'POST',
                 headers: {
@@ -564,7 +611,7 @@
                     'X-CSRF-TOKEN': csrf,
                     'X-Requested-With': 'XMLHttpRequest'
                 },
-                body: JSON.stringify({ message })
+                body: JSON.stringify(payload)
             });
             const data = await res.json().catch(() => ({}));
             removeTyping();
@@ -594,7 +641,11 @@
                 booking: 'Bagaimana cara booking lapangan?',
                 payment: 'Bagaimana cara melakukan pembayaran?',
                 points: 'Bagaimana cara menukar poin?',
-                match: 'Apa itu open match dan cara ikutnya?'
+                match: 'Apa itu open match dan cara ikutnya?',
+                promo: 'Promo apa aja yang aktif sekarang?',
+                cheapest: 'Lapangan apa yang termurah?',
+                open: 'Venue apa saja yang buka sekarang?',
+                nearest: 'Venue apa yang terdekat dari lokasiku?'
             };
             sendMessage(questions[this.dataset.faq] || this.textContent.trim());
         });
