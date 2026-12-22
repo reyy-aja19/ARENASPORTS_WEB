@@ -521,6 +521,89 @@
             width: 100%;
         }
     }
+
+    /* Toggle Venue Buka 24 Jam */
+    .vp-24h-toggle {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 14px;
+        border-radius: 12px;
+        border: 1px solid #bbf7d0;
+        background: #f0fdf4;
+        color: #166534;
+        cursor: pointer;
+        font-weight: 700;
+        font-size: 13px;
+        line-height: 1.3;
+        user-select: none;
+        transition: background .18s ease, border-color .18s ease, box-shadow .18s ease;
+    }
+    .vp-24h-toggle:hover {
+        border-color: #86efac;
+        box-shadow: 0 4px 12px rgba(22, 101, 52, .08);
+    }
+    .vp-24h-toggle input {
+        position: absolute;
+        opacity: 0;
+        width: 1px;
+        height: 1px;
+        pointer-events: none;
+    }
+    .vp-24h-switch {
+        width: 38px;
+        height: 22px;
+        border-radius: 999px;
+        background: #cbd5e1;
+        position: relative;
+        flex: 0 0 auto;
+        transition: background .18s ease, box-shadow .18s ease;
+    }
+    .vp-24h-knob {
+        position: absolute;
+        top: 3px;
+        left: 3px;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: #fff;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, .25);
+        transition: transform .18s ease;
+    }
+    .vp-24h-toggle input:checked ~ .vp-24h-switch {
+        background: #059669;
+    }
+    .vp-24h-toggle input:checked ~ .vp-24h-switch .vp-24h-knob {
+        transform: translateX(16px);
+    }
+    .vp-24h-toggle input:focus-visible ~ .vp-24h-switch {
+        box-shadow: 0 0 0 3px rgba(5, 150, 105, .25);
+    }
+    .vp-24h-toggle.is-active {
+        background: #dcfce7;
+        border-color: #34d399;
+        box-shadow: inset 0 0 0 1px rgba(5, 150, 105, .14);
+    }
+    .vp-24h-badge {
+        display: none;
+        padding: 3px 8px;
+        border-radius: 999px;
+        background: #059669;
+        color: #fff;
+        font-size: 10.5px;
+        font-weight: 800;
+        letter-spacing: .03em;
+    }
+    .vp-24h-toggle.is-active .vp-24h-badge {
+        display: inline-flex;
+    }
+    .vp-24h-hint {
+        display: block;
+        margin-top: 6px;
+        font-size: 12px;
+        color: #64748b;
+    }
 </style>
 
 @if($venue)
@@ -837,10 +920,13 @@
         </div>
 
         <div class="venue-form-group full-width">
-            <label class="venue-sport-option" style="display:inline-flex;width:auto;padding:10px 14px;background:#f0fdf4;border-color:#bbf7d0;color:#166534;cursor:pointer;gap:8px;align-items:center;border-radius:10px;border:1px solid #bbf7d0;font-weight:700;font-size:13px;">
-                <input type="checkbox" name="is_24_hours" id="vpIs24Hours" value="1" @checked($is24Hours) style="width:auto;margin:0;accent-color:#15803d;">
+            <label class="vp-24h-toggle {{ $is24Hours ? 'is-active' : '' }}" for="vpIs24Hours">
+                <input type="checkbox" name="is_24_hours" id="vpIs24Hours" value="1" @checked($is24Hours)>
+                <span class="vp-24h-switch" aria-hidden="true"><span class="vp-24h-knob"></span></span>
                 <span><i class="fa-regular fa-clock"></i> Venue Buka 24 Jam</span>
+                <span class="vp-24h-badge">24 JAM</span>
             </label>
+            <span class="vp-24h-hint" id="vp24hHint">{{ $is24Hours ? 'Venue beroperasi 24 jam — jam buka & tutup dinonaktifkan.' : 'Aktifkan jika venue beroperasi penuh selama 24 jam.' }}</span>
         </div>
 
         <div class="venue-form-group" id="vpOpeningTimeWrap">
@@ -858,12 +944,37 @@
             const openEl = document.getElementById('opening_time');
             const closeEl = document.getElementById('closing_time');
             if (!cb || !openEl || !closeEl) return;
+            const toggle = cb.closest('.vp-24h-toggle');
+            const hint = document.getElementById('vp24hHint');
+            const openWrap = document.getElementById('vpOpeningTimeWrap');
+            const closeWrap = document.getElementById('vpClosingTimeWrap');
+            let prevOpen = openEl.value && openEl.value !== '00:00' ? openEl.value : '';
+            let prevClose = closeEl.value && closeEl.value !== '00:00' ? closeEl.value : '';
             const sync = () => {
                 const on = cb.checked;
+                if (on) {
+                    if (openEl.value && openEl.value !== '00:00') prevOpen = openEl.value;
+                    if (closeEl.value && closeEl.value !== '00:00') prevClose = closeEl.value;
+                    openEl.value = '00:00';
+                    closeEl.value = '00:00';
+                } else {
+                    if (openEl.value === '00:00') openEl.value = prevOpen || '';
+                    if (closeEl.value === '00:00') closeEl.value = prevClose || '';
+                }
                 openEl.disabled = on;
                 closeEl.disabled = on;
+                openEl.required = !on;
+                closeEl.required = !on;
                 openEl.style.opacity = on ? '0.55' : '1';
                 closeEl.style.opacity = on ? '0.55' : '1';
+                if (openWrap) openWrap.style.opacity = on ? '0.6' : '1';
+                if (closeWrap) closeWrap.style.opacity = on ? '0.6' : '1';
+                if (toggle) toggle.classList.toggle('is-active', on);
+                if (hint) {
+                    hint.textContent = on
+                        ? 'Venue beroperasi 24 jam — jam buka & tutup dinonaktifkan.'
+                        : 'Aktifkan jika venue beroperasi penuh selama 24 jam.';
+                }
             };
             cb.addEventListener('change', sync);
             sync();

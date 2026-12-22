@@ -205,6 +205,9 @@ class CatalogController extends BaseApiController
             ];
         }
 
+        $bookingRanges = $booked;
+        $scheduleBlocks = collect();
+
         if (\Illuminate\Support\Facades\Schema::hasTable('venue_schedule_blocks')) {
             $scheduleBlocks = \App\Models\VenueScheduleBlock::whereDate('block_date', $date)
                 ->where(function ($q) use ($lapangan) {
@@ -253,10 +256,21 @@ class CatalogController extends BaseApiController
             $slotEndCmp = $slotEnd === '00:00' ? '24:00' : $slotEnd;
 
             $isBooked = false;
-            foreach ($booked as $range) {
+            foreach ($bookingRanges as $range) {
                 $rangeEndCmp = ($range['end_time'] ?? '') === '00:00' ? '24:00' : ($range['end_time'] ?? '');
                 if (($range['start_time'] ?? '') < $slotEndCmp && $rangeEndCmp > $slotStart) {
                     $isBooked = true;
+                    break;
+                }
+            }
+
+            $isBlocked = false;
+            foreach ($scheduleBlocks as $block) {
+                $blockStart = substr((string) $block->start_time, 0, 5);
+                $blockEnd = substr((string) $block->end_time, 0, 5);
+                $blockEndCmp = $blockEnd === '00:00' ? '24:00' : $blockEnd;
+                if ($blockStart < $slotEndCmp && $blockEndCmp > $slotStart) {
+                    $isBlocked = true;
                     break;
                 }
             }
@@ -267,8 +281,11 @@ class CatalogController extends BaseApiController
             $slots[] = [
                 'start_time' => $slotStart,
                 'end_time' => $slotEnd,
-                'available' => ! $isBooked && ! $isPast,
-                'booked' => $isBooked,
+                'available' => ! $isBooked && ! $isBlocked && ! $isPast,
+                // Pertahankan booked=true untuk blokir agar aplikasi mobile lama tetap menonaktifkan slot.
+                'booked' => $isBooked || $isBlocked,
+                'is_booked' => $isBooked,
+                'blocked' => $isBlocked,
                 'is_past' => $isPast,
                 'price' => $pricing->quote($lapangan, $date, $slotStart, 1)['total'],
             ];
@@ -283,6 +300,10 @@ class CatalogController extends BaseApiController
             'operational_status' => $lapangan->operational_status ?: 'Beroperasi',
             'is_operating_day' => $pricing->isOperatingDay($lapangan->venue, $date),
             'booked' => $booked,
+            'blocked_slots' => $scheduleBlocks->map(fn ($block) => [
+                'start_time' => substr((string) $block->start_time, 0, 5),
+                'end_time' => substr((string) $block->end_time, 0, 5),
+            ])->values()->all(),
             'slots' => $slots,
             'price' => $pricing->minimumPrice($lapangan),
             'promos' => app(PromoService::class)->promosForCourt($lapangan)

@@ -127,12 +127,15 @@
     .cdp-slot.is-booked{background:#fef2f2;border-color:#f3caca}
     .cdp-slot.is-booked .cdp-slot-time,.cdp-slot.is-booked .cdp-slot-state{color:#b91c1c}
     .cdp-slot.is-booked .cdp-slot-price{color:#c05a5a}
+    .cdp-slot.is-blocked{background:#fffbeb;border-color:#fde68a}
+    .cdp-slot.is-blocked .cdp-slot-time,.cdp-slot.is-blocked .cdp-slot-state{color:#b45309}
+    .cdp-slot.is-blocked .cdp-slot-price{color:#b7791f}
     .cdp-slot.is-past{background:#f3f4f6;border-color:#d7dbe0}
     .cdp-slot.is-past .cdp-slot-time,.cdp-slot.is-past .cdp-slot-price,.cdp-slot.is-past .cdp-slot-state{color:#8a939c}
     .cdp-legend{display:flex;gap:14px 18px;flex-wrap:wrap;margin-top:14px}
     .cdp-legend span{display:inline-flex;align-items:center;gap:8px;color:#627269;font-size:12px}
     .cdp-dot{width:10px;height:10px;border-radius:999px;display:inline-block}
-    .cdp-dot.av{background:#86d9a4}.cdp-dot.sel{background:#166534}.cdp-dot.booked{background:#ef9a9a}.cdp-dot.past{background:#c4ccd4}
+    .cdp-dot.av{background:#86d9a4}.cdp-dot.sel{background:#166534}.cdp-dot.booked{background:#ef9a9a}.cdp-dot.blocked{background:#f2c14e}.cdp-dot.past{background:#c4ccd4}
     .cdp-loading,.cdp-empty-slots{padding:16px;border:1px dashed #cfe0d6;border-radius:12px;background:#f8fbf9;color:#6f7f76;font-size:13px}
 
     .cdp-summary{padding:22px;position:sticky;top:20px}
@@ -351,6 +354,7 @@
                         <span><i class="cdp-dot av"></i> Tersedia</span>
                         <span><i class="cdp-dot sel"></i> Dipilih</span>
                         <span><i class="cdp-dot booked"></i> Sudah dipesan</span>
+                        <span><i class="cdp-dot blocked"></i> Diblokir</span>
                         <span><i class="cdp-dot past"></i> Tidak tersedia / lewat</span>
                     </div>
                 </div>
@@ -880,7 +884,7 @@
 
         const nowJakarta = jakartaNowParts();
         const isToday = dateInput.value === nowJakarta.date;
-        const hasSelectable = slots.some((slot) => !slot.booked && !isPastSlot(slot.start_time));
+        const hasSelectable = slots.some((slot) => !slot.booked && !slot.blocked && !isPastSlot(slot.start_time));
 
         if (!hasSelectable) {
             const notice = document.createElement('div');
@@ -896,16 +900,18 @@
         }
 
         slots.forEach(slot => {
-            const booked = !!slot.booked;
+            const blocked = !!slot.blocked;
+            const booked = !!slot.booked && !blocked;
             const past = isPastSlot(slot.start_time);
             const isSelected = selected.has(slot.start_time);
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'cdp-slot';
-            btn.disabled = booked || past || loading;
+            btn.disabled = booked || blocked || past || loading;
 
             let label = 'Tersedia';
-            if (booked) { btn.classList.add('is-booked'); label = 'Sudah dipesan'; }
+            if (blocked) { btn.classList.add('is-blocked'); label = 'Diblokir'; }
+            else if (booked) { btn.classList.add('is-booked'); label = 'Sudah dipesan'; }
             else if (past) { btn.classList.add('is-past'); label = 'Lewat'; }
             else if (isSelected) { btn.classList.add('is-selected'); label = 'Dipilih'; }
 

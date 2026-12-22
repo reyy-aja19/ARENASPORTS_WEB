@@ -643,6 +643,11 @@ Route::middleware([CekLogin::class, 'role:superadmin,admin,venue_admin'])
                 'venueActivate'
             ])->name('venue-profile.activate');
 
+            Route::get('/schedule-blocks/slots', [
+                MarketplaceController::class,
+                'scheduleBlockSlots'
+            ])->name('schedule-blocks.slots');
+
             Route::post('/schedule-blocks', [
                 MarketplaceController::class,
                 'storeScheduleBlock'

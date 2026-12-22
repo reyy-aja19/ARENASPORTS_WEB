@@ -35,28 +35,52 @@ class MarketplaceController extends Controller
         $venue = $this->venue($user);
 
         $data = $request->validate([
+            'venue_id' => ['nullable', 'integer'],
             'lapangan_id' => ['nullable', 'integer'],
             'block_date' => ['required', 'date', 'after_or_equal:today'],
             'start_time' => ['required', 'date_format:H:i'],
-            'end_time' => ['required', 'date_format:H:i', 'after:start_time'],
+            'end_time' => ['required', 'date_format:H:i', function ($attribute, $value, $fail) use ($request) {
+                $start = (string) $request->input('start_time');
+                if ($value === $start) {
+                    $fail('Jam selesai harus berbeda dari jam mulai.');
+                    return;
+                }
+                // 00:00 sebagai jam selesai berarti tengah malam (akhir hari, mis. 23:00 - 00:00 pada venue 24 jam).
+                if ($value === '00:00' && $start !== '00:00') {
+                    return;
+                }
+                if ($value < $start) {
+                    $fail('Jam selesai harus setelah jam mulai.');
+                }
+            }],
             'reason' => ['nullable', 'string', 'max:255'],
         ]);
 
+        $venue = $this->venue($user, ! empty($data['venue_id']) ? (int) $data['venue_id'] : null);
         $lapanganId = $data['lapangan_id'] ?? null;
         if ($lapanganId) {
             $ownsCourt = \App\Models\Lapangan::where('id', $lapanganId)->where('venue_id', $venue->id)->exists();
             abort_unless($ownsCourt, 403, 'Lapangan tidak milik venue ini.');
         }
 
-        $conflictBooking = Booking::whereDate('booking_date', $data['block_date'])
-            ->whereIn('status', ['Menunggu', 'DP', 'Lunas'])
-            ->whereHas('lapangan', function ($q) use ($venue, $lapanganId) {
-                $q->where('venue_id', $venue->id);
-                if ($lapanganId) $q->where('id', $lapanganId);
-            })
-            ->where('start_time', '<', $data['end_time'])
-            ->where('end_time', '>', $data['start_time'])
-            ->exists();
+        $availability = app(\App\Services\CourtAvailabilityService::class);
+        $courts = $venue->lapangans()
+            ->when($lapanganId, fn ($q) => $q->whereKey($lapanganId))
+            ->get();
+
+        $conflictBooking = false;
+        foreach ($courts as $court) {
+            $intervals = array_merge(
+                $availability->bookingIntervals($availability->validBookingsForCourtDate((int) $court->id, $data['block_date'])),
+                $availability->pendingExtensionIntervalsForCourtDate($court, $data['block_date'])
+            );
+            foreach ($intervals as $interval) {
+                if ($availability->intervalsOverlap($data['start_time'], $data['end_time'], $interval['start_time'], $interval['end_time'])) {
+                    $conflictBooking = true;
+                    break 2;
+                }
+            }
+        }
 
         if ($conflictBooking) {
             return back()->with('error', 'Tidak bisa memblokir jadwal karena sudah ada booking aktif/pending pada rentang waktu tersebut.');
@@ -75,6 +99,125 @@ class MarketplaceController extends Controller
         \App\Services\AuditLogService::record((int) $user->id, (string) $user->role, 'schedule_block.created', \App\Models\VenueScheduleBlock::class, $block->id, ['venue_id' => $venue->id, 'lapangan_id' => $lapanganId, 'date' => $data['block_date']]);
 
         return back()->with('success', 'Jadwal berhasil diblokir.');
+    }
+
+    /**
+     * Ketersediaan slot per jam untuk form Blokir Jadwal.
+     */
+    public function scheduleBlockSlots(Request $request)
+    {
+        $user = $this->user($request);
+
+        $data = $request->validate([
+            'venue_id' => ['nullable', 'integer'],
+            'lapangan_id' => ['nullable', 'integer'],
+            'block_date' => ['required', 'date', 'after_or_equal:today'],
+        ]);
+
+        $venue = $this->venue($user, ! empty($data['venue_id']) ? (int) $data['venue_id'] : null);
+        $date = $data['block_date'];
+        $lapanganId = ! empty($data['lapangan_id']) ? (int) $data['lapangan_id'] : null;
+
+        if ($lapanganId) {
+            $ownsCourt = Lapangan::where('id', $lapanganId)->where('venue_id', $venue->id)->exists();
+            abort_unless($ownsCourt, 403, 'Lapangan tidak milik venue ini.');
+        }
+
+        $availability = app(\App\Services\CourtAvailabilityService::class);
+        $pricing = app(\App\Services\CourtPricingService::class);
+        $isClosedDay = ! $pricing->isOperatingDay($venue, $date);
+        [$open, $close] = $availability->venueHours($venue);
+
+        $courts = $venue->lapangans()
+            ->when($lapanganId, fn ($q) => $q->whereKey($lapanganId))
+            ->get();
+
+        $courtContexts = [];
+        foreach ($courts as $court) {
+            $courtContexts[] = [
+                'booked' => array_merge(
+                    $availability->bookingIntervals($availability->validBookingsForCourtDate((int) $court->id, $date)),
+                    $availability->pendingExtensionIntervalsForCourtDate($court, $date)
+                ),
+                'blocks' => $availability->scheduleBlocksForCourtDate($court, $date),
+            ];
+        }
+
+        $venueBlocks = \App\Models\VenueScheduleBlock::whereDate('block_date', $date)
+            ->where('venue_id', $venue->id)
+            ->whereNull('lapangan_id')
+            ->get(['start_time', 'end_time']);
+
+        $overlaps = function (string $start, string $end, $intervals) use ($availability): bool {
+            foreach ($intervals as $interval) {
+                $intervalStart = is_array($interval)
+                    ? (string) ($interval['start_time'] ?? '')
+                    : (string) ($interval->start_time ?? '');
+                $intervalEnd = is_array($interval)
+                    ? (string) ($interval['end_time'] ?? '')
+                    : (string) ($interval->end_time ?? '');
+                if ($availability->intervalsOverlap($start, $end, $intervalStart, $intervalEnd)) {
+                    return true;
+                }
+            }
+            return false;
+        };
+
+        $slots = [];
+        if (! $isClosedDay) {
+            $openMinutes = ((int) substr($open, 0, 2) * 60) + (int) substr($open, 3, 2);
+            $closeMinutes = ((int) substr($close, 0, 2) * 60) + (int) substr($close, 3, 2);
+            if ($closeMinutes <= $openMinutes) {
+                $closeMinutes += 24 * 60;
+            }
+
+            for ($m = $openMinutes; $m + 60 <= $closeMinutes; $m += 60) {
+                $startMinutes = $m % (24 * 60);
+                $endMinutes = ($m + 60) % (24 * 60);
+                $start = sprintf('%02d:%02d', intdiv($startMinutes, 60), $startMinutes % 60);
+                $end = sprintf('%02d:%02d', intdiv($endMinutes, 60), $endMinutes % 60);
+
+                if ($lapanganId) {
+                    $context = $courtContexts[0] ?? ['booked' => [], 'blocks' => []];
+                    $isBooked = $overlaps($start, $end, $context['booked']);
+                    $isBlocked = $overlaps($start, $end, $context['blocks']);
+                } else {
+                    $isBooked = false;
+                    $allBlocked = count($courtContexts) > 0;
+                    foreach ($courtContexts as $context) {
+                        if (! $isBooked && $overlaps($start, $end, $context['booked'])) {
+                            $isBooked = true;
+                        }
+                        if ($allBlocked && ! $overlaps($start, $end, $context['blocks'])) {
+                            $allBlocked = false;
+                        }
+                    }
+                    $isBlocked = $overlaps($start, $end, $venueBlocks) || $allBlocked;
+                }
+
+                $isPast = $availability->isPastSlot($date, $start);
+
+                $slots[] = [
+                    'start' => $start,
+                    'end' => $end,
+                    'label' => $start . ' - ' . $end,
+                    'is_past' => $isPast,
+                    'is_booked' => $isBooked,
+                    'is_blocked' => $isBlocked,
+                    'available' => ! $isPast && ! $isBooked && ! $isBlocked,
+                ];
+            }
+        }
+
+        return response()->json([
+            'ok' => true,
+            'date' => $date,
+            'lapangan_id' => $lapanganId,
+            'is_closed_day' => $isClosedDay,
+            'open_time' => $open,
+            'close_time' => $close,
+            'slots' => $slots,
+        ]);
     }
 
     public function destroyScheduleBlock(Request $request, \App\Models\VenueScheduleBlock $block)

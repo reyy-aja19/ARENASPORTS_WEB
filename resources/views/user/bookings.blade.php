@@ -1000,7 +1000,10 @@ document.addEventListener('DOMContentLoaded', function () {
                     continue;
                 }
                 total += Number(slot.price || 0);
-                if (slot.booked) {
+                if (slot.blocked) {
+                    ok = false;
+                    lines.push('<div><span style="color:#92400e">●</span> ' + n.start + '–' + n.end + ': diblokir pengelola venue (' + fmt(slot.price) + ')</div>');
+                } else if (slot.booked) {
                     ok = false;
                     lines.push('<div><span style="color:#991b1b">●</span> ' + n.start + '–' + n.end + ': sudah dibooking (' + fmt(slot.price) + ')</div>');
                 } else {

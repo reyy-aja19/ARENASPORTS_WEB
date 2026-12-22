@@ -67,6 +67,7 @@
     .mb-dot{width:10px;height:10px;border-radius:999px;display:inline-block;flex:0 0 auto;}
     .mb-dot.pick{background:#059669;}
     .mb-dot.booked{background:#e11d48;}
+    .mb-dot.blocked{background:#d97706;}
     .mb-dot.avail{background:#fff;border:1px solid #cbd5e1;box-sizing:border-box;}
     .mb-dot.past{background:#94a3b8;}
     .mb-slots-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(125px,1fr));gap:10px;}
@@ -79,6 +80,7 @@
     .mb-slot-btn.is-selected{background:#059669;border:1px solid #059669;color:#ffffff;cursor:pointer;box-shadow:0 8px 18px rgba(5,150,105,.18);}
     .mb-slot-btn.is-selected .mb-slot-status,.mb-slot-btn.is-selected .mb-slot-time{color:#ffffff;}
     .mb-slot-btn.is-booked{background:#fff1f2;border:1px solid #fecdd3;color:#be123c;cursor:not-allowed;}
+    .mb-slot-btn.is-blocked{background:#fffbeb;border:1px solid #fde68a;color:#b45309;cursor:not-allowed;}
     .mb-slot-btn.is-past{background:#f1f5f9;border:1px solid #cbd5e1;color:#94a3b8;cursor:not-allowed;}
     .mb-slot-btn:disabled{opacity:1;}
     .mb-bottom{margin-top:16px;display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;}
@@ -227,6 +229,7 @@
             <div class="mb-legends" aria-label="Legenda status slot">
                 <span class="mb-legend"><span class="mb-dot pick"></span>Dipilih</span>
                 <span class="mb-legend"><span class="mb-dot booked"></span>Terbooking</span>
+                <span class="mb-legend"><span class="mb-dot blocked"></span>Diblokir</span>
                 <span class="mb-legend"><span class="mb-dot avail"></span>Tersedia</span>
                 <span class="mb-legend"><span class="mb-dot past"></span>Jam Lewat</span>
             </div>
@@ -427,7 +430,7 @@
         var sorted = starts.slice().sort();
         for (var i = 0; i < sorted.length; i++) {
             var slot = slots.find(function (s) { return s.start === sorted[i]; });
-            if (!slot || slot.is_booked || slot.is_past) return false;
+            if (!slot || slot.is_booked || slot.is_blocked || slot.is_past) return false;
             if (i > 0) {
                 var prev = slots.find(function (s) { return s.start === sorted[i - 1]; });
                 if (!prev || prev.end !== sorted[i]) return false;
@@ -470,6 +473,10 @@
                 btn.classList.add('is-booked');
                 btn.disabled = true;
                 status.innerHTML = '<i class="fa-solid fa-lock"></i><span>Terbooking</span>';
+            } else if (slot.is_blocked) {
+                btn.classList.add('is-blocked');
+                btn.disabled = true;
+                status.innerHTML = '<i class="fa-solid fa-ban"></i><span>Diblokir</span>';
             } else if (selected) {
                 btn.classList.add('is-selected');
                 status.innerHTML = '<span>✓ Dipilih</span>';
@@ -481,7 +488,7 @@
             btn.appendChild(time);
             btn.appendChild(status);
 
-            if (!slot.is_past && !slot.is_booked) {
+            if (!slot.is_past && !slot.is_booked && !slot.is_blocked) {
                 btn.addEventListener('click', function () { onSlotClick(slot.start); });
             }
 
@@ -1092,7 +1099,8 @@
                     const slot = slots.find(s => String(s.start_time).substring(0,5) === n.start);
                     if (!slot) { ok = false; lines.push('<div><span style="color:#991b1b">●</span> ' + n.start + '–' + n.end + ': tidak tersedia / di luar jam operasional</div>'); continue; }
                     total += Number(slot.price || 0);
-                    if (slot.booked) { ok = false; lines.push('<div><span style="color:#991b1b">●</span> ' + n.start + '–' + n.end + ': sudah dibooking (' + fmt(slot.price) + ')</div>'); }
+                    if (slot.blocked) { ok = false; lines.push('<div><span style="color:#92400e">●</span> ' + n.start + '–' + n.end + ': diblokir pengelola venue (' + fmt(slot.price) + ')</div>'); }
+                    else if (slot.booked) { ok = false; lines.push('<div><span style="color:#991b1b">●</span> ' + n.start + '–' + n.end + ': sudah dibooking (' + fmt(slot.price) + ')</div>'); }
                     else { lines.push('<div><span style="color:#166534">●</span> ' + n.start + '–' + n.end + ': tersedia (' + fmt(slot.price) + ')</div>'); }
                 }
                 const head = ok ? '<div style="font-weight:700;margin-bottom:4px;color:#166534"><i class="fa-solid fa-circle-check"></i> Slot tersedia. Estimasi: ' + fmt(total) + '</div>'

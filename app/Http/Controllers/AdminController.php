@@ -1293,10 +1293,26 @@ class AdminController extends Controller
                 ->whereHas('booking', fn ($q) => $q->where('lapangan_id', $court->id)->whereDate('booking_date', $date)->whereIn('status', ['Menunggu', 'DP', 'Lunas']))
                 ->get(['id', 'booking_id', 'previous_end_time', 'new_end_time']);
 
+            $scheduleBlocks = collect();
+            if (\Illuminate\Support\Facades\Schema::hasTable('venue_schedule_blocks')) {
+                $venueId = $court->venue_id;
+                $scheduleBlocks = \App\Models\VenueScheduleBlock::whereDate('block_date', $date)
+                    ->where(function ($q) use ($court, $venueId) {
+                        $q->where('lapangan_id', $court->id);
+                        if ($venueId) {
+                            $q->orWhere(function ($vq) use ($venueId) {
+                                $vq->where('venue_id', $venueId)->whereNull('lapangan_id');
+                            });
+                        }
+                    })
+                    ->get(['start_time', 'end_time']);
+            }
+
             for ($m = $openMinutes; $m + 60 <= $closeMinutes; $m += 60) {
                 $start = sprintf('%02d:%02d', intdiv($m % (24 * 60), 60), $m % 60);
                 $endM = $m + 60;
                 $end = sprintf('%02d:%02d', intdiv($endM % (24 * 60), 60), $endM % 60);
+                $endCmp = $end === '00:00' ? '24:00' : $end;
 
                 $isBooked = false;
                 foreach ($bookings as $existingBooking) {
@@ -1304,7 +1320,9 @@ class AdminController extends Controller
                         ? $existingBooking->slots->map(fn ($es) => ['start_time' => substr((string) $es->start_time, 0, 5), 'end_time' => substr((string) $es->end_time, 0, 5)])->all()
                         : [['start_time' => substr((string) $existingBooking->start_time, 0, 5), 'end_time' => substr((string) $existingBooking->end_time, 0, 5)]];
                     foreach ($existingSlots as $es) {
-                        if ($es['start_time'] < $end && $es['end_time'] > $start) {
+                        $esStart = $es['start_time'];
+                        $esEnd = $es['end_time'] === '00:00' ? '24:00' : $es['end_time'];
+                        if ($esStart < $endCmp && $esEnd > $start) {
                             $isBooked = true;
                             break 2;
                         }
@@ -1315,10 +1333,22 @@ class AdminController extends Controller
                     foreach ($pendingExtensions as $ext) {
                         $extStart = substr((string) $ext->previous_end_time, 0, 5);
                         $extEnd = substr((string) $ext->new_end_time, 0, 5);
-                        if ($extStart < $end && $extEnd > $start) {
+                        $extEnd = $extEnd === '00:00' ? '24:00' : $extEnd;
+                        if ($extStart < $endCmp && $extEnd > $start) {
                             $isBooked = true;
                             break;
                         }
+                    }
+                }
+
+                $isBlocked = false;
+                foreach ($scheduleBlocks as $block) {
+                    $blockStart = substr((string) $block->start_time, 0, 5);
+                    $blockEnd = substr((string) $block->end_time, 0, 5);
+                    $blockEnd = $blockEnd === '00:00' ? '24:00' : $blockEnd;
+                    if ($blockStart < $endCmp && $blockEnd > $start) {
+                        $isBlocked = true;
+                        break;
                     }
                 }
 
@@ -1330,7 +1360,9 @@ class AdminController extends Controller
                     'end' => $end,
                     'label' => $start . ' - ' . $end,
                     'is_booked' => $isBooked,
+                    'is_blocked' => $isBlocked,
                     'is_past' => $isPast,
+                    'available' => !$isBooked && !$isBlocked && !$isPast,
                 ];
             }
         }
