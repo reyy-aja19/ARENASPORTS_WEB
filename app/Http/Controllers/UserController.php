@@ -172,7 +172,7 @@ class UserController extends Controller
         $venueCount = Venue::where('status', 'Aktif')->count();
 
         $promoService = app(\App\Services\PromoService::class);
-        $venues = $promoService->recommendedVenues(4)->map(function ($venue) {
+        $venues = $promoService->recommendedVenues(6)->map(function ($venue) {
             $venue->lapangans_count = $venue->lapangans_count ?? $venue->operational_courts_count ?? 0;
             $venue->review_count = $venue->review_count ?? $venue->visible_reviews_count ?? 0;
             $venue->avg_rating = $venue->avg_rating !== null ? round((float) $venue->avg_rating, 1) : null;
