@@ -926,36 +926,79 @@ class AdminController extends Controller
 
         $data = $this->applyCourtRelations($request, $data, $venue);
 
-        $gallery = collect(is_array($lapangan->foto_gallery) ? $lapangan->foto_gallery : [])
+        $normalizeGalleryPath = static function ($path): ?string {
+            if (!is_string($path)) {
+                return null;
+            }
+
+            $path = ltrim(str_replace('\\', '/', trim($path)), '/');
+
+            return $path === '' ? null : $path;
+        };
+
+        $currentCover = $normalizeGalleryPath($lapangan->foto);
+        $gallery = collect(array_merge(
+                [$lapangan->foto],
+                is_array($lapangan->foto_gallery) ? $lapangan->foto_gallery : []
+            ))
+            ->map($normalizeGalleryPath)
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        $removeGallery = collect($request->input('remove_gallery', []) ?: [])
+            ->map($normalizeGalleryPath)
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        $gallery = array_values(array_filter(
+            $gallery,
+            fn ($path) => !in_array($path, $removeGallery, true)
+        ));
+
+        $coverPhoto = $normalizeGalleryPath($request->input('cover_photo'));
+        if ($coverPhoto !== null && !in_array($coverPhoto, $gallery, true)) {
+            $coverPhoto = null;
+        }
+
+        if ($request->hasFile('foto')) {
+            $uploadedCover = $this->publicUpload($request, 'foto', 'courts');
+            if ($uploadedCover) {
+                $coverPhoto = $normalizeGalleryPath($uploadedCover);
+            }
+        }
+
+        $newGallery = collect($this->publicUploadMultiple($request, 'foto_gallery', 'courts'))
+            ->map($normalizeGalleryPath)
             ->filter()
             ->values()
             ->all();
 
-        foreach (($request->input('remove_gallery', []) ?: []) as $path) {
-            $this->deletePublicUpload($path);
-            $gallery = array_values(array_filter($gallery, fn ($item) => $item !== $path));
-        }
+        $gallery = array_values(array_unique(array_merge($gallery, $newGallery)));
 
-        $coverPhoto = trim((string) $request->input('cover_photo', ''));
-        if ($coverPhoto !== '' && in_array($coverPhoto, $gallery, true)) {
-            if ($lapangan->foto && $lapangan->foto !== $coverPhoto) {
-                $gallery[] = $lapangan->foto;
+        if ($coverPhoto === null) {
+            if ($currentCover !== null && !in_array($currentCover, $removeGallery, true)) {
+                $coverPhoto = $currentCover;
+            } elseif ($gallery !== []) {
+                $coverPhoto = $gallery[0];
             }
-
-            $data['foto'] = $coverPhoto;
-            $gallery = array_values(array_filter($gallery, fn ($item) => $item !== $coverPhoto));
         }
 
-        if ($request->hasFile('foto')) {
-            if ($lapangan->foto) {
-                $gallery[] = $lapangan->foto;
+        if ($coverPhoto !== null) {
+            $gallery = array_values(array_filter($gallery, fn ($path) => $path !== $coverPhoto));
+        }
+
+        $data['foto'] = $coverPhoto;
+        $data['foto_gallery'] = $gallery;
+
+        foreach ($removeGallery as $removedPath) {
+            if ($removedPath !== $coverPhoto && !in_array($removedPath, $gallery, true)) {
+                $this->deletePublicUpload($removedPath);
             }
-
-            $data['foto'] = $this->publicUpload($request, 'foto', 'courts');
         }
-
-        $newGallery = $this->publicUploadMultiple($request, 'foto_gallery', 'courts');
-        $data['foto_gallery'] = array_values(array_unique(array_filter(array_merge($gallery, $newGallery))));
         $data['court_facilities'] = $this->normalizeFacilities($request->input('court_facilities', []));
         $data['status'] = $data['operational_status'] === 'Beroperasi'
             ? 'Tersedia'
